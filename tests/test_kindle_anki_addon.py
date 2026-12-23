@@ -33,6 +33,7 @@ if Collection is not None:
     from kindle_anki_sync.server import Devices, SyncServer
     from kindle_anki_sync.service import Service
 
+LUA = shutil.which("lua") or shutil.which("luajit")
 DAY = 86400
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + struct.pack(">II", 320, 200) + b"\x08\x02\0\0\0"
 
@@ -377,6 +378,39 @@ class ServerTests(AddonTestCase):
         self.assertEqual(len(self.ankiweb), 3)
         self.web_state = "failed"
         self.assertEqual(self.call("/v1/sync", {**body, "reviews": []}, token)[1]["ankiweb"], "failed")
+
+    @unittest.skipIf(LUA is None and not REQUIRE_ANKI, "lua is not available")
+    def test_the_kindle_plugin_against_this_add_on(self) -> None:
+        (Path(self.col.media.dir()) / "图 1.png").write_bytes(PNG)
+        self.add('法国首都 "引号" \\ 反斜杠', "巴黎")
+        picture, = self.add('图<img src="图 1.png">', "a")
+        due, phone = self.add("due")[0], self.add("phone")[0]
+        self.mature(due)
+        self.mature(phone)
+        state = {}
+
+        def ankiweb(media):
+            # Between the Kindle's two syncs, the phone reviews one card.
+            if len(self.ankiweb) == 1:
+                card = self.col.get_card(phone)
+                card.start_timer()
+                self.col.sched.answerCard(card, 2)
+                state["phone"] = self.col.get_card(phone).due
+            self.ankiweb.append(media)
+            return "ok"
+
+        self.server._http.service._ankiweb = ankiweb
+        code = self.devices.new_code()
+        result = subprocess.run(
+            [LUA, str(ROOT / "tests/lua_harness/run_anki_sync.lua"), str(self.dir / "kindle"),
+             f"127.0.0.1:{self.server.port}", code, str(self.deck)],
+            capture_output=True, text=True, timeout=50, cwd=str(ROOT))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("ALL OK", result.stdout)
+        self.assertEqual(self.col.db.list("select ease from revlog where cid=? order by id", picture), [1, 3])
+        self.assertEqual(self.col.db.all("select ease, time from revlog where cid=?", due), [[3, 3000]])
+        self.assertEqual(self.col.db.list("select ease from revlog where cid=?", phone), [2])
+        self.assertEqual(self.col.get_card(phone).due, state["phone"])
 
     def test_another_profile_never_swallows_reviews(self) -> None:
         token = self.pair()

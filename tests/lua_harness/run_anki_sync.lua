@@ -1,0 +1,167 @@
+#!/usr/bin/env lua
+-- The Kindle's half of the Anki sync, with files and HTTP for real.
+--   lua run_anki_sync.lua <empty dir>                      offline checks
+--   lua run_anki_sync.lua <dir> <host:port> <code> <deck>  against the add-on
+-- The second form is driven by tests/test_kindle_anki_addon.py, which then
+-- looks at what arrived in Anki.
+io.stdout:setvbuf("line")
+local root = (arg[0]):match("^(.*)/tests/lua_harness/[^/]+$") or "."
+local plugin = root .. "/plugin/kindleanki.koplugin"
+package.path = plugin .. "/?.lua;" .. root .. "/tests/lua_harness/?.lua;" .. package.path
+local work, host, code, deck_id = arg[1], arg[2], arg[3], arg[4]
+
+local failures = 0
+local function check(name, ok)
+    print((ok and "ok   " or "FAIL ") .. name)
+    if not ok then failures = failures + 1 end
+end
+
+local JSON = require("json_min")
+local function run(command) local ok = os.execute(command) return ok == true or ok == 0 end
+package.preload["json"] = function() return JSON end
+package.preload["libs/libkoreader-lfs"] = function()
+    return {
+        attributes = function(path)
+            if run("test -d '" .. path .. "'") then return "directory" end
+            return run("test -f '" .. path .. "'") and "file" or nil
+        end,
+        mkdir = function(path) return run("mkdir '" .. path .. "'") end,
+        dir = function(path)
+            local handle = io.popen("ls -a '" .. path .. "'")
+            local names = handle:read("*a")
+            handle:close()
+            return names:gmatch("[^\n]+")
+        end,
+    }
+end
+package.preload["socketutil"] = function()
+    return { set_timeout = function() end, reset_timeout = function() end }
+end
+package.preload["datastorage"] = function()
+    return { getDataDir = function() return work end, getSettingsDir = function() return work end }
+end
+package.preload["luasettings"] = function() return {} end
+local Store = require("store")
+local AnkiSync = require("ankisync")
+AnkiSync.DIR = work .. "/sync"
+
+local settings = { data = {} }
+function settings:readSetting(key, default) return self.data[key] == nil and default or self.data[key] end
+function settings:saveSetting(key, value) self.data[key] = value return self end
+function settings:delSetting(key) self.data[key] = nil return self end
+function settings:flush() end
+local sync = AnkiSync:new(settings, Store.validate_pack)
+
+local function write(path, text) local f = assert(io.open(path, "wb")) f:write(text) f:close() end
+local function read(path) local f = io.open(path, "rb") if not f then return nil end local t = f:read("*a") f:close() return t end
+local function finish()
+    if failures > 0 then print(failures .. " FAILED") os.exit(1) end
+    print("ALL OK")
+    os.exit(0)
+end
+
+if not host then
+    -- A deck as the add-on sends it, without any network.
+    os.execute("mkdir -p '" .. AnkiSync.DIR .. "/media'")
+    local function buttons(a, h, g, e) return { { secs = a, label = "1分" }, { secs = h, label = "h" }, { secs = g, label = "g" }, { secs = e, label = "e" } } end
+    local function card(id, extra)
+        local item = { id = tostring(id), type = "short_answer", front = "q" .. id, back = "a", base = "0",
+            day = 0, due_at = 0, buttons = buttons(60, 360, 600, 4 * 86400) }
+        for key, value in pairs(extra or {}) do item[key] = value end
+        return item
+    end
+    local deck = { id = "7", name = "Exam", snapshot = "s1", day_end = os.time() + 3600, synced = os.time(), cards = {
+        card(1798028708601), card(1798028708602, { buttons = buttons(600, 5 * 86400, 9 * 86400, 20 * 86400) }),
+        card(1798028708603, { day = 1 }), card(1798028708604, { due_at = os.time() + 7200 }),
+    } }
+    local path = AnkiSync.DIR .. "/deck-7.json"
+    write(path, JSON.encode(deck))
+    write(AnkiSync.DIR .. "/deck-8.json", '{"id":"8","name":"broken","cards":[{"id":"x"}]}')
+    write(AnkiSync.DIR .. "/deck-9.json", "{cut")
+
+    local packs = sync:list()
+    check("a damaged deck file is left out, not a crash", #packs == 1 and packs[1].title == "Exam")
+    local pack = packs[1]
+    local cards = sync:build_session(pack)
+    check("today holds neither tomorrow's nor the later learning card", #cards == 2 and cards[1].front == "q1798028708601")
+    check("Anki's labels are shown", sync:button_label(pack, cards[1], "again") == "1分")
+    check("Again brings the card back this round", sync:record_review(pack, cards[1], "again", { took_ms = 2500 }) == "again")
+    check("no stale label on the second look", sync:button_label(pack, cards[1], "good") == nil)
+    check("Good then finishes it", sync:record_review(pack, cards[1], "good") == true)
+    check("a long interval finishes a card at once", sync:record_review(pack, cards[2], "good") == true)
+    check("three reviews wait to be sent", sync:pending_count() == 3)
+    local first = sync:outbox()[1]
+    check("a review keeps exact ids and time", first.card == "1798028708601" and first.at:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d$") ~= nil
+        and first.base == "0" and first.rating == 1 and first.took == 2500)
+
+    -- KOReader restarts: everything comes back from the files.
+    pack = AnkiSync:new(settings, Store.validate_pack):list()[1]
+    check("progress survives a restart", #sync:build_session(pack) == 0)
+    deck.day_end = os.time() - 60
+    write(path, JSON.encode(deck))
+    pack = sync:list()[1]
+    check("tomorrow's cards open tomorrow, offline", #sync:build_session(pack) == 1 and sync:build_session(pack)[1].day == 1)
+
+    -- Power loss in the middle of a line.
+    local file = io.open(AnkiSync.DIR .. "/outbox.jsonl", "ab") file:write('{"uid":"cut') file:close()
+    check("a line cut short is ignored", sync:pending_count() == 3)
+    check("and does not spoil the next review", sync:record_review(pack, sync:build_session(pack)[1], "easy") == true
+        and sync:pending_count() == 4)
+    local entries = sync:outbox()
+    sync:remove_answered({ { uid = entries[1].uid }, { uid = entries[3].uid } })
+    local left = sync:outbox()
+    check("only answered reviews leave the outbox", #left == 2 and left[1].uid == entries[2].uid and left[2].uid == entries[4].uid)
+
+    settings.data.anki_sync = { host = "127.0.0.1:1", token = "t", collection = "c", decks = { "7" } }
+    local before = read(AnkiSync.DIR .. "/outbox.jsonl")
+    local result = sync:sync()
+    check("no Anki: an error, and nothing is lost", result.ok == false and result.error == "unreachable"
+        and read(AnkiSync.DIR .. "/outbox.jsonl") == before and #sync:list() == 1)
+    AnkiSync.DIR = "/proc/kindle-anki"
+    local saved, err = sync:record_review(pack, pack.cards[1], "good")
+    check("a review that cannot be written is reported", saved == nil and err ~= nil)
+    AnkiSync.DIR = work .. "/sync"
+    sync:disconnect()
+    check("disconnect removes decks and settings", not sync:is_paired() and sync:pending_count() == 0 and #sync:list() == 0)
+    local _, bad = sync:pair("not an address", "1")
+    check("a bad address is caught early", bad == "bad_address")
+    finish()
+end
+
+-- Against the real add-on --------------------------------------------------
+local _, wrong = sync:pair(host, "000000x")
+check("a wrong code is named as such", wrong == "wrong_code")
+local decks = sync:pair("http://" .. host .. "/", code)
+check("paired and got the deck list", type(decks) == "table" and decks[1].name == "Exam" and sync:is_paired())
+sync:set_chosen_decks({ deck_id })
+local first = sync:sync()
+check("first sync brings the cards", first.ok and first.cards == 4 and first.images_failed == 0 and first.ankiweb == "ok")
+local pack = sync:list()[1]
+local by_front = {}
+for _, card in ipairs(pack.cards) do by_front[card.front] = card end
+check("text arrives intact", by_front["法国首都 \"引号\" \\ 反斜杠"] ~= nil)
+local picture = by_front["图"].front_images[1]
+check("the image is on the Kindle", (read(AnkiSync.DIR .. "/media/" .. picture.name) or ""):sub(2, 4) == "PNG")
+
+-- Offline: study, with one card answered twice.
+check("Again returns", sync:record_review(pack, by_front["图"], "again") == "again")
+sync:record_review(pack, by_front["图"], "good")
+sync:record_review(pack, by_front["due"], "good", { took_ms = 3000 })
+sync:record_review(pack, by_front["phone"], "good")
+local sent = read(AnkiSync.DIR .. "/outbox.jsonl")
+
+local second = sync:sync()
+check("reviews were answered for", second.ok and second.results.applied == 3 and second.results.reviewed_elsewhere == 1)
+check("outbox is empty and studied cards are gone", sync:pending_count() == 0 and #sync:build_session(sync:list()[1]) <= 2)
+
+-- The reply got lost last time: the same reviews are sent again.
+write(AnkiSync.DIR .. "/outbox.jsonl", sent)
+local third = sync:sync()
+check("a resend is recognised", third.ok and third.results.duplicate == 4 and third.results.applied == nil)
+
+write(AnkiSync.DIR .. "/media/old.png", "x")
+sync:set_chosen_decks({})
+local fourth = sync:sync()
+check("decks no longer chosen and old images are removed", fourth.ok and #sync:list() == 0
+    and read(AnkiSync.DIR .. "/media/old.png") == nil)
+finish()

@@ -163,10 +163,13 @@ package.preload["util"] = function()
     }
 end
 package.preload["ai"] = function() return {} end
+package.preload["ankisync"] = function() return {} end
 package.preload["store"] = function() return {} end
 package.preload["webserver"] = function() return {} end
 
 local KindleAnki = dofile(plugin_dir .. "/main.lua")
+-- init() creates this; scenarios here build plugins by hand, not connected.
+KindleAnki.anki_sync = { is_paired = function() return false end }
 require("i18n").set_locale("zh_CN")
 
 -- ------------------------------------------------------------------
@@ -747,6 +750,125 @@ do
     check("progress is flushed before restart", plugin.flushes == 1)
     check("watcher stops after restarting", #scheduled == 0)
     missing_files[MARKER] = true
+end
+
+-- ------------------------------------------------------------------
+-- Decks synced with Anki: connect, choose decks, sync, study, hand back
+-- ------------------------------------------------------------------
+do
+    local I18N_ = require("i18n")
+    I18N_.set_locale("en")
+    local Trapper = require("ui/trapper")
+    Trapper.wrap = function(_, fn) fn() end
+    Trapper.dismissableRunInSubprocess = function(_, fn) return true, fn() end
+    local MultiInputDialog = classes["ui/widget/multiinputdialog"]
+    MultiInputDialog.fields_typed = { "192.168.1.9", "123456" }
+    local original_new = MultiInputDialog.new
+    function MultiInputDialog:new(args)
+        args = original_new(self, args)
+        args.getFields = function() return MultiInputDialog.fields_typed end
+        return args
+    end
+    local function last() return shown[#shown] end
+    local function button(widget, wanted)
+        for _, row in ipairs(widget.buttons or widget.buttons_table or {}) do
+            for _, item in ipairs(row) do
+                if item.text:sub(1, #wanted) == wanted then return item end
+            end
+        end
+        error("no button " .. wanted)
+    end
+    local function item(widget, wanted)
+        for _, entry in ipairs(widget.item_table) do
+            if entry.text:find(wanted, 1, true) then return entry end
+        end
+        error("no item " .. wanted)
+    end
+
+    local card = { id = 1, anki_id = "1", type = "short_answer", front = "q", back = "a" }
+    local pack = { sync = true, title = "Exam", _path = "/s/deck-7.json", media_dir = "media", synced = 0,
+        decks = { { id = 1, name = "Exam" } }, cards = { card } }
+    local log = { paired = false, chosen = {}, reviews = {}, pending = 0, synced = 0 }
+    local fake = {
+        is_paired = function() return log.paired end,
+        config = function() return {} end,
+        pair = function(_, host, code)
+            if code ~= "123456" then return nil, "wrong_code" end
+            log.paired, log.host = true, host
+            return { { id = "7", name = "Exam", total = 3 }, { id = "8", name = "Other", total = 1 } }
+        end,
+        chosen_decks = function() return log.chosen end,
+        set_chosen_decks = function(_, ids) log.chosen = ids end,
+        pending_count = function() return log.pending end,
+        list = function() return { pack } end,
+        summary = function() return { total = 1, today = #log.reviews < 2 and 1 or 0, daily_new = 0 } end,
+        build_session = function() return { card }, {} end,
+        button_label = function(_, _, _, rating) return #log.reviews == 0 and rating == "good" and "10d" or nil end,
+        record_review = function(_, _, _, rating, options)
+            if log.full then return nil, "disk full" end
+            table.insert(log.reviews, rating)
+            log.took = options.took_ms
+            return rating == "again" and "again" or true
+        end,
+        sync = function() log.synced = log.synced + 1 return log.reply end,
+    }
+    local plugin = setmetatable({ anki_sync = fake }, KindleAnki)
+    plugin.store = {
+        list = function() return {} end, Schedule = {},
+        flush_progress = function() error("synced decks do not use the pack store") end,
+        card_state = function() error("synced decks do not use the pack store") end,
+    }
+
+    MultiInputDialog.fields_typed = { "192.168.1.9", "999" }
+    plugin:open_anki_sync()
+    button(last(), "Connect").callback()
+    check("sync: a wrong code says what to do", last().text:find("pairing code does not match", 1, true) ~= nil)
+    MultiInputDialog.fields_typed = { "192.168.1.9", "123456" }
+    plugin:open_anki_sync()
+    button(last(), "Connect").callback()
+    check("sync: pairing leads to the deck list", last().title == "Choose decks" and #last().item_table == 3)
+    item(last(), "Done").callback()
+    check("sync: no deck chosen is explained", last().text:find("at least one deck", 1, true) ~= nil and log.synced == 0)
+    plugin:show_anki_decks({ { id = "7", name = "Exam", total = 3 }, { id = "8", name = "Other", total = 1 } })
+    item(last(), "Exam").callback()
+    check("sync: a tap marks the deck", item(last(), "Exam").text:find("☑", 1, true) == 1)
+    log.reply = { ok = true, ankiweb = "ok", cards = 3, skipped = 1, images_failed = 0, results = {} }
+    item(last(), "Done").callback()
+    check("sync: chosen deck is fetched and reported", log.synced == 1 and log.chosen[1] == "7" and #log.chosen == 1
+        and last().text:find("3 cards ready", 1, true) ~= nil and last().text:find("1 cards cannot", 1, true) ~= nil)
+
+    plugin:open_library()
+    item(last(), "Anki · Exam").callback()
+    button(last(), "Start studying").callback()
+    button(last(), "Show back").callback()
+    local answer = last()
+    check("sync: Anki's label on the button, none where unknown",
+        button(answer, "Good").text == "Good · 10d" and button(answer, "Again").text == "Again")
+    check("sync: no star on synced cards", not pcall(button, answer, "Star"))
+    log.full = true
+    button(answer, "Good").callback()
+    check("sync: an unsaved review does not move on", last().text:find("disk full", 1, true) ~= nil and plugin.card_position == 1)
+    log.full = nil
+    button(answer, "Again").callback()
+    check("sync: Again shows the card once more", plugin.card_position == 2 and #plugin.cards == 2)
+    button(last(), "Show back").callback()
+    button(last(), "Good").callback()
+    check("sync: the round ends with an offer to sync", last().title:find("Again 1, Hard 0, Good 1", 1, true) ~= nil
+        and log.took ~= nil and button(last(), "Later") ~= nil)
+    log.reply = { ok = true, ankiweb = "failed", cards = 0, results = { applied = 2, reviewed_elsewhere = 1 } }
+    button(last(), "Sync now").callback()
+    check("sync: a missing AnkiWeb step is not called done", last().text:find("2 reviews entered", 1, true) ~= nil
+        and last().text:find("counted once", 1, true) ~= nil and last().text:find("could not reach AnkiWeb", 1, true) ~= nil)
+    log.reply = { ok = false, error = "unreachable" }
+    plugin:run_anki_sync()
+    check("sync: unreachable Anki is explained", last().text:find("Could not reach Anki", 1, true) ~= nil)
+    Trapper.dismissableRunInSubprocess = function() return false end
+    plugin:run_anki_sync()
+    check("sync: cancelling says the reviews are safe", last().text:find("still on this Kindle", 1, true) ~= nil)
+    log.pending = 4
+    plugin:confirm_anki_disconnect()
+    check("sync: disconnecting warns about unsent reviews", last().text:find("4 reviews have not been sent", 1, true) ~= nil)
+    I18N_.set_locale("zh_CN")
 end
 
 if failures > 0 then

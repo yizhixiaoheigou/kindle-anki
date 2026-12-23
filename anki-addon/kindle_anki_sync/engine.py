@@ -211,7 +211,7 @@ class Engine:
             except (KeyError, TypeError, ValueError, OverflowError):
                 results.append({"uid": uid, "result": "invalid"})
                 continue
-            took_ms = min(max(int(_number(entry.get("took")) or 0), 0), 600_000)
+            took_ms = min(max(_number(entry.get("took")) or 0, 0), 600_000)
             if undo_step is None:
                 undo_step = self.col.add_custom_undo_entry("Kindle Anki")
             result, revlog_id = self._apply_one(card_id, rating, base, answered_ms, took_ms, late)
@@ -479,10 +479,14 @@ class Engine:
             return None
 
 
-def _number(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+def _number(value: Any) -> int | None:
+    """A whole number, also as text: small JSON encoders lose long ones."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         return None
-    return value if math.isfinite(value) else None
+    try:
+        return int(value)
+    except (ValueError, OverflowError):
+        return None
 
 
 def _state_seconds(state: Any) -> int:

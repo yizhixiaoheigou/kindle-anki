@@ -1,4 +1,5 @@
 local AI = require("ai")
+local AnkiSync = require("ankisync")
 local ButtonDialog = require("ui/widget/buttondialog")
 local ConfirmBox = require("ui/widget/confirmbox")
 local DataStorage = require("datastorage")
@@ -88,6 +89,7 @@ local function display_deck_name(deck)
 end
 
 local function study_title(pack, deck)
+    if pack and pack.sync then return tostring(pack.title or "") end
     local pack_title = tostring(pack and pack.title or "")
     local deck_title = display_deck_name(deck)
     if pack_title ~= "" and deck_title ~= "" then
@@ -114,6 +116,7 @@ function KindleAnki:init()
     self.settings = open_settings()
     I18N.set_locale(self.settings:readSetting("locale", "zh_CN"))
     self.store = Store:new(self.settings)
+    self.anki_sync = AnkiSync:new(self.settings, Store.validate_pack)
     self.ui.menu:registerToMainMenu(self)
     -- KOReader builds a fresh plugin instance for the file browser and for
     -- every opened book, but the import page outlives them: hand a running
@@ -180,6 +183,10 @@ function KindleAnki:addToMainMenu(menu_items)
             {
                 text = _("Open packs"),
                 callback = function() self:open_library() end,
+            },
+            {
+                text = _("Sync with Anki"),
+                callback = function() self:open_anki_sync() end,
             },
             {
                 text = _("Import packs"),
@@ -336,6 +343,25 @@ end
 function KindleAnki:open_library()
     self.packs = self.store:list()
     local items = {}
+    local paired = self.anki_sync:is_paired()
+    for _, pack in ipairs(paired and self.anki_sync:list() or {}) do
+        local current_pack = pack
+        local summary = self.anki_sync:summary(current_pack)
+        table.insert(items, {
+            text = "Anki · " .. current_pack.title,
+            mandatory = today_label(summary),
+            dim = summary.today == 0,
+            callback = function() self:open_sync_deck(current_pack) end,
+        })
+    end
+    if paired then
+        local pending = self.anki_sync:pending_count()
+        table.insert(items, {
+            text = _("Sync with Anki"),
+            mandatory = pending > 0 and string.format(_("%d to send"), pending) or nil,
+            callback = function() self:run_anki_sync() end,
+        })
+    end
     for _, pack in ipairs(self.packs) do
         local current_pack = pack
         local summary = self.store:pack_summary(current_pack)
@@ -371,6 +397,7 @@ function KindleAnki:open_library_actions()
     end
     dialog = ButtonDialog:new{
         buttons = {
+            {{ text = _("Sync with Anki"), align = "left", callback = run(function() self:open_anki_sync() end) }},
             {{ text = _("Import packs"), align = "left", callback = run(function() self:open_import_hub() end) }},
             {{ text = _("Manage packs"), align = "left", callback = run(function() self:open_pack_manager() end) }},
             {{ text = _("AI settings"), align = "left", callback = run(function() self:open_ai_hub() end) }},
@@ -1013,6 +1040,7 @@ end
 
 function KindleAnki:exit_session()
     close_widget(self.card_view)
+    if self.pack.sync then return self:open_sync_deck(self.pack) end
     self.store:flush_progress()
     self:open_deck_actions(self.deck)
 end
@@ -1240,6 +1268,10 @@ function KindleAnki:show_card()
         UIManager:show(InfoMessage:new{text = _("Deck complete")})
         return
     end
+    -- Toggling an option redraws the same card; keep its first time.
+    if self.shown_position ~= self.card_position then
+        self.shown_position, self.shown_at = self.card_position, os.time()
+    end
     self.selected = self.selected or {}
     local buttons = {}
     -- Secondary actions share one row under the main one.
@@ -1375,10 +1407,16 @@ function KindleAnki:show_answer(selected, typed)
         prefix = (chosen == correct_text and _("Correct") or _("Not quite")) .. "\n"
             .. _("Your choice: ") .. chosen .. "\n" .. _("Correct: ") .. correct_text
     end
-    local state = self.store:card_state(self.pack, card)
+    local synced = self.pack.sync
+    local state = synced and {} or self.store:card_state(self.pack, card)
     local Schedule = self.store.Schedule
     local function rating_label(name, rating)
         if self.session_mode == "browse" then return _(name) end
+        if synced then
+            -- Anki's own label; none once it would no longer be exact.
+            local label = self.anki_sync:button_label(self.pack, card, rating)
+            return label and string.format("%s · %s", _(name), label) or _(name)
+        end
         if rating == "again" then
             return string.format("%s · %s", _(name), _("10 min"))
         end
@@ -1391,14 +1429,16 @@ function KindleAnki:show_answer(selected, typed)
     local function rate(rating)
         return function() self:rate_and_next(rating) end
     end
-    local starred = self.store:is_starred(self.pack, card)
     local tools = {
         { text = _("AI explain"), callback = function() self:open_ai_question(card, true) end },
-        { text = starred and _("Unstar") or _("Star"), callback = function()
+    }
+    if not synced then
+        local starred = self.store:is_starred(self.pack, card)
+        table.insert(tools, { text = starred and _("Unstar") or _("Star"), callback = function()
             self.store:toggle_star(self.pack, card)
             self:show_answer(selected, typed)
-        end },
-    }
+        end })
+    end
     local images_button = self:card_images_button(card, "back_images", tostring(card.front or "") == "")
     if images_button then table.insert(tools, images_button[1]) end
     local ratings = {
@@ -1445,7 +1485,9 @@ end
 function KindleAnki:rate_and_next(rating)
     local card = self.cards[self.card_position]
     if not card then return end
-    if rating ~= "skipped" then
+    if self.pack.sync then
+        if not self:rate_synced(card, rating) then return end
+    elseif rating ~= "skipped" then
         local as_extra = self.session_mode == "extra"
             or (self.session_meta and self.session_meta.as_extra)
         self.store:record_review(self.pack, card, rating, { as_extra = as_extra })
@@ -1454,7 +1496,9 @@ function KindleAnki:rate_and_next(rating)
     end
     close_widget(self.card_view)
     self.card_position = self.card_position + 1
-    self.store:set_next_index(self.pack, self.deck.id, self.card_position)
+    if not self.pack.sync then
+        self.store:set_next_index(self.pack, self.deck.id, self.card_position)
+    end
     self.selected = {}
     self._browse_rate_unlocked = false
     self.ai_history = {}
@@ -1467,6 +1511,7 @@ end
 
 -- End of a round: what was done, and the sensible next steps.
 function KindleAnki:show_round_done()
+    if self.pack.sync then return self:show_sync_round_done() end
     self.store:flush_progress()
     local title = self.session_mode == "browse" and _("Browse complete")
         or self.session_mode == "extra" and _("Extra study complete")
@@ -1502,6 +1547,308 @@ function KindleAnki:show_round_done()
         title = title,
         title_align = "center",
         buttons = buttons,
+    }
+    UIManager:show(self.done_dialog)
+end
+
+-- ----------------------------------------------------------------------
+-- Decks synced with the owner's Anki (ankisync.lua)
+-- ----------------------------------------------------------------------
+
+-- Returns false when the review could not be saved; the card stays up.
+function KindleAnki:rate_synced(card, rating)
+    if rating == "skipped" then return true end
+    local seconds = math.max(0, os.time() - (self.shown_at or os.time()))
+    local result, err = self.anki_sync:record_review(self.pack, card, rating,
+        { took_ms = math.min(seconds, 60) * 1000 })
+    if not result then
+        UIManager:show(InfoMessage:new{
+            text = string.format(_("This review could not be saved: %s"), tostring(err)),
+        })
+        return false
+    end
+    self.session_tally = self.session_tally or {}
+    self.session_tally[rating] = (self.session_tally[rating] or 0) + 1
+    -- Due again within minutes: once more at the end of this round.
+    if result == "again" then table.insert(self.cards, card) end
+    return true
+end
+
+function KindleAnki:sync_error_text(err, detail)
+    local texts = {
+        bad_address = _("That address does not look right. Enter the one shown in Anki."),
+        unreachable = _("Could not reach Anki. Check that the computer or NAS is on, Anki is open, and the Kindle is on the same Wi-Fi."),
+        wrong_code = _("The pairing code does not match. Check the code shown in Anki."),
+        pairing_closed = _("The pairing code has expired. In Anki, click Pair a new device for a new one."),
+        not_paired = _("Anki no longer knows this Kindle. Connect again."),
+        other_profile = _("Anki has a different user open. Switch back to the one this Kindle was connected to."),
+        anki_busy = _("Anki is busy. Try again in a moment."),
+        protocol = _("Update Kindle Anki on this Kindle and the add-on in Anki to the same version."),
+        unsent_reviews = _("This Kindle still has reviews for another Anki user. Sync those first."),
+        storage = _("The Kindle could not save the cards. Check its free space."),
+    }
+    return texts[err] or string.format(_("Sync failed: %s"), tostring(detail or err or ""))
+end
+
+function KindleAnki:when_connected(work)
+    local ok, NetworkMgr = pcall(require, "ui/network/manager")
+    if ok and NetworkMgr and NetworkMgr.runWhenConnected then
+        -- Only the home network is needed, not the internet.
+        NetworkMgr:runWhenConnected(work)
+    elseif ok and NetworkMgr and NetworkMgr.runWhenOnline then
+        NetworkMgr:runWhenOnline(work)
+    else
+        work()
+    end
+end
+
+function KindleAnki:open_anki_sync()
+    if not self.anki_sync:is_paired() then
+        self:ask_anki_pairing()
+        return
+    end
+    local dialog
+    local function run(action)
+        return function()
+            close_widget(dialog)
+            action()
+        end
+    end
+    local pending = self.anki_sync:pending_count()
+    dialog = ButtonDialog:new{
+        title = _("Sync with Anki") .. "\n" .. (pending > 0
+            and string.format(_("%d reviews waiting to be sent"), pending)
+            or _("All reviews have been sent")),
+        title_align = "center",
+        buttons = {
+            {{ text = _("Sync now"), callback = run(function() self:run_anki_sync() end) }},
+            {{ text = _("Choose decks"), callback = run(function() self:choose_anki_decks() end) }},
+            {{ text = _("Connect again"), callback = run(function() self:ask_anki_pairing() end) }},
+            {{ text = _("Disconnect"), callback = run(function() self:confirm_anki_disconnect() end) }},
+            {{ text = _("Back"), callback = run(function() end) }},
+        },
+    }
+    UIManager:show(dialog)
+end
+
+function KindleAnki:ask_anki_pairing()
+    local dialog
+    dialog = MultiInputDialog:new{
+        title = _("Connect to Anki"),
+        fields = {
+            { text = self.anki_sync:config().host or "", hint = "192.168.x.x",
+              description = _("Address shown in Anki: Tools → Kindle Anki Sync") },
+            { text = "", hint = "123456", description = _("Pairing code: click Pair a new device there") },
+        },
+        buttons = {{
+            { text = _("Cancel"), id = "close", callback = function() close_widget(dialog) end },
+            { text = _("Connect"), is_enter_default = true, callback = function()
+                local fields = dialog:getFields()
+                close_widget(dialog)
+                self:when_connected(function() self:pair_with_anki(fields[1], fields[2]) end)
+            end },
+        }},
+    }
+    UIManager:show(dialog)
+    dialog:onShowKeyboard()
+end
+
+function KindleAnki:pair_with_anki(host, code)
+    local decks, err = self.anki_sync:pair(host, code)
+    if not decks then
+        UIManager:show(InfoMessage:new{text = self:sync_error_text(err)})
+        return
+    end
+    self:show_anki_decks(decks)
+end
+
+function KindleAnki:choose_anki_decks()
+    self:when_connected(function()
+        local decks, err = self.anki_sync:list_decks()
+        if not decks then
+            UIManager:show(InfoMessage:new{text = self:sync_error_text(err)})
+            return
+        end
+        self:show_anki_decks(decks)
+    end)
+end
+
+function KindleAnki:show_anki_decks(decks)
+    local chosen = {}
+    for _index, id in ipairs(self.anki_sync:chosen_decks()) do chosen[tostring(id)] = true end
+    local show
+    show = function()
+        local items = {{
+            text = _("Done: get these decks now"), bold = true,
+            callback = function()
+                local ids = {}
+                for _index, deck in ipairs(decks) do
+                    if chosen[tostring(deck.id)] then table.insert(ids, tostring(deck.id)) end
+                end
+                if #ids == 0 then
+                    UIManager:show(InfoMessage:new{text = _("Choose at least one deck first.")})
+                    return
+                end
+                self.anki_sync:set_chosen_decks(ids)
+                self:run_anki_sync()
+            end,
+        }}
+        for _index, deck in ipairs(decks) do
+            local id = tostring(deck.id)
+            table.insert(items, {
+                text = (chosen[id] and "☑ " or "☐ ") .. tostring(deck.name or ""),
+                mandatory = string.format(_("%d cards"), tonumber(deck.total) or 0),
+                callback = function()
+                    chosen[id] = not chosen[id] or nil
+                    local page = self.anki_decks_dialog and self.anki_decks_dialog.page
+                    show()
+                    -- Stay on the page of a long deck list.
+                    local menu = self.anki_decks_dialog
+                    if page and page > 1 and menu.onGotoPage then menu:onGotoPage(page) end
+                end,
+            })
+        end
+        self:show_list("anki_decks_dialog", {
+            title = _("Choose decks"),
+            subtitle = _("A deck includes its subdecks."),
+            items = items,
+        })
+    end
+    show()
+end
+
+function KindleAnki:run_anki_sync()
+    if not self.anki_sync:is_paired() then
+        self:ask_anki_pairing()
+        return
+    end
+    if #self.anki_sync:chosen_decks() == 0 then
+        self:choose_anki_decks()
+        return
+    end
+    self:when_connected(function()
+        close_widget(self.library_dialog)
+        local waiting = InfoMessage:new{text = _("Syncing with Anki… Tap to cancel.")}
+        UIManager:show(waiting)
+        Trapper:wrap(function()
+            local completed, result = Trapper:dismissableRunInSubprocess(function()
+                return self.anki_sync:sync()
+            end, waiting)
+            close_widget(waiting)
+            if not completed or type(result) ~= "table" then
+                result = { ok = false, error = "cancelled", detail = _("cancelled. Your reviews are still on this Kindle.") }
+            end
+            self:open_library()
+            UIManager:show(InfoMessage:new{
+                text = result.ok and self:sync_done_text(result) or self:sync_error_text(result.error, result.detail),
+            })
+        end)
+    end)
+end
+
+function KindleAnki:sync_done_text(result)
+    local counts = result.results or {}
+    local lines = { string.format(_("%d cards ready on this Kindle."), result.cards or 0) }
+    local entered = (counts.applied or 0) + (counts.duplicate or 0)
+    if entered > 0 then
+        table.insert(lines, 1, string.format(_("%d reviews entered in Anki."), entered))
+    end
+    if (counts.reviewed_elsewhere or 0) > 0 then
+        table.insert(lines, string.format(
+            _("%d were already reviewed on another device and counted once."), counts.reviewed_elsewhere))
+    end
+    local unusable = (counts.missing or 0) + (counts.suspended or 0) + (counts.invalid or 0)
+    if unusable > 0 then
+        table.insert(lines, string.format(_("%d belonged to cards deleted or suspended in Anki."), unusable))
+    end
+    if (result.skipped or 0) > 0 then
+        table.insert(lines, string.format(_("%d cards cannot be shown on a Kindle; review them in Anki."), result.skipped))
+    end
+    if (result.images_failed or 0) > 0 then
+        table.insert(lines, string.format(_("%d images did not arrive; sync again to retry."), result.images_failed))
+    end
+    if result.ankiweb == "off" then
+        table.insert(lines, _("Anki is not logged in to AnkiWeb, so your phone will not see these reviews yet."))
+    elseif result.ankiweb == "full_sync_needed" then
+        table.insert(lines, _("Anki needs you to click Sync there once and choose which side to keep. Until then your phone will not be up to date."))
+    elseif result.ankiweb ~= "ok" then
+        table.insert(lines, _("Anki could not reach AnkiWeb. Your phone will be up to date after Anki's next sync."))
+    end
+    return table.concat(lines, "\n")
+end
+
+function KindleAnki:confirm_anki_disconnect()
+    local pending = self.anki_sync:pending_count()
+    UIManager:show(ConfirmBox:new{
+        text = (pending > 0
+            and string.format(_("%d reviews have not been sent to Anki and will be lost."), pending) .. "\n\n" or "")
+            .. _("Remove the synced decks from this Kindle? Your cards in Anki are not touched."),
+        ok_text = _("Disconnect"),
+        cancel_text = _("Cancel"),
+        ok_callback = function()
+            self.anki_sync:disconnect()
+            UIManager:show(InfoMessage:new{text = _("Disconnected from Anki.")})
+        end,
+    })
+end
+
+function KindleAnki:open_sync_deck(pack)
+    self.pack, self.deck = pack, pack.decks[1]
+    close_widget(self.deck_action_dialog)
+    local summary = self.anki_sync:summary(pack)
+    local function go(action)
+        return function()
+            close_widget(self.deck_action_dialog)
+            action()
+        end
+    end
+    local first = summary.today > 0
+        and { text = string.format("%s (%d)", _("Start studying"), summary.today),
+              callback = go(function() self:begin_sync_session(pack) end) }
+        or { text = _("Done today"), enabled = false }
+    self.deck_action_dialog = ButtonDialog:new{
+        title = pack.title .. "\n" .. string.format(_("Last sync: %s"), os.date("%m-%d %H:%M", pack.synced)),
+        title_align = "center",
+        buttons = {
+            { first },
+            {
+                { text = _("Sync now"), callback = go(function() self:run_anki_sync() end) },
+                { text = _("Back"), callback = go(function() self:open_library() end) },
+            },
+        },
+    }
+    UIManager:show(self.deck_action_dialog)
+end
+
+function KindleAnki:begin_sync_session(pack)
+    self.pack, self.deck = pack, pack.decks[1]
+    self.session_mode = "study"
+    self.cards, self.session_meta = self.anki_sync:build_session(pack)
+    self.card_position, self.shown_position = 1, nil
+    self.selected, self.ai_history = {}, {}
+    self.session_tally = { again = 0, hard = 0, good = 0, easy = 0 }
+    if #self.cards == 0 then return self:open_sync_deck(pack) end
+    self:show_card()
+end
+
+function KindleAnki:show_sync_round_done()
+    local tally = self.session_tally or {}
+    local rated = (tally.again or 0) + (tally.hard or 0) + (tally.good or 0) + (tally.easy or 0)
+    local function go(action)
+        return function()
+            close_widget(self.done_dialog)
+            action()
+        end
+    end
+    self.done_dialog = ButtonDialog:new{
+        title = _("Round finished") .. "\n" .. string.format(_("%d cards rated: Again %d, Hard %d, Good %d, Easy %d"),
+            rated, tally.again or 0, tally.hard or 0, tally.good or 0, tally.easy or 0)
+            .. "\n" .. _("Sync now so your phone sees it, or later when you are on Wi-Fi."),
+        title_align = "center",
+        buttons = {
+            {{ text = _("Sync now"), callback = go(function() self:run_anki_sync() end) }},
+            {{ text = _("Later"), callback = go(function() self:open_library() end) }},
+        },
     }
     UIManager:show(self.done_dialog)
 end

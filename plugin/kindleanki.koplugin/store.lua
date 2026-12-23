@@ -1059,6 +1059,7 @@ Store.DEFAULT_DAILY_NEW = DEFAULT_DAILY_NEW
 Store.MIN_DAILY_NEW = MIN_DAILY_NEW
 Store.MAX_DAILY_NEW = MAX_DAILY_NEW
 Store.AI_MAX_TOTAL_BYTES = AI_MAX_TOTAL_BYTES
+Store.validate_pack = validate_pack
 
 -- Test hooks for the zip guards.
 Store._extract_zip = extract_zip
