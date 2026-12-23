@@ -24,6 +24,18 @@ The one current hand-off. Rewrite it in place; history goes to
   Its KOReader SSH server autostarts (key only) and remote restart is on.
 - The full suite (104 tests) passed on the Mac on 2026-12-23 with
   `KINDLE_ANKI_REQUIRE_TOOLS=1`.
+- Anki sync v1 (approved by the owner 2026-12-23) is on branch
+  `review-project-overview`, not merged and not released: the add-on in
+  `anki-addon/`, `ankisync.lua` in the plugin, protocol in
+  [SYNC_PROTOCOL.md](SYNC_PROTOCOL.md). Checked with test decks only:
+  - add-on tests on Anki 23.10.1, 24.11, 25.02.7 and 26.11, including a
+    second official client that sees the same card state through a local sync
+    server;
+  - the whole flow in real Anki 26.11 with real KOReader v2026.07.1 on Linux.
+
+  Not yet: a real Kindle, the owner's AnkiWeb account, Anki on the NAS, the
+  add-on's window in any Anki but 26.11, sync screens on KOReader before
+  v2026.07. CI skips the add-on tests, because it does not install `anki`.
 - The computer converter is now the browser page as one offline HTML file
   (`packaging/build_standalone_html.py`). The release ships only the plugin
   zip and that HTML; the PyInstaller `.app`/Windows builds and the Python
@@ -31,16 +43,20 @@ The one current hand-off. Rewrite it in place; history goes to
 
 ## Next
 
-1. Tell the user who reported "no importable cards" to re-export with
+1. Anki sync, in this order, each step with the owner's go-ahead: merge;
+   install the plugin on the Kindle; back up the owner's Anki (`.colpkg`) and
+   install the add-on there or on the NAS (the owner logs in to AnkiWeb
+   themselves); add `anki` to CI. ESP32 comes after that, on the same protocol.
+2. Tell the user who reported "no importable cards" to re-export with
    "Support older Anki versions" checked, if not done yet.
-2. When the Kindle is awake, run `scripts/kindle-deploy.sh <kindle-ip>` to
+3. When the Kindle is awake, run `scripts/kindle-deploy.sh <kindle-ip>` to
    bring it to 0.2.0 (it installs, verifies, and restarts KOReader). Do not
    ask for USB; use `--crash-log` for crashes.
-3. The owner is walking the first-run flows (import a pack, set up AI). Fix
+4. The owner is walking the first-run flows (import a pack, set up AI). Fix
    what they report.
-4. A friend on old KOReader needs the new plugin; confirm the plain-text cards
+5. A friend on old KOReader needs the new plugin; confirm the plain-text cards
    and the View images button there.
-5. Decide whether to retire the Tk app: the plugin's **Computer converter over
+6. Decide whether to retire the Tk app: the plugin's **Computer converter over
    Wi-Fi** import and AI pairing (`:8766`) only work with the Python app run
    from source now. Removing them would drop `kindle_import_app.py`,
    `kindle_import_ui.py`, `kindle_pack_server.py`, the PyInstaller files, and
@@ -93,7 +109,9 @@ The one current hand-off. Rewrite it in place; history goes to
 
 - Plugin: `plugin/kindleanki.koplugin/` (UI in `main.lua`, data in `store.lua`,
   `:8767` server in `webserver.lua`, QR screen in `importdialog.lua`, page in
-  `web/`).
+  `web/`, Anki sync in `ankisync.lua`).
+- Anki add-on: `anki-addon/kindle_anki_sync/`; its converter copy (`vendor/`)
+  is made at build time from `tools/`.
 - Lua harnesses: `tests/lua_harness/`; run the suite on the Mac (CLAUDE.md).
 - Deploy: `scripts/kindle-deploy.sh`. Pushing to GitHub is done by the owner
   from the Mac's Terminal.

@@ -12,6 +12,7 @@ Product boundaries, red lines, and doc rules live in [`AGENTS.md`](./AGENTS.md) 
 
 - 0.2.0 (tag `v0.2.0`) is published on GitHub since 2026-10-21, with CI green. `origin` is the owner's private Gitea, not GitHub.
 - The maintainer's Kindle was still on a build before 0.2.0 when last checked in October 2026; the owner is testing the first-run flows on it.
+- Sync with the owner's Anki (add-on plus plugin side) is built but unreleased and not yet run on a real Kindle or a real AnkiWeb account.
 - Details and next steps: [`docs/HANDOFF.md`](docs/HANDOFF.md). History: [`docs/PROJECT_HISTORY.md`](docs/PROJECT_HISTORY.md).
 
 ## Commands
@@ -30,7 +31,8 @@ python3 tools/kindle_anki_importer.py --help   # CLI converter
 
 # The released computer converter: web/ as one offline HTML file
 python3 packaging/build_standalone_html.py dist/release/Kindle-Anki-converter.html
-./packaging/make_release_zips.sh 0.2.0          # plugin zip + that HTML into dist/release/
+./packaging/make_release_zips.sh 0.2.0          # plugin zip, that HTML, and the Anki add-on into dist/release/
+python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon   # the add-on alone
 
 # Install the plugin on a Kindle over Wi-Fi (KOReader's SSH server, key login)
 scripts/kindle-deploy.sh <kindle-ip>              # then Exit → Restart KOReader
@@ -42,13 +44,14 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # once per Kindle: instal
 - The deploy script needs a public key in `koreader/settings/SSH/authorized_keys` on the Kindle, and KOReader's SSH server running (Tools → More tools → SSH server, with "Start SSH server with KOReader"). It verifies every file by MD5 after the swap. Remote restart only works on a Kindle with the `/mnt/us/kindle-anki/dev-remote-restart` marker (`--enable-restart`); the plugin then restarts KOReader through its own menu path when the script creates `/tmp/kindle-anki-restart`, so settings and progress are saved first.
 - The UI tests import `tkinter` at module level, so use a Python that has Tcl/Tk.
 - `test_kindle_web_converter.py` needs `node`. The `test_kindle_*_lua.py` files need `lua`/`luajit` (the web server one also needs luasocket). Each **skips silently** when its tool is missing, so a green run without them has not covered the browser converter or the plugin's Lua. Set `KINDLE_ANKI_REQUIRE_TOOLS=1` to make a missing tool fail instead; CI sets it and installs Lua 5.4, luasocket, and node.
+- `test_kindle_anki_addon.py` needs the `anki` package (use a private venv, not the system Python) and skips without it, in CI too: `KINDLE_ANKI_REQUIRE_TOOLS` does not cover it, `KINDLE_ANKI_REQUIRE_ANKI=1` does.
 - The maintainer's Linux VM has no `tkinter` or `lua`. Run the full suite on the Mac with `mac-run python3 -m unittest discover -s tests -p 'test_kindle_*.py'`, which has Tk, `lua`, and `node`, so nothing skips.
 - CI fails if `tools/anki_importer.py` or `tools/folo_*.py` exists.
 - `requirements-dev.txt` (PyInstaller, Pillow) is for packaging only. Build steps are in `packaging/README.md`. `.venv`/`.venv-x86_64` are macOS build venvs.
 
 ## Architecture
 
-There are three parts. They share one contract, the **pack format** (`docs/PACK_FORMAT.md`): `name.kindle-anki.json` + sibling `name.kindle-anki.media/`, zipped as `name.kindle-anki.zip`.
+There are four parts. The first three share one contract, the **pack format** (`docs/PACK_FORMAT.md`): `name.kindle-anki.json` + sibling `name.kindle-anki.media/`, zipped as `name.kindle-anki.zip`.
 
 1. **Python converter (`tools/`, Python stdlib).** `kindle_apkg.py` reads the `.apkg` SQLite collection. `kindle_anki_importer.py` maps notes to cards: Basic-style notes become `short_answer`, notes with `||` option fields become `choice`, and cloze notes (model `type` 1) become one `short_answer` per cloze number. It also has `inspect_apkg`, which drives field mapping. `kindle_cards.py` defines the canonical pack schema (`FORMAT_NAME = "kindle-anki"`). `kindle_bundle.py` writes the JSON, media, and zip, and strips `ai.api_key`. `kindle_import_app.py` is the Tk window, with visual tokens in `kindle_import_ui.py`. It also runs `kindle_pack_server.py`, the LAN server on `:8766` that the plugin pulls from, and handles AI-settings pairing with a 4-digit code. Test modules add `tools/` to `sys.path` and import modules by bare name.
 
@@ -63,5 +66,10 @@ There are three parts. They share one contract, the **pack format** (`docs/PACK_
    - `i18n.lua` is the bundled zh_CN catalog.
 
    The plugin never parses `.apkg`. It only accepts finished packs.
+
+4. **Anki sync (`anki-addon/kindle_anki_sync/`, Python, AGPL, and the plugin's `ankisync.lua`).** The contract is `docs/SYNC_PROTOCOL.md`.
+   - `engine.py` is the only file that touches the collection: it renders cards (reusing `convert_card` from `kindle_anki_importer.py`), enters reviews through Anki's scheduler, and keeps a ledger of review uids.
+   - `service.py` sets the order of a sync, `server.py` is the `:8768` HTTP server with pairing, and `gui.py` is the Anki menu and dialog. Only `gui.py` imports `aqt`.
+   - `ankisync.lua` keeps `deck-<id>.json` and `outbox.jsonl` under `/mnt/us/kindle-anki/sync`. A review leaves the outbox only after Anki has answered for it. It never schedules.
 
 Plugin tests are mostly **static contract checks**: `test_kindle_plugin.py` asserts that specific strings and tokens appear in the Lua sources. When you rename a UI string, i18n key, or code idiom, update those assertions on purpose. Runtime Lua coverage comes from the harnesses in `tests/lua_harness/` (web server, card screens and navigation, pack validation and summaries, zip guards, study day, AI requests), which stub KOReader modules and are driven by the `test_kindle_*_lua.py` files.

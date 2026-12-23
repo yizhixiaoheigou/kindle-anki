@@ -9,9 +9,12 @@
 Kindle Anki is a KOReader plugin that studies Anki `.apkg` decks (short-answer,
 choice, and cloze, with images) on a jailbroken Kindle. Scan a QR code on the Kindle
 with your phone, pick the `.apkg` in the page that opens, and the converted
-pack lands on the Kindle. Progress stays on the Kindle.
+pack lands on the Kindle. Progress on imported packs stays on the Kindle.
 
-**Not official Anki. Not AnkiWeb-compatible. Not an Amazon product. Not an
+Already using Anki? Install the add-on in Anki, and the Kindle studies your own
+decks and hands the reviews back ([Sync with your own Anki](#sync-with-your-own-anki)).
+
+**Not official Anki. Never connects to AnkiWeb itself. Not an Amazon product. Not an
 official KOReader plugin.**
 
 ## Screenshots
@@ -96,6 +99,24 @@ Developers can still run the Python converter from source:
 `desktop/Kindle-Anki-Import.command` / `.bat`. It also serves port 8766 for
 **Computer converter over Wi-Fi**.
 
+## Sync with your own Anki
+
+New and not released yet; build the add-on with
+`python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon`.
+
+You need Anki 23.10 or newer open on a computer or NAS on the same home Wi-Fi.
+
+1. Double-click the `.ankiaddon` file and restart Anki. Back up first:
+   **File → Export**, format `.colpkg`.
+2. In Anki: **Tools → Kindle Anki Sync… → Pair a new device**.
+3. On the Kindle: **Tools → Kindle Anki → Sync with Anki**. Enter the address
+   and code Anki shows, then choose decks.
+
+Study offline as long as you like and sync again when you are on Wi-Fi. Anki
+enters each review with its own scheduler and syncs to AnkiWeb itself, so
+your phone is up to date after its next sync. The Kindle never asks for your AnkiWeb
+login. Details: [docs/USER_GUIDE.md](docs/USER_GUIDE.md#5-sync-with-your-own-anki).
+
 ## Study
 
 **Tools → Kindle Anki → Open packs** lists your packs with what is left to
@@ -143,6 +164,7 @@ need `node`; without them those tests skip. `KINDLE_ANKI_REQUIRE_TOOLS=1`
 makes them fail instead (CI sets it). `scripts/kindle-deploy.sh <kindle-ip>`
 installs the plugin on a Kindle over KOReader's SSH server, no USB needed.
 See [CONTRIBUTING.md](CONTRIBUTING.md). Pack format: [docs/PACK_FORMAT.md](docs/PACK_FORMAT.md).
+Sync protocol, for other devices too: [docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md).
 
 ## License
 

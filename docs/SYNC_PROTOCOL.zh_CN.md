@@ -1,0 +1,140 @@
+<p align="right">
+  <strong>简体中文</strong> · <a href="SYNC_PROTOCOL.md">English</a>
+</p>
+
+# Kindle Anki 同步协议
+
+设备怎样从用户自己的 Anki 取卡、再把成绩交回去。`anki-addon/` 里的插件是服务端，KOReader 插件的
+`ankisync.lua` 是其中一个客户端。协议不限于 Kindle：能发 HTTP 请求、能解析 JSON 的设备都能用。
+
+```
+设备  ⇄  官方 Anki 里的插件  ⇄  AnkiWeb  ⇄  手机
+   本协议              Anki 自己的同步
+```
+
+设备从不连接 AnkiWeb，也接触不到它的账号。排期和卡片渲染都由 Anki 完成；设备只负责显示文字和图片，
+并记住按了哪个按钮。
+
+## 基本约定
+
+- HTTP/1.1，端口 `8768`，只用于家里局域网。内容为 JSON（UTF-8）；POST 必须带
+  `Content-Type: application/json` 和 `Content-Length`，最大 8 MiB。
+- 协议版本是 `1`，`/v1/sync` 拒绝其他版本号。
+- 除 `/v1/info` 和 `/v1/pair` 外，每个请求都要带 `Authorization: Bearer <token>`。
+- 卡片、牌组和成绩的编号超过 32 位。服务端以文本发出，设备也以文本发回。
+- 出错时状态码不是 200，内容为 `{"error": "<代码>", "message": "…"}`。按代码处理，message 只用于日志。
+
+| 代码 | 状态码 | 含义 |
+|---|---|---|
+| `not_paired` | 401 | 不认识这个 token，需要重新配对 |
+| `pairing_closed` | 403 | 没有打开配对码、已过期，或已输错 5 次 |
+| `wrong_code` | 403 | 配对码不对 |
+| `other_profile` | 409 | Anki 打开的是另一个用户，成绩要留着 |
+| `anki_busy` | 503 | 没有打开用户，或 Anki 没有及时回应 |
+| `protocol` | 400 | 需要更新设备或插件 |
+| `bad_request`、`too_large` | 4xx | 请求无法使用 |
+| `not_found` | 404 | 没有这个地址或图片 |
+| `failed` | 500 | Anki 里出现意外错误 |
+
+## 请求
+
+### `GET /v1/info`
+
+`{"app": "kindle-anki-sync", "protocol": 1}`，不需要 token。
+
+### `POST /v1/pair`
+
+`{"code": "123456", "name": "Kindle"}` → `{"token": "…", "protocol": 1}`。
+
+配对码由用户在 Anki 里打开（**工具 → Kindle 同步… → 配对新设备**）：6 位数字，10 分钟内有效，只能用一次。
+
+### `GET /v1/decks`
+
+```json
+{"collection": "9f…", "decks": [
+  {"id": "1766480000000", "name": "法律::合同", "new": 20, "learn": 1, "review": 35, "total": 812}
+]}
+```
+
+`collection` 代表当前打开的 Anki 用户，保存下来，每次同步时带上。筛选牌组和空牌组不列出。
+
+### `POST /v1/sync`
+
+```json
+{
+  "protocol": 1,
+  "collection": "9f…",
+  "decks": ["1766480000000"],
+  "ahead_days": 2,
+  "reviews": [
+    {"uid": "5e0c…", "card": "1766480000123", "rating": 3,
+     "at": "1766490000000", "took": 8200, "base": "1766400000000"}
+  ]
+}
+```
+
+- `decks`：要取的牌组，包含其子牌组。
+- `ahead_days`：0–7，默认 2。把之后几天的卡也一起发来，设备可以离线几天。
+- `reviews`：所有还没有得到答复的成绩，顺序不限。
+  - `uid`：设备自己生成，每条成绩唯一。有了它，重发是安全的。
+  - `rating`：1 重来，2 困难，3 良好，4 简单。
+  - `at`：作答时间，毫秒时间戳，文本。
+  - `took`：在这张卡上花的毫秒数。
+  - `base`：发来这张卡的那次同步里，该卡的 `base`。
+
+服务端先让 Anki 与 AnkiWeb 同步，再登记成绩；登记了成绩就让 Anki 再同步一次，最后才回复。整个过程
+可能要一分钟以上，请允许 180 秒没有数据。
+
+```json
+{
+  "collection": "9f…",
+  "ankiweb": "ok",
+  "results": [{"uid": "5e0c…", "result": "applied"}],
+  "now": 1766490100,
+  "day_end": 1766520000,
+  "decks": [{"id": "1766480000000", "name": "法律::合同", "skipped": {"image_occlusion": 2}, "cards": []}]
+}
+```
+
+`ankiweb`：`ok`；`off`（Anki 没有登录）；`failed`（没联网或被 AnkiWeb 拒绝）；`full_sync_needed`
+（需要用户在 Anki 里点「同步」并选择保留哪一边）。四种情况下成绩都已进入 Anki，只是手机要晚一点才看到。
+
+`results` 对每条成绩给出一个结果：
+
+| 结果 | 含义 |
+|---|---|
+| `applied` | 已登记到 Anki |
+| `duplicate` | 之前的同步已经登记过 |
+| `reviewed_elsewhere` | 设备取走这张卡之后，它在别的设备上刷过，以那次为准 |
+| `missing`、`suspended` | 卡片在 Anki 里已删除或暂停 |
+| `invalid` | 内容无法使用 |
+
+以上都是最终结果。**只有 `uid` 出现在 `results` 里的成绩才能删除。** 出错或没收到回复时要留着，下次再发。
+
+`now` 和 `day_end`（Anki 当前学习日的结束时间）是秒级时间戳。
+
+### 卡片
+
+每个牌组最多 500 张。每次同步都整体替换设备上的那份牌组。`skipped` 按原因统计小屏幕显示不了的卡。
+
+卡片字段与卡包里的卡片相同（[PACK_FORMAT.zh_CN.md](PACK_FORMAT.zh_CN.md)）：`type`（`short_answer` 或
+`choice`）、`front`、`back`，以及视情况出现的 `options`、`correct_indices`、`mode`、`expected_answers`、
+`front_images`、`back_images`。文字是纯文本，不含 HTML。同步另外增加：
+
+- `id`、`base`：交成绩时一起发回。
+- `day`：0 是今天，1 起是 `day_end` 之后的第几天。
+- `due_at`：处于短间隔学习阶段的卡的到期时间（秒），其他为 0。
+- `buttons`：从「重来」到「简单」四项。`secs` 是多少秒后再出现，`label` 是 Anki 自己的文字，之后几天的
+  卡为空。只对第一次作答有效。`secs` 不到一天时，设备可以在本轮再出一次；每次作答都要上交，排期由 Anki 决定。
+
+### `GET /v1/media/<name>`
+
+上次同步里提到的某张图片。文件变了名字就会变，可以直接按名字缓存。插件会把图片长边缩到 1200 像素以内。
+Anki 重启后，要先同步一次再取图片。
+
+## Anki 怎样处理成绩
+
+- 用 Anki 自己的排期（SM-2 或 FSRS，看用户用哪个）登记，并保留实际作答时间。
+- 前几天的成绩从那一天起算，不占用今天的额度。
+- 时间在未来，或早于该卡上次复习的，改用同步时的时间。
+- 插件把每条成绩的 `uid` 记在自己的 `user_files` 里，更新插件时 Anki 会保留这个文件夹。

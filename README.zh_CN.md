@@ -7,9 +7,12 @@
 # Kindle Anki
 
 在越狱 Kindle 的 KOReader 里刷 Anki `.apkg`（简答、选择、填空，含图片）。用手机扫 Kindle 上的
-二维码，在打开的网页里选 `.apkg`，转换好的卡包直接落到 Kindle。进度只留在 Kindle。
+二维码，在打开的网页里选 `.apkg`，转换好的卡包直接落到 Kindle。导入的卡包进度只留在 Kindle。
 
-**不是官方 Anki。不兼容 AnkiWeb。不是亚马逊产品。不是 KOReader 官方插件。**
+已经在用 Anki？在 Anki 里装上配套插件，Kindle 就能直接刷你自己的牌组，并把成绩交回 Anki
+（见[与自己的 Anki 同步](#与自己的-anki-同步)）。
+
+**不是官方 Anki。自己从不连接 AnkiWeb。不是亚马逊产品。不是 KOReader 官方插件。**
 
 ## 截图
 
@@ -80,6 +83,20 @@ Linux 上双击就在浏览器里打开，不用安装，也不往任何地方�
 Python 3），或 `desktop/Kindle-Anki-Import.command` / `.bat`。它另外提供 8766 端口给
 「从电脑转换器（同一 Wi-Fi）」用。
 
+## 与自己的 Anki 同步
+
+新功能，还没有发布；插件文件用 `python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon` 生成。
+
+需要一台和 Kindle 在同一个家里 Wi-Fi 的电脑或 NAS，上面开着 Anki 23.10 或更新版本。
+
+1. 先备份：Anki 里 **文件 → 导出**，格式选 `.colpkg`。再双击 `.ankiaddon` 文件安装，重启 Anki。
+2. 在 Anki 里：**工具 → Kindle 同步… → 配对新设备**。
+3. 在 Kindle 上：**工具 → Kindle Anki → 与 Anki 同步**，填 Anki 显示的地址和配对码，再选牌组。
+
+之后可以一直离线刷，连上 Wi-Fi 再同步。成绩由 Anki 用自己的排期登记，也由 Anki 自己同步到 AnkiWeb，
+手机下次同步后就是最新的。Kindle 从不要求你的 AnkiWeb 账号。细节见
+[docs/USER_GUIDE.zh_CN.md](docs/USER_GUIDE.zh_CN.md#5-与自己的-anki-同步)。
+
 ## 刷题
 
 **工具 → Kindle Anki → 我的卡包** 列出所有卡包和今天还剩多少张。牌组页显示今天要复习和
@@ -119,7 +136,8 @@ python3 -m unittest discover -s tests -p 'test_kindle_*.py'
 `KINDLE_ANKI_REQUIRE_TOOLS=1` 则改为直接失败（CI 已设置）。`scripts/kindle-deploy.sh <Kindle IP>`
 通过 KOReader 的 SSH 服务把插件装到 Kindle，不用插 USB。
 见 [CONTRIBUTING.zh_CN.md](CONTRIBUTING.zh_CN.md)。卡包格式：
-[docs/PACK_FORMAT.zh_CN.md](docs/PACK_FORMAT.zh_CN.md)。
+[docs/PACK_FORMAT.zh_CN.md](docs/PACK_FORMAT.zh_CN.md)。同步协议（别的设备也能用）：
+[docs/SYNC_PROTOCOL.zh_CN.md](docs/SYNC_PROTOCOL.zh_CN.md)。
 
 ## 许可证
 

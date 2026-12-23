@@ -119,3 +119,18 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   The Tk app stays runnable from source.
 - Published on GitHub 2026-10-21 (UTC): plugin zip and offline HTML; CI passed
   on `30b4f7f`.
+
+## 2026-12-23 — Anki sync v1
+
+- The owner named the missing Anki sync as the main weakness and wanted
+  something other devices could use too (Kindle, KOReader, later ESP32).
+- Logging in to AnkiWeb from the Kindle was rejected: its terms allow only
+  Anki, AnkiMobile, AnkiDroid and AnkiUniversal. Instead an add-on inside the
+  owner's Anki serves cards on the LAN and enters the reviews; Anki does its
+  own sync. The old "progress never leaves the Kindle" boundary in AGENTS.md
+  now covers imported packs only.
+- Scheduling stays in Anki, so a device needs no scheduler. A review is
+  dropped from the Kindle only after Anki has answered for its uid.
+- Late reviews: Anki schedules from today, so the add-on moves the card forward by
+  the days missed, answers, and moves it back. When the phone reviewed the
+  card in between, the phone's review stands.

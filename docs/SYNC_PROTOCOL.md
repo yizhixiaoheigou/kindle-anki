@@ -1,0 +1,161 @@
+<p align="right">
+  <a href="SYNC_PROTOCOL.zh_CN.md">简体中文</a> · <strong>English</strong>
+</p>
+
+# Kindle Anki sync protocol
+
+How a device gets cards from, and returns reviews to, the owner's own Anki.
+The add-on in `anki-addon/` is the server; the KOReader plugin's
+`ankisync.lua` is one client. Nothing here is Kindle-specific: any device
+that can make an HTTP request and parse JSON can use it.
+
+```
+device  ⇄  add-on inside official Anki  ⇄  AnkiWeb  ⇄  phone
+     this protocol                 Anki's own sync
+```
+
+A device never talks to AnkiWeb and never sees its login. Anki does all
+scheduling and card rendering; the device shows text and images and remembers
+which button was pressed.
+
+## Basics
+
+- HTTP/1.1, port `8768`, home LAN only. Bodies are JSON (UTF-8); a POST needs
+  `Content-Type: application/json` and `Content-Length`, at most 8 MiB.
+- Protocol version: `1`. `/v1/sync` refuses any other number.
+- Every request except `/v1/info` and `/v1/pair` carries
+  `Authorization: Bearer <token>`.
+- Card, deck and review ids are longer than 32 bits. The server sends them as
+  text; send them back as text.
+- An error is a status other than 200 with `{"error": "<code>", "message": "…"}`.
+  Act on the code; the message is for logs.
+
+| code | status | meaning |
+|---|---|---|
+| `not_paired` | 401 | unknown token: pair again |
+| `pairing_closed` | 403 | no code is open, it expired, or it was tried wrongly 5 times |
+| `wrong_code` | 403 | code does not match |
+| `other_profile` | 409 | Anki has a different profile open: keep the reviews |
+| `anki_busy` | 503 | no profile open, or Anki did not answer in time |
+| `protocol` | 400 | update the device or the add-on |
+| `bad_request`, `too_large` | 4xx | unusable request |
+| `not_found` | 404 | unknown address or image |
+| `failed` | 500 | unexpected error in Anki |
+
+## Requests
+
+### `GET /v1/info`
+
+`{"app": "kindle-anki-sync", "protocol": 1}`. No token needed.
+
+### `POST /v1/pair`
+
+`{"code": "123456", "name": "Kindle"}` → `{"token": "…", "protocol": 1}`.
+
+The owner opens a code in Anki (**Tools → Kindle Anki Sync… → Pair a new
+device**). It has 6 digits, lasts 10 minutes, and works once.
+
+### `GET /v1/decks`
+
+```json
+{"collection": "9f…", "decks": [
+  {"id": "1766480000000", "name": "Law::Contracts", "new": 20, "learn": 1, "review": 35, "total": 812}
+]}
+```
+
+`collection` identifies the open Anki profile. Store it and send it with each
+sync. Filtered and empty decks are not listed.
+
+### `POST /v1/sync`
+
+```json
+{
+  "protocol": 1,
+  "collection": "9f…",
+  "decks": ["1766480000000"],
+  "ahead_days": 2,
+  "reviews": [
+    {"uid": "5e0c…", "card": "1766480000123", "rating": 3,
+     "at": "1766490000000", "took": 8200, "base": "1766400000000"}
+  ]
+}
+```
+
+- `decks`: decks to fetch. A deck includes its subdecks.
+- `ahead_days`: 0–7, default 2. Also send cards for the coming days, so the
+  device can stay offline.
+- `reviews`: everything not yet answered for, in any order.
+  - `uid`: unique per review, made up by the device. It makes a resend safe.
+  - `rating`: 1 Again, 2 Hard, 3 Good, 4 Easy.
+  - `at`: when it was answered, epoch milliseconds, as text.
+  - `took`: milliseconds spent on the card.
+  - `base`: the card's `base` from the sync that delivered it.
+
+The server has Anki sync with AnkiWeb first, enters the reviews, has Anki
+sync again if any were entered, and then answers. That can take a minute or
+more: allow 180 seconds of silence.
+
+```json
+{
+  "collection": "9f…",
+  "ankiweb": "ok",
+  "results": [{"uid": "5e0c…", "result": "applied"}],
+  "now": 1766490100,
+  "day_end": 1766520000,
+  "decks": [{"id": "1766480000000", "name": "Law::Contracts", "skipped": {"image_occlusion": 2}, "cards": []}]
+}
+```
+
+`ankiweb`: `ok`; `off` (Anki is not logged in); `failed` (offline, or AnkiWeb
+refused); `full_sync_needed` (the owner must click Sync in Anki and choose a
+side). The reviews are in Anki in all four cases; only the phone has to wait.
+
+`results` has one entry per review:
+
+| result | meaning |
+|---|---|
+| `applied` | entered in Anki |
+| `duplicate` | was already entered by an earlier sync |
+| `reviewed_elsewhere` | the card was reviewed on another device after this one got it; that review stands |
+| `missing`, `suspended` | the card is deleted or suspended in Anki |
+| `invalid` | unusable entry |
+
+Every one of these is final. **Drop a review only when its `uid` is in
+`results`.** After any error or a lost reply, keep it and send it again.
+
+`now` and `day_end` (the end of Anki's current study day) are epoch seconds.
+
+### Cards
+
+Each deck has at most 500 cards. Each request replaces the device's copy of
+the deck. `skipped` counts cards a small screen cannot show, by reason.
+
+A card has the fields of a pack card ([PACK_FORMAT.md](PACK_FORMAT.md)):
+`type` (`short_answer` or `choice`), `front`, `back`, and where they apply
+`options`, `correct_indices`, `mode`, `expected_answers`, `front_images`,
+`back_images`. Text is plain, without HTML. Added for sync:
+
+- `id`, `base`: return both with the review.
+- `day`: 0 is today; 1 and up are the days after `day_end`.
+- `due_at`: epoch seconds for a card in short learning steps, otherwise 0.
+- `buttons`: four entries, Again to Easy: `secs` until the card returns, and
+  Anki's own `label`, empty for later days. They hold for the first answer
+  only. A device may show a card again when `secs` is below a day; it should
+  send every answer, and Anki decides the schedule.
+
+### `GET /v1/media/<name>`
+
+The bytes of an image named in the last sync. A name changes when its file
+changes, so cache by name. The add-on shrinks images to 1200 pixels on the
+long side. After Anki restarts, sync before asking for images.
+
+## What Anki does with a review
+
+- It is entered through Anki's scheduler (SM-2 or FSRS, whichever the owner
+  uses) with the time it was answered.
+- A review from an earlier study day is scheduled from that day and does not
+  use up today's limits.
+- A time in the future, or before the card's last review, is replaced by the
+  time of the sync.
+- The add-on keeps the `uid` of each review in its `user_files`, which Anki
+  preserves when the add-on is updated.

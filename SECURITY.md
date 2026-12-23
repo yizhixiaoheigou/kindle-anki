@@ -30,6 +30,16 @@
   shares the unauthenticated posture: anyone on the LAN can delete a pack
   (with its progress and AI chats). Names must resolve to a pack the store
   lists; path traversal never reaches the store.
+- The Anki add-on binds `0.0.0.0:8768` while Anki has a profile open. Only
+  paired devices get cards or enter reviews: pairing needs the 6-digit code
+  shown in Anki (10 minutes, one use, closed after 5 wrong tries), and each
+  device then sends its own 192-bit token. Anki stores only a hash of it; the
+  Kindle stores the token in KOReader's settings. A paired device can read
+  the decks' cards and their images and enter reviews; it cannot edit or delete notes,
+  read other files, or see your AnkiWeb login. Traffic is plain HTTP, so someone
+  who can listen on the Wi-Fi can read the cards and the token: home Wi-Fi
+  only, and never forward port 8768 to the internet. Remove a lost device in
+  **Tools → Kindle Anki Sync…**.
 - AI requests to an `https://` endpoint are encrypted, but the server
   certificate is not verified: KOReader's TLS library defaults to no
   verification and ships no CA bundle. On a network you do not trust, a

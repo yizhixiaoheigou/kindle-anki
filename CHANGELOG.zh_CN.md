@@ -2,6 +2,13 @@
 
 Kindle Anki 的显著变化记录。格式参照 Keep a Changelog。
 
+## 未发布
+
+- 与自己的 Anki 同步。新增 Anki 插件（`anki-addon/`，需要 Anki 23.10 以上）：在家里 Wi-Fi 下把你的牌组发给
+  Kindle，并用 Anki 自己的排期登记 Kindle 上的成绩，再由 Anki 同步到 AnkiWeb 和手机。刷题可以离线。
+  入口：**工具 → Kindle Anki → 与 Anki 同步**。导入的卡包不受影响。协议对其他设备开放
+  （[docs/SYNC_PROTOCOL.zh_CN.md](docs/SYNC_PROTOCOL.zh_CN.md)）。
+
 ## 0.2.0 — 2026-10-20
 
 - 电脑转换器改成一个离线 HTML 文件 `Kindle-Anki-converter-v0.2.0.html`：就是 Kindle 上的浏览器导入页，

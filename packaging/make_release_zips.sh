@@ -1,5 +1,5 @@
 #!/bin/bash
-# Assemble the plugin zip and the offline converter page. Does not upload anything.
+# Assemble the plugin zip, the offline converter page, and the Anki add-on. Does not upload anything.
 set -euo pipefail
 root="$(cd -- "$(dirname "$0")/.." && pwd)"
 version="${1:-$(sed -n 's/.*"CFBundleShortVersionString": *"\([^"]*\)".*/\1/p' "$root/packaging/kindleanki.spec" | head -n 1)}"
@@ -56,6 +56,11 @@ fi
 rm -f "$out/Kindle-Anki-converter-v${version}.zip" \
   "$out/Kindle-Anki-Import-macOS-v${version}.zip" \
   "$out/Kindle-Anki-Import-windows-v${version}.zip"
+
+addon_version="$(sed -n 's/.*"human_version": *"\([^"]*\)".*/\1/p' "$root/anki-addon/kindle_anki_sync/manifest.json")"
+addon="$out/kindle-anki-sync-v${addon_version}.ankiaddon"
+python3 "$root/packaging/build_anki_addon.py" "$addon" >/dev/null
+fail_if_forbidden "$addon"
 
 echo "Wrote:"
 ls -1 "$out"

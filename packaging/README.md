@@ -80,3 +80,7 @@ Writes into `dist/release/`:
   scripts inlined and `KINDLE_ANKI_STANDALONE` set, so it converts and
   downloads only, with no Kindle API calls. It works from `file://` in current
   Chrome, Edge, Safari and Firefox (it needs `DecompressionStream`).
+- `kindle-anki-sync-v<version>.ankiaddon`: the Anki add-on, built by
+  `packaging/build_anki_addon.py`, which bundles the converter's card rules
+  from `tools/` as `vendor/`. Its version comes from
+  `anki-addon/kindle_anki_sync/manifest.json`.

@@ -5,7 +5,7 @@
 # Kindle Anki — install and import
 
 For people who already have a jailbroken Kindle running KOReader. This is not
-an official Anki product, not AnkiWeb-compatible, and not an Amazon or KOReader
+an official Anki product, never connects to AnkiWeb itself, and is not an Amazon or KOReader
 official plugin.
 
 ## 1. Install the plugin (once)
@@ -157,7 +157,8 @@ On a card, **Show back** reveals the answer under the question; the four
 ratings sit in one row with the next interval on each. Again waits 10
 minutes. Hard / Good / Easy use a day-granularity SM-2 variant. At the end of
 a round you see how you rated the cards and can retry the missed ones.
-Progress stays on the Kindle. There is no AnkiWeb sync.
+Progress on imported packs stays on the Kindle. To study the decks in your own
+Anki and send the reviews back, see section 5.
 
 Optional AI uses one set of settings saved on the Kindle; a pack's own AI
 fields are ignored. **Tools → Kindle Anki → AI settings** offers three ways
@@ -180,4 +181,51 @@ Tapping **AI explain** before AI is set up offers to open these choices.
 Requests POST the card text and images (base64) to the endpoint; plain
 `http://` sends the key unencrypted.
 
-Not official Anki. Not AnkiWeb-compatible.
+## 5. Sync with your own Anki
+
+Kindle ⇄ Anki on your computer or NAS ⇄ AnkiWeb ⇄ phone. An add-on inside
+Anki gives cards to the Kindle and enters its reviews. Only Anki talks to
+AnkiWeb; the Kindle never needs that login. This is separate from imported
+packs, which keep working as before.
+
+**Set up once**
+
+1. Back up: in Anki, **File → Export**, format `.colpkg`, with media.
+2. Double-click `kindle-anki-sync.ankiaddon` (Anki 23.10 or newer) and
+   restart Anki.
+3. If you use AnkiWeb, click **Sync** in Anki once and log in.
+4. **Tools → Kindle Anki Sync…** shows an address. Click **Pair a new
+   device** for a 6-digit code, valid for 10 minutes.
+5. On the Kindle: **Tools → Kindle Anki → Sync with Anki → Connect**. Enter
+   the address and the code.
+6. Choose decks (a deck includes its subdecks) and tap **Done: get these decks
+   now**.
+
+If Anki runs in a container, the address it shows may be the container's.
+Use the NAS's own address and publish port 8768.
+
+**Every day**
+
+- Synced decks are listed under **Open packs** as "Anki · name". A sync brings
+  today's cards and those of the next two days, at most 500 per deck.
+- Study needs no Wi-Fi. Each answer is saved on the Kindle at once.
+- **Sync with Anki → Sync now** hands the reviews back and gets fresh cards.
+  Anki must be open. You can cancel a sync; no review is lost, and none is
+  counted twice.
+- The buttons show Anki's own intervals. A card you miss comes back at the end
+  of the round.
+- A card you also reviewed on the phone in the meantime counts once: the
+  phone's review stands.
+- The phone shows the reviews after it syncs. If Anki could not reach
+  AnkiWeb, the Kindle says so.
+
+**Good to know**
+
+- Audio, image occlusion, and cards that need scripts are not shown; study
+  those in Anki. Text is plain, as with imported packs.
+- **Disconnect** removes the synced decks from the Kindle, not from Anki. It warns when
+  reviews have not been sent.
+- To shut a lost Kindle out: **Tools → Kindle Anki Sync… → Remove selected
+  device**.
+
+Not official Anki. Never connects to AnkiWeb itself.

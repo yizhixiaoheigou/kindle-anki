@@ -77,3 +77,5 @@ packaging\build_windows.bat
   生成。它就是 `web/index.html` 把三个脚本内联进去、再设上 `KINDLE_ANKI_STANDALONE`，所以只转换
   和下载，不调用任何 Kindle 接口。在新版 Chrome、Edge、Safari、Firefox 里用 `file://` 打开即可
   （需要 `DecompressionStream`）。
+- `kindle-anki-sync-v<版本>.ankiaddon`：Anki 插件，由 `packaging/build_anki_addon.py` 生成，会把 `tools/`
+  里转换器的卡片规则一起打包成 `vendor/`。版本号取自 `anki-addon/kindle_anki_sync/manifest.json`。

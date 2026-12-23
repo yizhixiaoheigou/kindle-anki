@@ -2,6 +2,15 @@
 
 Notable changes to Kindle Anki. Format follows Keep a Changelog.
 
+## Unreleased
+
+- Sync with your own Anki. A new add-on (`anki-addon/`) for Anki 23.10+ gives
+  your decks to the Kindle over home Wi-Fi and enters the Kindle's reviews with Anki's
+  own scheduler; Anki then syncs to AnkiWeb and the phone. Study works
+  offline. **Tools → Kindle Anki → Sync with Anki**. Imported packs are
+  unchanged. The protocol is open to other devices
+  ([docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md)).
+
 ## 0.2.0 — 2026-10-20
 
 - The computer converter is now one offline HTML file,

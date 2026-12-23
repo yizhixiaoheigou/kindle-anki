@@ -12,6 +12,7 @@
 
 - 0.2.0（标签 `v0.2.0`）已于 2026-10-21 在 GitHub 发布，CI 全绿。`origin` 是维护者私有的 Gitea，不是 GitHub。
 - 维护者的 Kindle 在 2026 年 10 月最后一次确认时还是 0.2.0 之前的版本；维护者正在上面走首次使用流程。
+- 与用户自己的 Anki 同步（Anki 插件加 Kindle 端）已写好，未发布，也还没在真 Kindle 和真实 AnkiWeb 账号上跑过。
 - 详情与下一步见 [`docs/HANDOFF.md`](docs/HANDOFF.md)（英文），历程见 [`docs/PROJECT_HISTORY.md`](docs/PROJECT_HISTORY.md)。
 
 ## 命令
@@ -30,7 +31,8 @@ python3 tools/kindle_anki_importer.py --help   # 命令行转换器
 
 # 发布的电脑转换器：把 web/ 做成一个离线 HTML 文件
 python3 packaging/build_standalone_html.py dist/release/Kindle-Anki-converter.html
-./packaging/make_release_zips.sh 0.2.0          # 插件 zip 和这个 HTML 写到 dist/release/
+./packaging/make_release_zips.sh 0.2.0          # 插件 zip、这个 HTML 和 Anki 插件写到 dist/release/
+python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon   # 只生成 Anki 插件
 
 # 通过 Wi-Fi 把插件装到 Kindle（走 KOReader 自带的 SSH 服务，密钥登录）
 scripts/kindle-deploy.sh <kindle-ip>              # 装完在 KOReader 里 退出 → 重启 KOReader
@@ -42,13 +44,14 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
 - 部署脚本要求 Kindle 的 `koreader/settings/SSH/authorized_keys` 里有你的公钥，并且 KOReader 的 SSH 服务器在运行（工具 → 更多工具 → SSH 服务器，勾选「随 KOReader 启动 SSH 服务器」）。替换后会逐个文件核对 MD5。远程重启只在有 `/mnt/us/kindle-anki/dev-remote-restart` 标记文件的 Kindle 上生效（`--enable-restart` 创建）；脚本创建 `/tmp/kindle-anki-restart` 后，插件走 KOReader 菜单自己的重启流程，会先保存设置和学习进度。
 - UI 测试在模块顶层 import `tkinter`，要用带 Tcl/Tk 的 Python。
 - `test_kindle_web_converter.py` 需要 `node`，各个 `test_kindle_*_lua.py` 需要 `lua`/`luajit`（Web 服务那个还需要 luasocket）。缺少对应工具时会**静默跳过**，所以没有这些工具时全绿，并不代表浏览器转换器和插件的 Lua 代码已被覆盖。设置 `KINDLE_ANKI_REQUIRE_TOOLS=1` 可让缺工具直接失败；CI 已设置该变量，并安装 Lua 5.4、luasocket 和 node。
+- `test_kindle_anki_addon.py` 需要 `anki` 包（装在单独的虚拟环境里，不要装进系统 Python），缺了会跳过，CI 里也是：`KINDLE_ANKI_REQUIRE_TOOLS` 不管它，要用 `KINDLE_ANKI_REQUIRE_ANKI=1`。
 - 维护者的 Linux VM 没有 `tkinter` 和 `lua`。全量测试请在 Mac 上跑：`mac-run python3 -m unittest discover -s tests -p 'test_kindle_*.py'`。Mac 上有 Tk、`lua`、`node`，不会有跳过。
 - 如果存在 `tools/anki_importer.py` 或 `tools/folo_*.py`，CI 会直接失败。
 - `requirements-dev.txt`（PyInstaller、Pillow）只用于打包，构建步骤见 `packaging/README.md`。`.venv`/`.venv-x86_64` 是 macOS 构建用的虚拟环境。
 
 ## 架构
 
-项目分三部分，共用同一份契约——**包格式**（`docs/PACK_FORMAT.md`）：`name.kindle-anki.json` 加同名 `name.kindle-anki.media/`，打包成 `name.kindle-anki.zip`。
+项目分四部分，前三部分共用同一份契约——**包格式**（`docs/PACK_FORMAT.md`）：`name.kindle-anki.json` 加同名 `name.kindle-anki.media/`，打包成 `name.kindle-anki.zip`。
 
 1. **Python 转换器（`tools/`，Python 标准库）。** `kindle_apkg.py` 读取 `.apkg` 里的 SQLite 集合。`kindle_anki_importer.py` 把笔记映射成卡片：Basic 类笔记变成 `short_answer`，带 `||` 选项字段的笔记变成 `choice`，填空笔记（模型 `type` 为 1）按填空编号各变成一张 `short_answer`；它还提供驱动字段映射的 `inspect_apkg`。`kindle_cards.py` 定义标准包结构（`FORMAT_NAME = "kindle-anki"`）。`kindle_bundle.py` 写出 JSON、媒体目录和 zip，并去掉 `ai.api_key`。`kindle_import_app.py` 是 Tk 窗口，视觉常量在 `kindle_import_ui.py`；它还运行 `kindle_pack_server.py`（插件拉取用的 `:8766` 局域网服务），并负责 4 位配对码的 AI 设置配对。测试模块把 `tools/` 加进 `sys.path`，直接按模块名导入。
 
@@ -63,5 +66,10 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
    - `i18n.lua`：内置的 zh_CN 翻译表。
 
    插件从不解析 `.apkg`，只接收成品包。
+
+4. **Anki 同步（`anki-addon/kindle_anki_sync/`，Python，AGPL；以及插件里的 `ankisync.lua`）。** 契约是 `docs/SYNC_PROTOCOL.md`。
+   - `engine.py`：唯一接触 Anki 数据的文件，负责生成卡片（复用 `kindle_anki_importer.py` 的 `convert_card`）、用 Anki 自己的排期登记成绩、记录成绩 uid。
+   - `service.py` 决定一次同步的先后顺序，`server.py` 是带配对的 `:8768` HTTP 服务，`gui.py` 是 Anki 里的菜单和窗口。只有 `gui.py` 引用 `aqt`。
+   - `ankisync.lua`：在 `/mnt/us/kindle-anki/sync` 下保存 `deck-<id>.json` 和 `outbox.jsonl`；Anki 答复过的成绩才会从 outbox 删除。它从不排期。
 
 插件测试大多是**静态契约检查**：`test_kindle_plugin.py` 断言 Lua 源码里出现特定字符串和写法。改 UI 文案、i18n 键或代码写法时，要有意识地同步更新这些断言。Lua 运行时覆盖来自 `tests/lua_harness/` 下的测试脚本（Web 服务、卡片界面与导航、卡包校验与统计、zip 防护、学习日、AI 请求），它们打桩 KOReader 模块，由各个 `test_kindle_*_lua.py` 驱动。
