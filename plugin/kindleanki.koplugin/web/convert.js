@@ -1478,6 +1478,132 @@
         })[0][0];
     }
 
+    function isReverse(model, cardOrd) {
+        return model.kind === "short_answer" && (model.reverseOrds || []).indexOf(cardOrd) >= 0;
+    }
+
+    function importsTemplate(model, cardOrd) {
+        // A cloze note's card ord is its cloze number minus one, not a second
+        // template; a reverse template swaps front and back.
+        return model.kind === "cloze" || cardOrd === 0 || isReverse(model, cardOrd);
+    }
+
+    // One Anki card as pack card fields, plus whether it refers to media; or
+    // the reason it is skipped. The Android app uses this too.
+    function convertCard(model, fields, cardOrd, mediaCatalog) {
+        if (!importsTemplate(model, cardOrd)) {
+            return "non_primary_template";
+        }
+        var reverse = isReverse(model, cardOrd);
+        var cardHasMedia = false;
+        var frontImages, backImages, front, back, cardFields;
+        if (model.kind === "cloze") {
+            var rendered = clozeCard(fields, model, cardOrd + 1);
+            if (typeof rendered === "string") {
+                return rendered;
+            }
+            cardHasMedia = hasMedia(rendered.rawFront) || hasMedia(rendered.rawBack);
+            frontImages = imageRefs(rendered.rawFront, mediaCatalog);
+            backImages = imageRefs(rendered.rawBack, mediaCatalog);
+            if (!rendered.front && !frontImages.length) {
+                return "empty_front";
+            }
+            if (!rendered.back && !backImages.length) {
+                return "empty_back";
+            }
+            cardFields = { type: "short_answer", front: rendered.front, back: rendered.back };
+            if (rendered.expected.length === 1) {
+                cardFields.expected_answers = rendered.expected;
+            }
+        } else if (model.kind === "choice") {
+            var rawQuestion = joinedRaw(fields, model.frontIndexes);
+            var rawBack = joinedRaw(fields, model.backIndexes);
+            cardHasMedia = hasMedia(rawQuestion) || hasMedia(rawBack);
+            frontImages = imageRefs(rawQuestion, mediaCatalog);
+            backImages = imageRefs(rawBack, mediaCatalog);
+            front = joinedText(fields, model.frontIndexes);
+            var rawOptions = model.packedOptionsIndex !== null
+                ? packedOptionParts(field(fields, model.packedOptionsIndex))
+                : model.optionIndexes.map(function (index) { return extractField(fields, index); });
+            cardHasMedia = cardHasMedia || rawOptions.some(hasMedia);
+            var options = optionsWithImages(rawOptions, frontImages, mediaCatalog);
+            var correctRaw = field(fields, model.correctIndex);
+            var correct = correctIndices(correctRaw, options);
+            var backParts = [];
+            for (var bi = 0; bi < model.backIndexes.length; bi++) {
+                var index = model.backIndexes[bi];
+                var part;
+                if (model.correctIndex !== null && index === model.correctIndex) {
+                    part = formatChoiceAnswer(field(fields, index), options);
+                } else {
+                    part = clean(field(fields, index));
+                }
+                if (part) {
+                    backParts.push(part);
+                }
+            }
+            back = backParts.join("\n");
+            if (!front && !frontImages.length) {
+                return "empty_front";
+            }
+            if (options.length < 2) {
+                return "not_enough_options";
+            }
+            if (!correct.length) {
+                return "unreadable_correct_answer";
+            }
+            if (!back) {
+                back = "Correct option(s): " + correct.map(optionLabel).join(", ");
+            }
+            var mode = model.forcedMultiple || correct.length > 1 ? "multiple" : "single";
+            cardFields = {
+                type: "choice", mode: mode, front: front, back: back,
+                options: options, correct_indices: correct,
+            };
+        } else {
+            var frontIndexes = reverse ? model.backIndexes : model.frontIndexes;
+            var backIndexes = reverse ? model.frontIndexes : model.backIndexes;
+            var rawFront = joinedRaw(fields, frontIndexes);
+            var rawBack = joinedRaw(fields, backIndexes);
+            cardHasMedia = hasMedia(rawFront) || hasMedia(rawBack);
+            frontImages = imageRefs(rawFront, mediaCatalog);
+            backImages = imageRefs(rawBack, mediaCatalog);
+            front = joinedText(fields, frontIndexes);
+            back = joinedText(fields, backIndexes);
+            // A side may be only images; it still needs one or the other.
+            if (!front && !frontImages.length) {
+                return "empty_front";
+            }
+            if (!back && !backImages.length) {
+                return "empty_back";
+            }
+            var embedded = embeddedChoice(front, back);
+            if (embedded) {
+                cardFields = {
+                    type: "choice",
+                    mode: embedded[2].length > 1 ? "multiple" : "single",
+                    front: embedded[0], back: back,
+                    options: embedded[1], correct_indices: embedded[2],
+                };
+            } else {
+                cardFields = { type: "short_answer", front: front, back: back };
+                var typed = !reverse && model.typeAnswerIndex != null
+                    ? clean(field(fields, model.typeAnswerIndex)) : null;
+                if (typed) {
+                    cardFields.expected_answers = [typed];
+                }
+            }
+        }
+
+        if (frontImages.length) {
+            cardFields.front_images = frontImages;
+        }
+        if (backImages.length) {
+            cardFields.back_images = backImages;
+        }
+        return { fields: cardFields, hasMedia: cardHasMedia };
+    }
+
     function importFromDatabase(archive, database, options) {
         options = options || {};
         var ai = options.ai || {};
@@ -1516,11 +1642,8 @@
                     bump("unsupported_model");
                     continue;
                 }
-                // A cloze note's card ord is its cloze number minus one, not
-                // a second template; a reverse template swaps front and back.
                 var cardOrd = row.cardOrd || 0;
-                var reverse = model.kind === "short_answer" && (model.reverseOrds || []).indexOf(cardOrd) >= 0;
-                if (model.kind !== "cloze" && cardOrd !== 0 && !reverse) {
+                if (!importsTemplate(model, cardOrd)) {
                     bump("non_primary_template");
                     continue;
                 }
@@ -1530,120 +1653,12 @@
                     continue;
                 }
                 var fields = String(row.fields == null ? "" : row.fields).split("\x1f");
-                var cardHasMedia = false;
-                var frontImages, backImages, front, back, cardFields;
-                if (model.kind === "cloze") {
-                    var rendered = clozeCard(fields, model, cardOrd + 1);
-                    if (typeof rendered === "string") {
-                        bump(rendered);
-                        continue;
-                    }
-                    cardHasMedia = hasMedia(rendered.rawFront) || hasMedia(rendered.rawBack);
-                    frontImages = imageRefs(rendered.rawFront, mediaCatalog);
-                    backImages = imageRefs(rendered.rawBack, mediaCatalog);
-                    if (!rendered.front && !frontImages.length) {
-                        bump("empty_front");
-                        continue;
-                    }
-                    if (!rendered.back && !backImages.length) {
-                        bump("empty_back");
-                        continue;
-                    }
-                    cardFields = { type: "short_answer", front: rendered.front, back: rendered.back };
-                    if (rendered.expected.length === 1) {
-                        cardFields.expected_answers = rendered.expected;
-                    }
-                } else if (model.kind === "choice") {
-                    var rawQuestion = joinedRaw(fields, model.frontIndexes);
-                    var rawBack = joinedRaw(fields, model.backIndexes);
-                    cardHasMedia = hasMedia(rawQuestion) || hasMedia(rawBack);
-                    frontImages = imageRefs(rawQuestion, mediaCatalog);
-                    backImages = imageRefs(rawBack, mediaCatalog);
-                    front = joinedText(fields, model.frontIndexes);
-                    var rawOptions = model.packedOptionsIndex !== null
-                        ? packedOptionParts(field(fields, model.packedOptionsIndex))
-                        : model.optionIndexes.map(function (index) { return extractField(fields, index); });
-                    cardHasMedia = cardHasMedia || rawOptions.some(hasMedia);
-                    var options = optionsWithImages(rawOptions, frontImages, mediaCatalog);
-                    var correctRaw = field(fields, model.correctIndex);
-                    var correct = correctIndices(correctRaw, options);
-                    var backParts = [];
-                    for (var bi = 0; bi < model.backIndexes.length; bi++) {
-                        var index = model.backIndexes[bi];
-                        var part;
-                        if (model.correctIndex !== null && index === model.correctIndex) {
-                            part = formatChoiceAnswer(field(fields, index), options);
-                        } else {
-                            part = clean(field(fields, index));
-                        }
-                        if (part) {
-                            backParts.push(part);
-                        }
-                    }
-                    back = backParts.join("\n");
-                    if (!front && !frontImages.length) {
-                        bump("empty_front");
-                        continue;
-                    }
-                    if (options.length < 2) {
-                        bump("not_enough_options");
-                        continue;
-                    }
-                    if (!correct.length) {
-                        bump("unreadable_correct_answer");
-                        continue;
-                    }
-                    if (!back) {
-                        back = "Correct option(s): " + correct.map(optionLabel).join(", ");
-                    }
-                    var mode = model.forcedMultiple || correct.length > 1 ? "multiple" : "single";
-                    cardFields = {
-                        type: "choice", mode: mode, front: front, back: back,
-                        options: options, correct_indices: correct,
-                    };
-                } else {
-                    var frontIndexes = reverse ? model.backIndexes : model.frontIndexes;
-                    var backIndexes = reverse ? model.frontIndexes : model.backIndexes;
-                    var rawFront = joinedRaw(fields, frontIndexes);
-                    var rawBack = joinedRaw(fields, backIndexes);
-                    cardHasMedia = hasMedia(rawFront) || hasMedia(rawBack);
-                    frontImages = imageRefs(rawFront, mediaCatalog);
-                    backImages = imageRefs(rawBack, mediaCatalog);
-                    front = joinedText(fields, frontIndexes);
-                    back = joinedText(fields, backIndexes);
-                    // A side may be only images; it still needs one or the other.
-                    if (!front && !frontImages.length) {
-                        bump("empty_front");
-                        continue;
-                    }
-                    if (!back && !backImages.length) {
-                        bump("empty_back");
-                        continue;
-                    }
-                    var embedded = embeddedChoice(front, back);
-                    if (embedded) {
-                        cardFields = {
-                            type: "choice",
-                            mode: embedded[2].length > 1 ? "multiple" : "single",
-                            front: embedded[0], back: back,
-                            options: embedded[1], correct_indices: embedded[2],
-                        };
-                    } else {
-                        cardFields = { type: "short_answer", front: front, back: back };
-                        var typed = !reverse && model.typeAnswerIndex != null
-                            ? clean(field(fields, model.typeAnswerIndex)) : null;
-                        if (typed) {
-                            cardFields.expected_answers = [typed];
-                        }
-                    }
+                var converted = convertCard(model, fields, cardOrd, mediaCatalog);
+                if (typeof converted === "string") {
+                    bump(converted);
+                    continue;
                 }
-
-                if (frontImages.length) {
-                    cardFields.front_images = frontImages;
-                }
-                if (backImages.length) {
-                    cardFields.back_images = backImages;
-                }
+                var cardFields = converted.fields;
 
                 var deviceDeckId;
                 if (deckMap.has(sourceDeck)) {
@@ -1669,10 +1684,10 @@
                     front_images: cardFields.front_images,
                     back_images: cardFields.back_images,
                 });
-                if (cardHasMedia) {
+                if (converted.hasMedia) {
                     mediaCards += 1;
                 }
-                frontImages.concat(backImages).forEach(function (image) {
+                (cardFields.front_images || []).concat(cardFields.back_images || []).forEach(function (image) {
                     mediaFiles[image.name] = true;
                 });
                 deckNames.set(deviceDeckId, deckName(decks, sourceDeck) || ("Deck " + sourceDeck));
@@ -2156,6 +2171,9 @@
         htmlToText: htmlToText,
         decodeEntities: decodeEntities,
         detectModels: detectModels,
+        convertCard: convertCard,
+        clean: clean,
+        imageRefs: imageRefs,
         correctIndices: correctIndices,
         embeddedChoice: embeddedChoice,
         packedOptions: packedOptions,

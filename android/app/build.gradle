@@ -1,0 +1,64 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'io.github.yizhixiaoheigou.kindleanki'
+    compileSdk = 36
+    buildToolsVersion = '36.0.0'
+
+    defaultConfig {
+        applicationId = 'io.github.yizhixiaoheigou.kindleanki'
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1
+        versionName = '0.1.0'
+    }
+    // The signing key stays with the maintainer; without it the release APK
+    // is built unsigned.
+    def keystore = System.getenv('KINDLE_ANKI_KEYSTORE')
+    if (keystore) {
+        signingConfigs {
+            release {
+                storeFile = file(keystore)
+                storePassword = System.getenv('KINDLE_ANKI_KEYSTORE_PASSWORD')
+                keyAlias = System.getenv('KINDLE_ANKI_KEY_ALIAS') ?: 'kindle-anki'
+                keyPassword = System.getenv('KINDLE_ANKI_KEY_PASSWORD') ?: System.getenv('KINDLE_ANKI_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = false
+            signingConfig = keystore ? signingConfigs.release : null
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    // Names the build tools' versions in the APK, encrypted for Google.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = false
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}
+
+// The browser converter's card rules, used as they are.
+def converter = tasks.register('copyConverter', Copy) {
+    from(rootProject.file('../plugin/kindleanki.koplugin/web')) {
+        include 'apkg.js', 'convert.js'
+    }
+    into layout.buildDirectory.dir('generated/converter')
+}
+android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/converter').get().asFile)
+tasks.named('preBuild').configure { dependsOn(converter) }

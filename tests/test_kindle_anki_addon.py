@@ -35,6 +35,7 @@ if Collection is not None:
     from kindle_anki_sync.service import Service
 
 LUA = shutil.which("lua") or shutil.which("luajit")
+NODE = shutil.which("node")
 DAY = 86400
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + struct.pack(">II", 320, 200) + b"\x08\x02\0\0\0"
 
@@ -452,6 +453,72 @@ class ServerTests(AddonTestCase):
         self.assertEqual(self.call("/v1/sync", {}, token, {"Content-Type": "text/plain"})[0], 415)
         self.assertEqual(self.call("/v1/media/..%2Fmain.anki2", token=token)[0], 404)
         self.assertEqual(self.call("/other", token=token)[0], 404)
+
+
+@unittest.skipIf(NODE is None and not REQUIRE_ANKI, "node is not available")
+class AndroidCardsTests(AddonTestCase):
+    """The Android app turns cards into Kindle cards with JavaScript; the
+    add-on does it in Python. Both must give the same card."""
+
+    def convert(self, card_ids: list[int], pictures) -> list:
+        cards, models = [], {}
+        for card_id in card_ids:
+            card = self.col.get_card(card_id)
+            model = card.note_type()
+            models[str(model["id"])] = {
+                "id": model["id"], "name": model["name"], "type": model["type"],
+                "flds": [{"name": field["name"]} for field in model["flds"]],
+                "tmpls": [{key: item[key] for key in ("ord", "qfmt", "afmt")} for item in model["tmpls"]],
+            }
+            cards.append({
+                "question": card.question(), "answer": card.answer(), "ord": card.ord,
+                "model": str(model["id"]), "fields": "\x1f".join(card.note().fields),
+            })
+        result = subprocess.run(
+            [NODE, str(ROOT / "tests/node/run_phone_cards.js")], capture_output=True, text=True, timeout=30,
+            encoding="utf-8", input=json.dumps({"cards": cards, "models": models, "pictures": pictures}))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_same_cards_as_the_add_on(self) -> None:
+        for name in ("图 1.png", "b.png"):
+            (Path(self.col.media.dir()) / name).write_bytes(PNG)
+        choice = self.col.models.new("单选题")
+        for name in ("题目", "选项", "答案", "解析"):
+            self.col.models.add_field(choice, self.col.models.new_field(name))
+        template = self.col.models.new_template("Card 1")
+        template["qfmt"], template["afmt"] = "{{题目}}{{选项}}", "{{FrontSide}}<hr id=answer>{{答案}}{{解析}}"
+        self.col.models.add_template(choice, template)
+        self.col.models.add(choice)
+        plain = [
+            ("<b>q</b><br>line &amp; 2", "a<style>x{}</style><script>1</script>"),
+            ("same", "same"), ("题干 A. 甲 B. 乙 C. 丙", "B 因为"), ("[sound:x.mp3]", "a"),
+            ('图<img src="图 1.png">', '<img src="%E5%9B%BE%201.png"><img src=b.png>'),
+            ('<img src="missing.png">', "a"), ('q <img src="https://example.com/x.png">', "a"),
+            ("q", ""), ("{{not cloze", "\\ \" ' \u2028"),
+        ]
+        ids = [card_id for front, back in plain for card_id in self.add(front, back)]
+        ids += self.add("正", "反", "Basic (and reversed card)")
+        ids += self.add("capital?", "Paris", "Basic (type in the answer)")
+        ids += self.add("{{c1::x::hint}} and {{c2::y {{c1::z}}}}", "extra", "Cloze")
+        for fields in (("甲乙丙？", "一||二||三", "AC", "见书"), ("无答案", "一||二", "?", ""), ("少", "一", "A", "")):
+            note = self.col.new_note(choice)
+            note.fields = list(fields)
+            self.col.add_note(note, self.deck)
+            ids += [card.id for card in note.cards()]
+        self.engine.snapshot([self.deck], 0)  # reads the note types
+        expected = [self.engine._content(card_id) for card_id in ids]
+        pictures = {name: self.engine.media.get(name) for name in ("图 1.png", "b.png")}
+        for card_id, ours, theirs in zip(ids, expected, self.convert(ids, pictures)):
+            with self.subTest(front=self.col.get_card(card_id).note().fields[0]):
+                self.assertEqual(theirs, ours)
+        self.assertGreater(sum(isinstance(card, dict) for card in expected), 12)
+
+        # Without access to the pictures, only cards without any are sent.
+        blocked = self.convert(ids, None)
+        self.assertEqual(
+            [index for index, card in enumerate(blocked) if card == "images_not_readable"], [4, 5])
+        self.assertEqual(blocked[6], expected[6])
 
 
 class PhoneTests(AddonTestCase):

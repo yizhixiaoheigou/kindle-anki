@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Kindle Anki</string>
+    <string name="intro">Study AnkiDroid\'s cards on your Kindle. Your answers go straight into AnkiDroid on this phone.</string>
+
+    <string name="need_ankidroid_title">First, install AnkiDroid</string>
+    <string name="need_ankidroid_text">AnkiDroid is the free Anki app for Android. The cards come from it, and it plans when each card returns.</string>
+    <string name="need_ankidroid_button">Get AnkiDroid</string>
+    <string name="need_permission_title">Allow access to AnkiDroid</string>
+    <string name="need_permission_text">Needed to read your cards and to enter what you answered on the Kindle.</string>
+    <string name="need_permission_button">Allow</string>
+    <string name="need_permission_settings">Open settings</string>
+    <string name="need_permission_denied">Android no longer asks. In the settings, open Permissions and allow access to AnkiDroid.</string>
+    <string name="need_open_title">AnkiDroid is not ready</string>
+    <string name="need_open_text">Open AnkiDroid once and finish its setup, then come back. It has to be version 2.25 or newer.\n\n%1$s</string>
+    <string name="need_open_button">Open AnkiDroid</string>
+
+    <string name="switch_title">Let the Kindle sync</string>
+    <string name="switch_off">Off. The Kindle cannot reach this phone.</string>
+    <string name="switch_on">On. The Kindle can sync at any time, also with this app closed.</string>
+    <string name="switch_failed">Could not start: %1$s</string>
+
+    <string name="address_title">On the Kindle, enter this address</string>
+    <string name="address_text">KOReader → Tools → Kindle Anki → Sync with Anki. The Kindle and this phone need the same Wi-Fi.</string>
+    <string name="address_none">This phone is not on Wi-Fi. Connect it to the same Wi-Fi as the Kindle.</string>
+    <string name="pair_button">Pair a Kindle</string>
+    <string name="pair_code">Pairing code, good for 10 minutes and one Kindle:</string>
+    <string name="devices_title">Paired</string>
+    <string name="device_remove">Remove</string>
+    <string name="device_remove_question">Remove \"%1$s\"? It can no longer sync until you pair it again.</string>
+
+    <string name="pictures_title">Pictures on cards</string>
+    <string name="pictures_off">AnkiDroid does not hand its pictures to other apps, so cards with pictures are left out. If AnkiDroid keeps its files in the shared folder \"AnkiDroid\", you can pick that folder here.</string>
+    <string name="pictures_waiting">Cards left out of the last sync because of this: %1$d</string>
+    <string name="pictures_on">The Kindle gets the pictures too.</string>
+    <string name="pictures_button">Pick the AnkiDroid folder</string>
+    <string name="pictures_wrong">That is not AnkiDroid\'s folder. Pick the folder named \"AnkiDroid\". If there is none, Android keeps AnkiDroid\'s files hidden, and cards with pictures stay on the phone.</string>
+
+    <string name="last_title">Last sync</string>
+    <string name="last_never">None yet.</string>
+    <string name="last_text">%1$s\nAnswers entered: %2$d\nCards sent to the Kindle: %3$d</string>
+    <string name="last_skipped">Cards a Kindle cannot show: %1$d</string>
+    <string name="ankiweb_text">Do you use Anki on a computer or another phone too? AnkiDroid takes the answers there when it syncs.</string>
+    <string name="ankiweb_button">Have AnkiDroid sync now</string>
+
+    <string name="battery_text">If the Kindle cannot find this phone after a while, Android has put the app to sleep. Open the app, or set its battery use to unrestricted.</string>
+    <string name="battery_button">App settings</string>
+
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="channel_running">Waiting for the Kindle</string>
+    <string name="channel_entered">Answers entered</string>
+    <string name="running_title">Waiting for the Kindle</string>
+    <string name="running_text">Your Kindle can sync with AnkiDroid.</string>
+    <plurals name="entered_title">
+        <item quantity="one">%1$d answer from the Kindle entered</item>
+        <item quantity="other">%1$d answers from the Kindle entered</item>
+    </plurals>
+    <string name="entered_text">Tap to have AnkiDroid sync with your other devices.</string>
+</resources>

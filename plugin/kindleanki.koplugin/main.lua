@@ -1706,12 +1706,13 @@ end
 function KindleAnki:sync_error_text(err, detail)
     local texts = {
         bad_address = _("That address does not look right. Enter the one shown in Anki."),
-        unreachable = _("Could not reach Anki. Check that the computer or NAS is on, Anki is open, and the Kindle is on the same Wi-Fi."),
+        unreachable = _("Could not reach Anki. Check that Anki is open on the computer or NAS, or that syncing is switched on in Kindle Anki on the phone, and that the Kindle is on the same Wi-Fi."),
         wrong_code = _("The pairing code does not match. Check the code shown in Anki."),
         pairing_closed = _("The pairing code has expired. In Anki, click Pair a new device for a new one."),
         not_paired = _("Anki no longer knows this Kindle. Connect again."),
         other_profile = _("Anki has a different user open. Switch back to the one this Kindle was connected to."),
         anki_busy = _("Anki is busy. Try again in a moment."),
+        phone_not_ready = _("AnkiDroid did not answer. Open Kindle Anki on the phone and see what it asks for."),
         protocol = _("Update Kindle Anki on this Kindle and the add-on in Anki to the same version."),
         unsent_reviews = _("This Kindle still has reviews for another Anki user. Sync those first."),
         storage = _("The Kindle could not save the cards. Check its free space."),
@@ -1766,7 +1767,7 @@ function KindleAnki:ask_anki_pairing()
         title = _("Connect to Anki"),
         fields = {
             { text = self.anki_sync:config().host or "", hint = "192.168.x.x",
-              description = _("Address shown in Anki: Tools → Kindle Anki Sync") },
+              description = _("Address shown in Anki (Tools → Kindle Anki Sync) or in Kindle Anki on the phone") },
             { text = "", hint = "123456", description = self.anki_sync:is_paired()
                 and _("Pairing code. Leave empty if only the address changed.")
                 or _("Pairing code: click Pair a new device there") },
@@ -1911,6 +1912,11 @@ function KindleAnki:sync_done_text(result)
         table.insert(lines, _("Anki is not logged in to AnkiWeb, so your phone will not see these reviews yet."))
     elseif result.ankiweb == "full_sync_needed" then
         table.insert(lines, _("Anki needs you to click Sync there once and choose which side to keep. Until then your phone will not be up to date."))
+    elseif result.ankiweb == "later" then
+        -- The phone app: the reviews are in AnkiDroid already.
+        if entered > 0 then
+            table.insert(lines, _("Your phone is up to date. Other devices follow when AnkiDroid next syncs."))
+        end
     elseif result.ankiweb ~= "ok" then
         table.insert(lines, _("Anki could not reach AnkiWeb. Your phone will be up to date after Anki's next sync."))
     end

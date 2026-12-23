@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="intro">在 Kindle 上刷 AnkiDroid 里的卡，成绩直接记进这台手机的 AnkiDroid。</string>
+
+    <string name="need_ankidroid_title">先装 AnkiDroid</string>
+    <string name="need_ankidroid_text">AnkiDroid 是安卓上免费的 Anki。卡片从它那里来，每张卡什么时候再出现也由它安排。</string>
+    <string name="need_ankidroid_button">去下载 AnkiDroid</string>
+    <string name="need_permission_title">允许访问 AnkiDroid</string>
+    <string name="need_permission_text">用来读取你的卡片，并把 Kindle 上的成绩记进去。</string>
+    <string name="need_permission_button">允许</string>
+    <string name="need_permission_settings">打开设置</string>
+    <string name="need_permission_denied">系统不再弹出询问了。请在设置里点「权限」，允许访问 AnkiDroid。</string>
+    <string name="need_open_title">AnkiDroid 还没准备好</string>
+    <string name="need_open_text">先打开一次 AnkiDroid，完成它的初始设置，再回到这里。AnkiDroid 需要 2.25 或更新的版本。\n\n%1$s</string>
+    <string name="need_open_button">打开 AnkiDroid</string>
+
+    <string name="switch_title">允许 Kindle 同步</string>
+    <string name="switch_off">已关闭，Kindle 连不上这台手机。</string>
+    <string name="switch_on">已打开。Kindle 随时可以同步，关掉这个界面也行。</string>
+    <string name="switch_failed">没能启动：%1$s</string>
+
+    <string name="address_title">在 Kindle 上填这个地址</string>
+    <string name="address_text">KOReader → 工具 → Kindle Anki → 与 Anki 同步。Kindle 和手机要连同一个 Wi-Fi。</string>
+    <string name="address_none">手机没有连 Wi-Fi。请连上和 Kindle 相同的 Wi-Fi。</string>
+    <string name="pair_button">配对 Kindle</string>
+    <string name="pair_code">配对码（10 分钟内有效，只能用一次）：</string>
+    <string name="devices_title">已配对</string>
+    <string name="device_remove">移除</string>
+    <string name="device_remove_question">移除「%1$s」吗？移除后它不能再同步，除非重新配对。</string>
+
+    <string name="pictures_title">卡片里的图片</string>
+    <string name="pictures_off">AnkiDroid 不会把图片交给别的应用，所以带图片的卡会先跳过。如果 AnkiDroid 的文件放在手机的「AnkiDroid」文件夹里，可以在这里选中它。</string>
+    <string name="pictures_waiting">上次同步因此跳过了 %1$d 张卡。</string>
+    <string name="pictures_on">图片也会一起发到 Kindle。</string>
+    <string name="pictures_button">选择 AnkiDroid 文件夹</string>
+    <string name="pictures_wrong">这不是 AnkiDroid 的文件夹。请选名字叫「AnkiDroid」的那个。如果找不到，说明系统把 AnkiDroid 的文件藏起来了，带图片的卡只能在手机上刷。</string>
+
+    <string name="last_title">上次同步</string>
+    <string name="last_never">还没有同步过。</string>
+    <string name="last_text">%1$s\n记入成绩：%2$d 条\n发到 Kindle：%3$d 张卡</string>
+    <string name="last_skipped">Kindle 显示不了的卡：%1$d 张</string>
+    <string name="ankiweb_text">电脑或别的手机上也用 Anki？AnkiDroid 同步一次，成绩就会传过去。</string>
+    <string name="ankiweb_button">让 AnkiDroid 现在同步</string>
+
+    <string name="battery_text">如果过一阵 Kindle 就找不到手机了，是系统让这个应用休眠了。打开一次应用就能恢复，也可以在设置里把它的电池用量改成「无限制」。</string>
+    <string name="battery_button">打开应用设置</string>
+
+    <string name="ok">确定</string>
+    <string name="cancel">取消</string>
+
+    <string name="channel_running">等待 Kindle 同步</string>
+    <string name="channel_entered">成绩已记入</string>
+    <string name="running_title">等待 Kindle 同步</string>
+    <string name="running_text">Kindle 现在可以和 AnkiDroid 同步。</string>
+    <plurals name="entered_title">
+        <item quantity="other">已记入 Kindle 上的 %1$d 条成绩</item>
+    </plurals>
+    <string name="entered_text">点这里让 AnkiDroid 同步到你的其他设备。</string>
+</resources>

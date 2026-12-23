@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#161512</color>
+    <color name="well">#211F1B</color>
+    <color name="ink">#ECEAE2</color>
+    <color name="mute">#B0AEA4</color>
+    <color name="rule">#46443D</color>
+    <color name="seal">#E0786A</color>
+    <color name="seal_pressed">#C96253</color>
+    <color name="on_seal">#1A1916</color>
+</resources>

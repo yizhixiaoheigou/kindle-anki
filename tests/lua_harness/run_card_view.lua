@@ -936,6 +936,13 @@ do
     button(last(), "Sync now").callback()
     check("sync: a missing AnkiWeb step is not called done", last().text:find("2 reviews entered", 1, true) ~= nil
         and last().text:find("counted once", 1, true) ~= nil and last().text:find("could not reach AnkiWeb", 1, true) ~= nil)
+    log.reply = { ok = true, ankiweb = "later", cards = 0, results = { applied = 1 } }
+    plugin:run_anki_sync()
+    check("sync: with the phone, other devices follow later", last().text:find("Your phone is up to date", 1, true) ~= nil
+        and last().text:find("AnkiWeb", 1, true) == nil)
+    log.reply = { ok = false, error = "phone_not_ready", detail = "AnkiDroid is not installed" }
+    plugin:run_anki_sync()
+    check("sync: a phone that needs attention is explained", last().text:find("on the phone", 1, true) ~= nil)
     log.reply = { ok = false, error = "unreachable" }
     plugin:run_anki_sync()
     check("sync: unreachable Anki is explained", last().text:find("Could not reach Anki", 1, true) ~= nil)

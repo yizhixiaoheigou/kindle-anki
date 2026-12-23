@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView style="@style/Heading" android:text="@string/app_name" android:textSize="26sp" />
+        <TextView style="@style/Body" android:text="@string/intro" />
+
+        <LinearLayout android:id="@+id/setup" style="@style/Panel" android:visibility="gone">
+            <TextView android:id="@+id/setup_title" style="@style/Heading" />
+            <TextView android:id="@+id/setup_text" style="@style/Body" />
+            <Button android:id="@+id/setup_button" style="@style/Button" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/main" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical">
+
+            <LinearLayout style="@style/Panel">
+                <Switch android:id="@+id/enabled" style="@style/Heading"
+                    android:minHeight="48dp" android:text="@string/switch_title" />
+                <TextView android:id="@+id/enabled_text" style="@style/Body" android:layout_marginTop="0dp" />
+            </LinearLayout>
+
+            <LinearLayout android:id="@+id/connect" style="@style/Panel">
+                <TextView style="@style/Heading" android:text="@string/address_title" />
+                <TextView android:id="@+id/address" style="@style/Big" />
+                <TextView android:id="@+id/address_text" style="@style/Body" />
+                <LinearLayout android:id="@+id/code_box" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="10dp"
+                    android:orientation="vertical" android:visibility="gone">
+                    <TextView style="@style/Body" android:text="@string/pair_code" />
+                    <TextView android:id="@+id/code" style="@style/Big"
+                        android:accessibilityLiveRegion="polite" android:textColor="@color/seal" />
+                </LinearLayout>
+                <Button android:id="@+id/pair" style="@style/Button" android:text="@string/pair_button" />
+                <LinearLayout android:id="@+id/devices" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="14dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/Panel">
+                <TextView style="@style/Heading" android:text="@string/last_title" />
+                <TextView android:id="@+id/last" style="@style/Body" />
+                <TextView style="@style/Body" android:layout_marginTop="12dp" android:text="@string/ankiweb_text" />
+                <Button android:id="@+id/ankiweb" style="@style/Button.Quiet" android:text="@string/ankiweb_button" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/Panel">
+                <TextView style="@style/Heading" android:text="@string/pictures_title" />
+                <TextView android:id="@+id/pictures" style="@style/Body" />
+                <Button android:id="@+id/pictures_button" style="@style/Button.Quiet"
+                    android:text="@string/pictures_button" />
+            </LinearLayout>
+
+            <TextView style="@style/Body" android:layout_marginTop="20dp" android:text="@string/battery_text" />
+            <Button android:id="@+id/battery" style="@style/Button.Quiet" android:text="@string/battery_button" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
