@@ -1,0 +1,28 @@
+# Anki that is always on, for the Kindle to sync with. See docs/ANKI_ON_NAS.md
+# (中文：docs/ANKI_ON_NAS.zh_CN.md).
+services:
+  anki:
+    build:
+      context: ..
+      dockerfile: anki-server/Dockerfile
+    image: kindle-anki-server
+    container_name: kindle-anki
+    environment:
+      # This machine's address on the home network, e.g. 192.168.1.20.
+      # It is only shown in Anki, so that you can type it on the Kindle.
+      KINDLE_ANKI_ADDRESS: ""
+      # Anki's day starts at 4:00 in this time zone.
+      TZ: Asia/Shanghai
+    # Owner of the data folder ("id" on the NAS shows the numbers).
+    user: "1000:1000"
+    ports:
+      - "8768:8768" # the Kindle
+      - "5907:5900" # Anki's window, for a VNC viewer
+    volumes:
+      # Collection, images, backups, the AnkiWeb login. Must be a folder on
+      # this machine's own disk, not a network share.
+      - ./data:/data
+    init: true
+    shm_size: 256m
+    stop_grace_period: 60s
+    restart: unless-stopped

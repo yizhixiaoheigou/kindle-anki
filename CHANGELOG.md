@@ -11,6 +11,8 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   unchanged. The protocol is open to other devices
   ([docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md)).
 
+- Anki that is always on, for a NAS: `anki-server/` runs the official Anki with
+  the add-on in a container ([docs/ANKI_ON_NAS.md](docs/ANKI_ON_NAS.md)).
 - Anki's default export works as it is: both converters read the new `.apkg`
   format, so *Support older Anki versions* no longer has to be checked.
 - Import a newer version of a pack without losing progress: each card keeps its

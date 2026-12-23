@@ -24,3 +24,4 @@ packaging/Kindle-Anki-Import.iconset/
 .idea/
 .vscode/
 docs/AUDIT*.md
+anki-server/data/

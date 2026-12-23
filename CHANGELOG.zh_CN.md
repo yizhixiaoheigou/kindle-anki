@@ -9,6 +9,8 @@ Kindle Anki 的显著变化记录。格式参照 Keep a Changelog。
   入口：**工具 → Kindle Anki → 与 Anki 同步**。导入的卡包不受影响。协议对其他设备开放
   （[docs/SYNC_PROTOCOL.zh_CN.md](docs/SYNC_PROTOCOL.zh_CN.md)）。
 
+- 让 Anki 在 NAS 上一直开着：`anki-server/` 用容器运行官方 Anki 和同步插件
+  （[docs/ANKI_ON_NAS.zh_CN.md](docs/ANKI_ON_NAS.zh_CN.md)）。
 - Anki 默认导出的文件可以直接用：两个转换器都能读新格式的 `.apkg`，导出时不必再勾
   「支持旧版本 Anki」。
 - 重新导入新版卡包不再丢进度：每张卡的进度、收藏和 AI 对话都保留；会少卡时先问你。

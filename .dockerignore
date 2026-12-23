@@ -1,0 +1,9 @@
+# What anki-server/Dockerfile needs, and nothing else.
+*
+!anki-addon
+!anki-server/start.sh
+!packaging/build_anki_addon.py
+!plugin/kindleanki.koplugin/LICENSE
+!tools
+**/__pycache__
+**/user_files

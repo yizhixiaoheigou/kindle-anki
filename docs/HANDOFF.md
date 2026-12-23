@@ -22,21 +22,34 @@ The one current hand-off. Rewrite it in place; history goes to
   2026-10-08; the old packs, progress, and AI settings are in
   `~/kindle-anki-backups/kindle-data-before-reset-20261008.tar` on the Mac.
   Its KOReader SSH server autostarts (key only) and remote restart is on.
-- 2026-12-23, with the sync code: 105 tests passed on the Mac with
-  `KINDLE_ANKI_REQUIRE_TOOLS=1`; the 23 add-on tests skip there (no `anki`)
-  and passed on the Linux VM.
-- Anki sync v1 (approved by the owner 2026-12-23) is on branch
-  `review-project-overview`, not merged and not released: the add-on in
-  `anki-addon/`, `ankisync.lua` in the plugin, protocol in
-  [SYNC_PROTOCOL.md](SYNC_PROTOCOL.md). Checked with test decks only:
-  - add-on tests on Anki 23.10.1, 24.11, 25.02.7 and 26.11, including a
-    second official client that sees the same card state through a local sync
-    server;
-  - the whole flow in real Anki 26.11 with real KOReader v2026.07.1 on Linux.
-
-  Not yet: a real Kindle, the owner's AnkiWeb account, Anki on the NAS, the
-  add-on's window in any Anki but 26.11, sync screens on KOReader before
-  v2026.07. CI skips the add-on tests, because it does not install `anki`.
+- Anki sync v1 (approved by the owner 2026-12-23) is on Gitea `main`
+  (`1e96157`), not on GitHub and not released: the add-on in `anki-addon/`,
+  `ankisync.lua` in the plugin, protocol in [SYNC_PROTOCOL.md](SYNC_PROTOCOL.md).
+- On branch `review-project-overview`, waiting for the owner's go-ahead to
+  merge:
+  - safer pack imports and readable errors; a new Anki address without
+    pairing again; one review Anki fails on no longer blocks the rest;
+  - **Undo rating**;
+  - updating a pack keeps the progress of its cards;
+  - both converters read Anki's default export (own zstd decoders);
+  - `anki-server/`: the official Anki with the add-on in a container, for a
+    NAS ([ANKI_ON_NAS.md](ANKI_ON_NAS.md)).
+- Checked, with made-up decks only:
+  - full suite on the Mac with `KINDLE_ANKI_REQUIRE_TOOLS=1`: 137 tests, OK
+    (the 24 add-on tests skip there and passed on the Linux VM);
+  - add-on tests on Anki 23.10.1, 24.11, 25.02.7 and 26.11;
+  - default and older exports of one deck from the same four Anki versions:
+    identical packs from both converters;
+  - real KOReader v2026.07.1 on Linux with real Chrome: import, study, undo,
+    then a new version of the pack with the confirm question;
+  - the container on the Linux VM against a local sync server: login,
+    download, pairing, a review that a second client then sees, clean stop,
+    update without pairing again. It used the host's network, because
+    published ports do not work for any container on that VM.
+- Not checked: a real Kindle, the owner's AnkiWeb account, the container on
+  the NAS itself or on ARM, the add-on's window in any Anki but 26.11, sync
+  screens on KOReader before v2026.07. CI skips the add-on tests, because it
+  does not install `anki`.
 - The computer converter is now the browser page as one offline HTML file
   (`packaging/build_standalone_html.py`). The release ships only the plugin
   zip and that HTML; the PyInstaller `.app`/Windows builds and the Python
@@ -44,14 +57,16 @@ The one current hand-off. Rewrite it in place; history goes to
 
 ## Next
 
-1. Anki sync, in this order, each step with the owner's go-ahead: merge;
-   install the plugin on the Kindle; back up the owner's Anki (`.colpkg`) and
-   install the add-on there or on the NAS (the owner logs in to AnkiWeb
-   themselves); add `anki` to CI. ESP32 comes after that, on the same protocol.
-2. Tell the user who reported "no importable cards" to re-export with
-   "Support older Anki versions" checked, if not done yet.
+1. Anki sync, in this order, each step with the owner's go-ahead: merge the
+   branch; install the plugin on the Kindle; back up the owner's Anki
+   (`.colpkg`) and start `anki-server/` on the NAS (fnOS, x86-64; the owner
+   logs in to AnkiWeb themselves); add `anki` to CI. ESP32 comes after that,
+   on the same protocol.
+2. Later ideas, in the order given to the owner: formulas; find the computer
+   without typing its address; bold text and tables; page-turn buttons. Design
+   and write them here; other projects are reference only (owner's rule).
 3. When the Kindle is awake, run `scripts/kindle-deploy.sh <kindle-ip>` to
-   bring it to 0.2.0 (it installs, verifies, and restarts KOReader). Do not
+   bring it to the current code (it installs, verifies, and restarts KOReader). Do not
    ask for USB; use `--crash-log` for crashes.
 4. The owner is walking the first-run flows (import a pack, set up AI). Fix
    what they report.
@@ -75,21 +90,9 @@ The one current hand-off. Rewrite it in place; history goes to
   - new cards ordered by id, not Anki's due order.
 
   Plugin:
-  - untouched card defaults stored in settings, so the file grows with each
-    pack;
-  - delete from the web page during an open session brings progress back;
-  - the `unzip` fallback has no symlink or unpacked-size guard;
-  - JSON is copied before media, and write errors are ignored;
   - `DELETE /api/packs` needs no pairing code;
-  - an endpoint-only AI settings save keeps the old key;
-  - "Fetching…" screens never paint;
-  - store and server errors are shown in English.
+  - an endpoint-only AI settings save keeps the old key.
 
-- Reading new-format exports (`collection.anki21b`) directly would remove
-  the re-export step that most users hit. It needs a zstd decoder in both
-  Python (stdlib has none before 3.14) and JS, a schema-18 reader
-  (`notetypes`/`fields`/`templates`/`decks` tables with protobuf configs),
-  and the zstd media map, all kept field-identical across both converters.
 - On KOReader before v2026.07, an image-only front is a blank page with only
   the View images button.
 
@@ -113,6 +116,9 @@ The one current hand-off. Rewrite it in place; history goes to
   `web/`, Anki sync in `ankisync.lua`).
 - Anki add-on: `anki-addon/kindle_anki_sync/`; its converter copy (`vendor/`)
   is made at build time from `tools/`.
+- Anki container: `anki-server/` (`compose.yaml`, `Dockerfile`, `start.sh`);
+  the root `.dockerignore` belongs to it.
+- Real exports used as test files: `tests/fixtures/`.
 - Lua harnesses: `tests/lua_harness/`; run the suite on the Mac (CLAUDE.md).
 - Deploy: `scripts/kindle-deploy.sh`. Pushing to GitHub is done by the owner
   from the Mac's Terminal.

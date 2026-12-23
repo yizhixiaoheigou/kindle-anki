@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import Future
+import os
 from pathlib import Path
 import threading
 from typing import Any, Callable
@@ -209,7 +210,9 @@ class SyncDialog(QDialog):
             from kindle_pack_server import lan_ip
 
             port = controller.server.port
-            address = lan_ip() + ("" if port == DEFAULT_PORT else f":{port}")
+            # In a container (anki-server/) only the owner knows the address.
+            address = os.environ.get("KINDLE_ANKI_ADDRESS") or lan_ip()
+            address += "" if port == DEFAULT_PORT else f":{port}"
             layout.addWidget(QLabel(tr(
                 "On the Kindle: Tools → Kindle Anki → Sync with Anki. Enter this address:")))
             label = QLabel(f"<b style='font-size:20pt'>{address}</b>")

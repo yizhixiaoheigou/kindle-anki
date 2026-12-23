@@ -99,8 +99,8 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
 - A user's `.apkg` failed with "no importable cards". It was Anki's default
   export: cards in the zstd `collection.anki21b`, plus a placeholder
   `collection.anki2` the converters had been reading. Both converters now
-  refuse such files with re-export steps (`741bc41`). Reading `anki21b`
-  directly is still open (HANDOFF).
+  refuse such files with re-export steps (`741bc41`). Read directly since
+  2026-12-23.
 - The same branch added Cloze cards, image-only sides, and skip reasons in
   the all-skipped error (`d0ce50e`).
 - The release review had three readers. One sub-agent fed real and synthetic
@@ -134,3 +134,21 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
 - Late reviews: Anki schedules from today, so the add-on moves the card forward by
   the days missed, answers, and moves it back. When the phone reviewed the
   card in between, the phone's review stands.
+- Merged to Gitea `main` the same day (`1e96157`).
+
+## 2026-12-23 — after a look at similar projects
+
+- About 14 Anki-on-e-ink projects were surveyed. The owner approved four
+  steps in this order: undo, pack updates that keep progress, Anki's default
+  export, Anki always on at the NAS. They also set a rule: design and write
+  our own, and use other projects as reference only.
+- Undo goes back to the start of the round (`7129f43`). A synced review can be
+  taken back until it has been sent.
+- A new version of a pack replaces the old one; cards are matched by Anki's
+  card id, then by text, and keep their progress (`fbb1bf3`).
+- Both converters read the default export (`bd71ff0`): a zstd decoder written
+  from RFC 8878 in Python and in JS, and the newer tables translated to the
+  JSON the converters already used, so conversion itself did not change. One
+  deck exported both ways by Anki 23.10 to 26.11 gives identical packs.
+- `anki-server/` runs the official desktop Anki on a VNC screen in a container.
+  The screen is there because only Anki itself may ask for the AnkiWeb login.

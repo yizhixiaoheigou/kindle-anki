@@ -70,6 +70,7 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
 4. **Anki 同步（`anki-addon/kindle_anki_sync/`，Python，AGPL；以及插件里的 `ankisync.lua`）。** 契约是 `docs/SYNC_PROTOCOL.md`。
    - `engine.py`：唯一接触 Anki 数据的文件，负责生成卡片（复用 `kindle_anki_importer.py` 的 `convert_card`）、用 Anki 自己的排期登记成绩、记录成绩 uid。
    - `service.py` 决定一次同步的先后顺序，`server.py` 是带配对的 `:8768` HTTP 服务，`gui.py` 是 Anki 里的菜单和窗口。只有 `gui.py` 引用 `aqt`。
+   - `anki-server/` 是给 NAS 用的容器，里面是官方桌面版 Anki 加这个插件。根目录的 `.dockerignore` 列出构建时能看到的文件：插件要用 `tools/` 里的新文件不用改它，要用别处的文件就得加进去。
    - `ankisync.lua`：在 `/mnt/us/kindle-anki/sync` 下保存 `deck-<id>.json` 和 `outbox.jsonl`；Anki 答复过的成绩才会从 outbox 删除。它从不排期。
 
 插件测试大多是**静态契约检查**：`test_kindle_plugin.py` 断言 Lua 源码里出现特定字符串和写法。改 UI 文案、i18n 键或代码写法时，要有意识地同步更新这些断言。Lua 运行时覆盖来自 `tests/lua_harness/` 下的测试脚本（Web 服务、卡片界面与导航、卡包校验与统计、zip 防护、学习日、AI 请求），它们打桩 KOReader 模块，由各个 `test_kindle_*_lua.py` 驱动。

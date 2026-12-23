@@ -70,6 +70,7 @@ There are four parts. The first three share one contract, the **pack format** (`
 4. **Anki sync (`anki-addon/kindle_anki_sync/`, Python, AGPL, and the plugin's `ankisync.lua`).** The contract is `docs/SYNC_PROTOCOL.md`.
    - `engine.py` is the only file that touches the collection: it renders cards (reusing `convert_card` from `kindle_anki_importer.py`), enters reviews through Anki's scheduler, and keeps a ledger of review uids.
    - `service.py` sets the order of a sync, `server.py` is the `:8768` HTTP server with pairing, and `gui.py` is the Anki menu and dialog. Only `gui.py` imports `aqt`.
+   - `anki-server/` is a container with the official desktop Anki and the add-on, for a NAS. The root `.dockerignore` lists the files its build may see: a new file the add-on needs from `tools/` is covered, one from elsewhere is not.
    - `ankisync.lua` keeps `deck-<id>.json` and `outbox.jsonl` under `/mnt/us/kindle-anki/sync`. A review leaves the outbox only after Anki has answered for it. It never schedules.
 
 Plugin tests are mostly **static contract checks**: `test_kindle_plugin.py` asserts that specific strings and tokens appear in the Lua sources. When you rename a UI string, i18n key, or code idiom, update those assertions on purpose. Runtime Lua coverage comes from the harnesses in `tests/lua_harness/` (web server, card screens and navigation, pack validation and summaries, zip guards, study day, AI requests), which stub KOReader modules and are driven by the `test_kindle_*_lua.py` files.
