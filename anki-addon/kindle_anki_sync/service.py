@@ -1,0 +1,71 @@
+# Kindle Anki sync add-on: one sync, start to finish.
+# Copyright (c) 2026 yizhixiaoheigou. License: AGPL-3.0-or-later.
+"""Order of a sync: let Anki fetch what other devices did, enter the
+device's reviews, let Anki send them on, then hand out fresh cards. Fetching
+first is what lets the engine see a card was already reviewed on the phone.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import time
+from typing import Any, Callable
+
+from .server import ServiceError
+
+DEFAULT_AHEAD_DAYS = 2
+
+
+class Service:
+    """``run(task)`` runs ``task(engine)`` with exclusive use of the
+    collection; ``ankiweb(media)`` has Anki do its own sync and returns
+    ``ok``, ``off``, ``failed`` or ``full_sync_needed``."""
+
+    def __init__(
+        self,
+        run: Callable[[Callable[[Any], Any]], Any],
+        ankiweb: Callable[[bool], str],
+        profile: Callable[[], str],
+    ) -> None:
+        self._run, self._ankiweb, self._profile = run, ankiweb, profile
+
+    def _collection_id(self) -> str:
+        return hashlib.sha256(self._profile().encode("utf-8")).hexdigest()[:16]
+
+    def decks(self) -> dict[str, Any]:
+        return {"collection": self._collection_id(), "decks": self._run(lambda engine: engine.decks())}
+
+    def media(self, name: str) -> bytes | None:
+        # Only reads a file named in the last snapshot; no collection access.
+        return self._run(lambda engine: engine.media_bytes(name))
+
+    def sync(self, body: dict[str, Any]) -> dict[str, Any]:
+        reviews = body.get("reviews") or []
+        deck_ids = body.get("decks") or []
+        ahead = body.get("ahead_days", DEFAULT_AHEAD_DAYS)
+        if not isinstance(reviews, list) or not isinstance(deck_ids, list) or not isinstance(ahead, int):
+            raise ServiceError(400, "bad_request", "reviews and decks must be lists")
+        try:
+            deck_ids = [int(deck_id) for deck_id in deck_ids]
+        except (TypeError, ValueError):
+            raise ServiceError(400, "bad_request", "deck ids must be numbers") from None
+        collection = self._collection_id()
+        if body.get("collection") not in (None, "", collection):
+            # Another Anki profile is open; its cards are not these cards.
+            raise ServiceError(409, "other_profile", "Anki has a different profile open")
+
+        ankiweb = self._ankiweb(True)
+        results = self._run(lambda engine: engine.apply_reviews(reviews)) if reviews else []
+        if ankiweb == "ok" and any(item["result"] == "applied" for item in results):
+            ankiweb = self._ankiweb(False)
+        decks, day_end = self._run(
+            lambda engine: (engine.snapshot(deck_ids, ahead), engine.col.sched.day_cutoff)
+        )
+        return {
+            "collection": collection,
+            "ankiweb": ankiweb,
+            "results": results,
+            "decks": decks,
+            "now": int(time.time()),
+            "day_end": day_end,
+        }

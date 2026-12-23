@@ -875,6 +875,125 @@ def _title_for_decks(decks: list[tuple[str, int, int]]) -> str:
     return min(decks, key=lambda deck: (-deck[1], deck[0], deck[2]))[0]
 
 
+def _imports_template(model: KindleModel, card_ord: int) -> bool:
+    # A cloze note's card ord is its cloze number minus one, not a second
+    # template; a reverse template swaps front and back.
+    return model.kind == "cloze" or card_ord == 0 or (
+        model.kind == "short_answer" and card_ord in model.reverse_ords
+    )
+
+
+def convert_card(
+    model: KindleModel,
+    fields: list[str],
+    card_ord: int,
+    media_catalog: dict[str, dict[str, Any]],
+) -> tuple[dict[str, Any], bool] | str:
+    """One Anki card as pack card fields, plus whether it refers to media;
+    or the reason it is skipped. The Anki sync add-on uses this too."""
+
+    if not _imports_template(model, card_ord):
+        return "non_primary_template"
+    reverse = model.kind == "short_answer" and card_ord in model.reverse_ords
+    card_has_media = False
+    if model.kind == "cloze":
+        rendered = _cloze_card(fields, model, card_ord + 1)
+        if isinstance(rendered, str):
+            return rendered
+        raw_front, raw_back, front, back, expected = rendered
+        card_has_media = _has_media(raw_front) or _has_media(raw_back)
+        front_images = _image_refs(raw_front, media_catalog)
+        back_images = _image_refs(raw_back, media_catalog)
+        if not front and not front_images:
+            return "empty_front"
+        if not back and not back_images:
+            return "empty_back"
+        card_fields: dict[str, Any] = {"type": "short_answer", "front": front, "back": back}
+        if len(expected) == 1:
+            card_fields["expected_answers"] = expected
+    elif model.kind == "choice":
+        raw_question = _joined_raw(fields, model.front_indexes)
+        raw_back = _joined_raw(fields, model.back_indexes)
+        card_has_media = _has_media(raw_question) or _has_media(raw_back)
+        front_images = _image_refs(raw_question, media_catalog)
+        back_images = _image_refs(raw_back, media_catalog)
+        front = _joined_text(fields, model.front_indexes)
+        if model.packed_options_index is not None:
+            raw_options = _packed_option_parts(_field(fields, model.packed_options_index))
+        else:
+            raw_options = [_extract_field(fields, index) for index in model.option_indexes]
+        card_has_media = card_has_media or any(_has_media(raw) for raw in raw_options)
+        options = _options_with_images(raw_options, front_images, media_catalog)
+        correct_raw = _field(fields, model.correct_index)
+        correct = _correct_indices(correct_raw, options)
+        back_parts = []
+        for index in model.back_indexes:
+            if model.correct_index is not None and index == model.correct_index:
+                part = _format_choice_answer(_field(fields, index), options)
+            else:
+                part = _clean(_field(fields, index))
+            if part:
+                back_parts.append(part)
+        back = "\n".join(back_parts)
+        if not front and not front_images:
+            return "empty_front"
+        if len(options) < 2:
+            return "not_enough_options"
+        if not correct:
+            return "unreadable_correct_answer"
+        if not back:
+            back = "Correct option(s): " + ", ".join(_option_label(index) for index in correct)
+        mode = "multiple" if model.forced_multiple or len(correct) > 1 else "single"
+        card_fields = {
+            "type": "choice",
+            "mode": mode,
+            "front": front,
+            "back": back,
+            "options": options,
+            "correct_indices": correct,
+        }
+    else:
+        front_indexes, back_indexes = model.front_indexes, model.back_indexes
+        if reverse:
+            front_indexes, back_indexes = back_indexes, front_indexes
+        raw_front = _joined_raw(fields, front_indexes)
+        raw_back = _joined_raw(fields, back_indexes)
+        card_has_media = _has_media(raw_front) or _has_media(raw_back)
+        front_images = _image_refs(raw_front, media_catalog)
+        back_images = _image_refs(raw_back, media_catalog)
+        front = _joined_text(fields, front_indexes)
+        back = _joined_text(fields, back_indexes)
+        # A side may be only images; it still needs one or the other.
+        if not front and not front_images:
+            return "empty_front"
+        if not back and not back_images:
+            return "empty_back"
+        embedded = _embedded_choice(front, back)
+        if embedded:
+            question, options, correct = embedded
+            card_fields = {
+                "type": "choice",
+                "mode": "multiple" if len(correct) > 1 else "single",
+                "front": question,
+                "back": back,
+                "options": options,
+                "correct_indices": correct,
+            }
+        else:
+            card_fields = {"type": "short_answer", "front": front, "back": back}
+            typed = None
+            if not reverse and model.type_answer_index is not None:
+                typed = _clean(_field(fields, model.type_answer_index))
+            if typed:
+                card_fields["expected_answers"] = [typed]
+
+    if front_images:
+        card_fields["front_images"] = front_images
+    if back_images:
+        card_fields["back_images"] = back_images
+    return card_fields, card_has_media
+
+
 def import_apkg(
     apkg_path: Path,
     ai: dict[str, str] | None = None,
@@ -925,11 +1044,8 @@ def import_apkg(
             if model is None:
                 skipped["unsupported_model"] += 1
                 continue
-            # A cloze note's card ord is its cloze number minus one, not a
-            # second template; a reverse template swaps front and back.
             card_ord = int(row["card_ord"] or 0)
-            reverse = model.kind == "short_answer" and card_ord in model.reverse_ords
-            if model.kind != "cloze" and card_ord != 0 and not reverse:
+            if not _imports_template(model, card_ord):
                 skipped["non_primary_template"] += 1
                 continue
             source_deck = row["original_deck_id"] or row["deck_id"]
@@ -937,110 +1053,11 @@ def import_apkg(
                 skipped["missing_deck"] += 1
                 continue
             fields = str(row["fields"] or "").split("\x1f")
-            card_has_media = False
-            if model.kind == "cloze":
-                rendered = _cloze_card(fields, model, card_ord + 1)
-                if isinstance(rendered, str):
-                    skipped[rendered] += 1
-                    continue
-                raw_front, raw_back, front, back, expected = rendered
-                card_has_media = _has_media(raw_front) or _has_media(raw_back)
-                front_images = _image_refs(raw_front, media_catalog)
-                back_images = _image_refs(raw_back, media_catalog)
-                if not front and not front_images:
-                    skipped["empty_front"] += 1
-                    continue
-                if not back and not back_images:
-                    skipped["empty_back"] += 1
-                    continue
-                card_fields: dict[str, Any] = {"type": "short_answer", "front": front, "back": back}
-                if len(expected) == 1:
-                    card_fields["expected_answers"] = expected
-            elif model.kind == "choice":
-                raw_question = _joined_raw(fields, model.front_indexes)
-                raw_back = _joined_raw(fields, model.back_indexes)
-                card_has_media = _has_media(raw_question) or _has_media(raw_back)
-                front_images = _image_refs(raw_question, media_catalog)
-                back_images = _image_refs(raw_back, media_catalog)
-                front = _joined_text(fields, model.front_indexes)
-                if model.packed_options_index is not None:
-                    raw_options = _packed_option_parts(_field(fields, model.packed_options_index))
-                else:
-                    raw_options = [_extract_field(fields, index) for index in model.option_indexes]
-                card_has_media = card_has_media or any(_has_media(raw) for raw in raw_options)
-                options = _options_with_images(raw_options, front_images, media_catalog)
-                correct_raw = _field(fields, model.correct_index)
-                correct = _correct_indices(correct_raw, options)
-                back_parts = []
-                for index in model.back_indexes:
-                    if model.correct_index is not None and index == model.correct_index:
-                        part = _format_choice_answer(_field(fields, index), options)
-                    else:
-                        part = _clean(_field(fields, index))
-                    if part:
-                        back_parts.append(part)
-                back = "\n".join(back_parts)
-                if not front and not front_images:
-                    skipped["empty_front"] += 1
-                    continue
-                if len(options) < 2:
-                    skipped["not_enough_options"] += 1
-                    continue
-                if not correct:
-                    skipped["unreadable_correct_answer"] += 1
-                    continue
-                if not back:
-                    back = "Correct option(s): " + ", ".join(_option_label(index) for index in correct)
-                mode = "multiple" if model.forced_multiple or len(correct) > 1 else "single"
-                card_fields = {
-                    "type": "choice",
-                    "mode": mode,
-                    "front": front,
-                    "back": back,
-                    "options": options,
-                    "correct_indices": correct,
-                }
-            else:
-                front_indexes, back_indexes = model.front_indexes, model.back_indexes
-                if reverse:
-                    front_indexes, back_indexes = back_indexes, front_indexes
-                raw_front = _joined_raw(fields, front_indexes)
-                raw_back = _joined_raw(fields, back_indexes)
-                card_has_media = _has_media(raw_front) or _has_media(raw_back)
-                front_images = _image_refs(raw_front, media_catalog)
-                back_images = _image_refs(raw_back, media_catalog)
-                front = _joined_text(fields, front_indexes)
-                back = _joined_text(fields, back_indexes)
-                # A side may be only images; it still needs one or the other.
-                if not front and not front_images:
-                    skipped["empty_front"] += 1
-                    continue
-                if not back and not back_images:
-                    skipped["empty_back"] += 1
-                    continue
-                embedded = _embedded_choice(front, back)
-                if embedded:
-                    question, options, correct = embedded
-                    card_fields = {
-                        "type": "choice",
-                        "mode": "multiple" if len(correct) > 1 else "single",
-                        "front": question,
-                        "back": back,
-                        "options": options,
-                        "correct_indices": correct,
-                    }
-                else:
-                    card_fields = {"type": "short_answer", "front": front, "back": back}
-                    typed = None
-                    if not reverse and model.type_answer_index is not None:
-                        typed = _clean(_field(fields, model.type_answer_index))
-                    if typed:
-                        card_fields["expected_answers"] = [typed]
-
-            if front_images:
-                card_fields["front_images"] = front_images
-            if back_images:
-                card_fields["back_images"] = back_images
+            converted = convert_card(model, fields, card_ord, media_catalog)
+            if isinstance(converted, str):
+                skipped[converted] += 1
+                continue
+            card_fields, card_has_media = converted
 
             source_deck_id = int(source_deck)
             device_deck_id = deck_map.setdefault(source_deck_id, len(deck_map) + 1)
@@ -1056,7 +1073,11 @@ def import_apkg(
             cards.append(card)
             if card_has_media:
                 media_cards += 1
-            media_files.update(image["name"] for image in front_images + back_images)
+            media_files.update(
+                image["name"]
+                for side in ("front_images", "back_images")
+                for image in card_fields.get(side, [])
+            )
             deck_names[device_deck_id] = _deck_name(decks, source_deck_id) or f"Deck {source_deck_id}"
             deck_cards.setdefault(device_deck_id, []).append(card_id)
 

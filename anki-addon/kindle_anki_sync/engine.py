@@ -1,0 +1,504 @@
+# Kindle Anki sync add-on: cards out, reviews in.
+# Copyright (c) 2026 yizhixiaoheigou. License: AGPL-3.0-or-later.
+"""Everything that touches the Anki collection.
+
+Uses only the ``anki`` package, no GUI, so tests can run it on a scratch
+collection. Reviews are entered through Anki's own scheduler; this module
+never computes an interval itself.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import sqlite3
+import sys
+import threading
+import time
+from typing import Any, Iterable
+
+from anki.collection import Collection
+from anki.errors import NotFoundError
+from anki.scheduler.v3 import CardAnswer
+
+# The .apkg converter's card rules: bundled as vendor/ in the released add-on,
+# read from tools/ in the source tree.
+_HERE = Path(__file__).resolve().parent
+_CONVERTER = _HERE / "vendor"
+if not _CONVERTER.is_dir():
+    _CONVERTER = _HERE.parents[1] / "tools"
+if str(_CONVERTER) not in sys.path:
+    sys.path.insert(0, str(_CONVERTER))
+import kindle_anki_importer as converter  # noqa: E402
+
+MAX_CARDS_PER_DECK = 500
+MAX_AHEAD_DAYS = 7
+DAY = 86400
+
+QUEUE_SUSPENDED = -1
+QUEUE_NEW = 0
+QUEUE_LEARNING = 1  # due is an epoch second
+QUEUE_REVIEW = 2  # due is a day number
+QUEUE_DAY_LEARNING = 3  # due is a day number
+
+RATINGS = {1: CardAnswer.AGAIN, 2: CardAnswer.HARD, 3: CardAnswer.GOOD, 4: CardAnswer.EASY}
+
+_STYLE_OR_SCRIPT = re.compile(r"<\s*(style|script)\b.*?<\s*/\s*\1\s*>", re.IGNORECASE | re.DOTALL)
+_AV_TAG = re.compile(r"\[anki:[^\]]*\]")
+_TYPE_BOX = re.compile(r"\[\[type:([^\]]+)\]\]")
+_ANSWER_RULE = re.compile(r"<\s*hr\b[^>]*\bid\s*=\s*[\"']?answer[\"']?[^>]*>", re.IGNORECASE)
+_BIDI_MARKS = re.compile("[\u2066-\u2069\u200e\u200f]")
+
+
+class Ledger:
+    """What each device review turned into, so a resend is never entered
+    twice and our own entries are told apart from other devices' reviews."""
+
+    def __init__(self, path: str | Path) -> None:
+        self._lock = threading.Lock()
+        self._db = sqlite3.connect(str(path), check_same_thread=False)
+        with self._db:
+            self._db.execute(
+                "create table if not exists reviews ("
+                "uid text primary key, card integer, revlog integer, result text, at integer)"
+            )
+            self._db.execute("create index if not exists by_card on reviews (card)")
+
+    def result(self, uid: str) -> str | None:
+        with self._lock:
+            row = self._db.execute("select result from reviews where uid = ?", (uid,)).fetchone()
+        return row[0] if row else None
+
+    def revlog_ids(self, card_id: int) -> set[int]:
+        with self._lock:
+            return {
+                row[0]
+                for row in self._db.execute(
+                    "select revlog from reviews where card = ? and revlog is not null", (card_id,)
+                )
+            }
+
+    def add(self, uid: str, card_id: int, revlog_id: int | None, result: str) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "insert or replace into reviews values (?, ?, ?, ?, ?)",
+                (uid, card_id, revlog_id, result, int(time.time())),
+            )
+
+    def close(self) -> None:
+        self._db.close()
+
+
+class PlainImages:
+    """Image files as they are. The GUI passes a version that shrinks them."""
+
+    def size(self, path: Path) -> tuple[int, int] | None:
+        with path.open("rb") as file:
+            return converter._image_dimensions(file.read(512 * 1024))
+
+    def read(self, path: Path) -> bytes:
+        return path.read_bytes()
+
+
+class MediaCatalog:
+    """Looks up a card's images in Anki's media folder on demand.
+
+    The device gets an ASCII name that changes with the file, so it can cache
+    images by name alone.
+    """
+
+    def __init__(self, folder: str | Path, images: Any) -> None:
+        self.folder = Path(folder)
+        self.images = images
+        self.files: dict[str, Path] = {}
+        self._known: dict[str, dict[str, Any] | None] = {}
+
+    def get(self, name: str) -> dict[str, Any] | None:
+        if name not in self._known:
+            self._known[name] = self._look_up(name)
+        return self._known[name]
+
+    def _look_up(self, name: str) -> dict[str, Any] | None:
+        if not name or name in (".", "..") or "/" in name or "\\" in name:
+            return None
+        path = self.folder / name
+        try:
+            stat = path.stat()
+            if not path.is_file():
+                return None
+            width, height = self.images.size(path) or (600, 400)
+        except (OSError, ValueError):
+            return None
+        digest = hashlib.sha1(
+            f"{name}|{stat.st_mtime_ns}|{stat.st_size}".encode("utf-8")
+        ).hexdigest()[:20]
+        suffix = path.suffix.lower()
+        safe = digest + (suffix if re.fullmatch(r"\.[a-z0-9]{1,5}", suffix) else "")
+        self.files[safe] = path
+        return {"name": safe, "width": max(1, width), "height": max(1, height)}
+
+
+def _plain(raw_html: str) -> str:
+    return converter._clean(raw_html) or ""
+
+
+class Engine:
+    def __init__(self, col: Collection, ledger: Ledger, images: Any = None) -> None:
+        self.col = col
+        self.ledger = ledger
+        self.media = MediaCatalog(col.media.dir(), images or PlainImages())
+        self._models: dict[int, Any] = {}
+
+    # -- decks -------------------------------------------------------------
+
+    def decks(self) -> list[dict[str, Any]]:
+        """Normal decks with today's counts, parents before children."""
+
+        result: list[dict[str, Any]] = []
+
+        def walk(node: Any, prefix: str) -> None:
+            for child in node.children:
+                name = prefix + child.name
+                if not child.filtered:
+                    result.append({
+                        "id": str(child.deck_id),
+                        "name": name,
+                        "new": child.new_count,
+                        "learn": child.learn_count,
+                        "review": child.review_count,
+                        "total": child.total_including_children,
+                    })
+                walk(child, name + "::")
+
+        walk(self.col.sched.deck_due_tree(), "")
+        return [deck for deck in result if deck["total"] > 0]
+
+    # -- reviews -----------------------------------------------------------
+
+    def apply_reviews(self, reviews: Iterable[dict[str, Any]]) -> list[dict[str, str]]:
+        """Enter device reviews, oldest first. Each gets one result:
+
+        applied             entered in Anki
+        duplicate           this review was already entered
+        reviewed_elsewhere  the card was reviewed on another device after the
+                            device got it; Anki's state is kept, so one day's
+                            study is not counted twice
+        missing / suspended the card is gone or suspended in Anki
+        invalid             unusable entry
+        """
+
+        entries = [entry for entry in reviews if isinstance(entry, dict)]
+        entries.sort(key=lambda entry: _number(entry.get("at")) or 0)
+        undo_step = None
+        results = []
+        late: dict[int, list[int]] = {}
+        for entry in entries:
+            uid = str(entry.get("uid") or "")
+            if not uid:
+                results.append({"uid": uid, "result": "invalid"})
+                continue
+            if self.ledger.result(uid) is not None:
+                results.append({"uid": uid, "result": "duplicate"})
+                continue
+            try:
+                card_id = int(entry["card"])
+                rating = RATINGS[int(entry["rating"])]
+                base = int(entry.get("base") or 0)
+                answered_ms = int(entry["at"])
+            except (KeyError, TypeError, ValueError, OverflowError):
+                results.append({"uid": uid, "result": "invalid"})
+                continue
+            took_ms = min(max(int(_number(entry.get("took")) or 0), 0), 600_000)
+            if undo_step is None:
+                undo_step = self.col.add_custom_undo_entry("Kindle Anki")
+            result, revlog_id = self._apply_one(card_id, rating, base, answered_ms, took_ms, late)
+            # Merged after every review: Anki keeps few undo steps.
+            self.col.merge_undo_entries(undo_step)
+            self.ledger.add(uid, card_id, revlog_id, result)
+            results.append({"uid": uid, "result": result})
+        # Anki counted late reviews against today's limits; they belong to
+        # their own day. Done last because this cannot be undone in Anki.
+        for deck_id, (new, review) in late.items():
+            self.col._backend.extend_limits(deck_id=deck_id, new_delta=new, review_delta=review)
+        return results
+
+    def _apply_one(
+        self, card_id: int, rating: Any, base: int, answered_ms: int, took_ms: int,
+        late: dict[int, list[int]],
+    ) -> tuple[str, int | None]:
+        col = self.col
+        try:
+            card = col.get_card(card_id)
+        except NotFoundError:
+            return "missing", None
+        # ease 0 marks manual rescheduling, which is not a review.
+        since = col.db.list(
+            "select id from revlog where cid = ? and id > ? and ease > 0", card_id, base
+        )
+        ours = self.ledger.revlog_ids(card_id)
+        if answered_ms in since and answered_ms not in ours:
+            # Entered just before a crash, ahead of the ledger.
+            return "duplicate", answered_ms
+        if any(revlog_id not in ours for revlog_id in since):
+            return "reviewed_elsewhere", None
+        if card.queue == QUEUE_SUSPENDED:
+            return "suspended", None
+
+        now = time.time()
+        answered = answered_ms / 1000
+        # A wrong Kindle clock: not in the future, not before the last review.
+        if answered > now or answered_ms <= max([base, *since]):
+            answered = now
+            answered_ms = int(now * 1000)
+        late_days = self._days_ago(answered)
+        # Anki schedules from today. For a review done on an earlier day, move
+        # the card forward by that many days, answer it, and move it back, so
+        # both the interval and the due date are those of the real day.
+        shift = late_days if not card.odid else 0
+        was_new = card.queue == QUEUE_NEW
+        was_review = card.queue == QUEUE_REVIEW
+        original_due, original_seen = card.due, card.last_review_time
+        if shift and not was_new:
+            if card.queue in (QUEUE_REVIEW, QUEUE_DAY_LEARNING):
+                card.due += shift
+            if card.last_review_time:
+                card.last_review_time = min(int(now), card.last_review_time + shift * DAY)
+            col.update_card(card)
+        try:
+            card.start_timer()
+            answer = col.sched.build_answer(
+                card=card, states=col._backend.get_scheduling_states(card_id), rating=rating
+            )
+            answer.answered_at_millis = answered_ms
+            answer.milliseconds_taken = took_ms
+            col.sched.answer_card(answer)
+        except Exception:
+            if shift and not was_new:
+                card = col.get_card(card_id)
+                card.due, card.last_review_time = original_due, original_seen
+                col.update_card(card)
+            raise
+        revlog_id = col.db.scalar("select max(id) from revlog where cid = ?", card_id)
+
+        card = col.get_card(card_id)
+        if card.queue == QUEUE_LEARNING:
+            card.due -= int(now - answered)
+            col.update_card(card)
+        elif shift and card.queue in (QUEUE_REVIEW, QUEUE_DAY_LEARNING):
+            card.due -= shift
+            col.update_card(card)
+        if late_days and (was_new or was_review):
+            counts = late.setdefault(card.odid or card.did, [0, 0])
+            counts[0] += was_new
+            counts[1] += was_review
+        return "applied", revlog_id
+
+    def _days_ago(self, when: float) -> int:
+        day_start = self.col.sched.day_cutoff - DAY
+        return max(0, math.ceil((day_start - when) / DAY))
+
+    # -- cards -------------------------------------------------------------
+
+    def snapshot(self, deck_ids: Iterable[int], ahead_days: int = 0) -> list[dict[str, Any]]:
+        """The chosen decks with the cards to study today, plus those coming
+        up in ``ahead_days`` so the device can stay offline for a while."""
+
+        ahead_days = min(max(ahead_days, 0), MAX_AHEAD_DAYS)
+        self._models, _ = converter._models(
+            json.dumps({str(model["id"]): model for model in self.col.models.all()})
+        )
+        wanted = []
+        for deck_id in dict.fromkeys(deck_ids):
+            deck = self.col.decks.get(deck_id, default=False)
+            if deck and not deck.get("dyn"):
+                wanted.append(deck_id)
+        # A chosen parent already includes its subdecks.
+        covered = {
+            child for deck_id in wanted for child in self.col.decks.deck_and_child_ids(deck_id)
+            if child != deck_id
+        }
+        seen: set[int] = set()
+        return [
+            self._deck_snapshot(deck_id, ahead_days, seen)
+            for deck_id in wanted if deck_id not in covered
+        ]
+
+    def _deck_snapshot(self, deck_id: int, ahead_days: int, seen: set[int]) -> dict[str, Any]:
+        col = self.col
+        today = col.sched.today
+        previous = col.decks.get_current_id()
+        col.decks.set_current(deck_id)
+        try:
+            queued = col.sched.get_queued_cards(fetch_limit=MAX_CARDS_PER_DECK).cards
+        finally:
+            col.decks.set_current(previous)
+        plan: list[tuple[int, int, int, Any]] = [
+            (item.card.id, 0, 0, item.states) for item in queued
+        ]
+        marks = ",".join(str(int(did)) for did in col.decks.deck_and_child_ids(deck_id))
+        planned = {item[0] for item in plan}
+        for card_id, due in col.db.all(
+            f"select id, due from cards where did in ({marks}) and queue = {QUEUE_LEARNING}"
+            " and due < ? order by due", col.sched.day_cutoff
+        ):
+            if card_id not in planned:
+                plan.append((card_id, 0, due, None))
+        if ahead_days:
+            for card_id, due in col.db.all(
+                f"select id, due from cards where did in ({marks})"
+                f" and queue in ({QUEUE_REVIEW}, {QUEUE_DAY_LEARNING})"
+                " and due > ? and due <= ? order by due, id", today, today + ahead_days
+            ):
+                plan.append((card_id, due - today, 0, None))
+            per_day = int(col.decks.config_dict_for_deck_id(deck_id)["new"]["perDay"])
+            upcoming = [
+                card_id for card_id in col.db.list(
+                    f"select id from cards where did in ({marks}) and queue = {QUEUE_NEW}"
+                    " order by due, id limit ?", len(planned) + per_day * ahead_days
+                ) if card_id not in planned
+            ][: per_day * ahead_days]
+            plan.extend(
+                (card_id, 1 + index // per_day, 0, None) for index, card_id in enumerate(upcoming)
+            )
+
+        cards: list[dict[str, Any]] = []
+        skipped: dict[str, int] = {}
+        for card_id, day, due_at, states in plan:
+            if card_id in seen or len(cards) >= MAX_CARDS_PER_DECK:
+                continue
+            seen.add(card_id)
+            content = self._content(card_id)
+            if isinstance(content, str):
+                skipped[content] = skipped.get(content, 0) + 1
+                continue
+            states = states or col._backend.get_scheduling_states(card_id)
+            cards.append({
+                "id": str(card_id),
+                **content,
+                "base": str(col.db.scalar("select max(id) from revlog where cid = ?", card_id) or 0),
+                "day": day,
+                "due_at": due_at,
+                "buttons": self._buttons(states, with_labels=day == 0),
+            })
+        return {
+            "id": str(deck_id),
+            "name": col.decks.name(deck_id),
+            "cards": cards,
+            "skipped": skipped,
+        }
+
+    def _buttons(self, states: Any, with_labels: bool) -> list[dict[str, Any]]:
+        """Again/Hard/Good/Easy: seconds until the card returns, and Anki's
+        own label. An early look at a later day has no exact label yet."""
+
+        labels = self.col.sched.describe_next_states(states) if with_labels else [""] * 4
+        buttons = []
+        for state, label in zip((states.again, states.hard, states.good, states.easy), labels):
+            buttons.append({"secs": _state_seconds(state), "label": _BIDI_MARKS.sub("", label)})
+        return buttons
+
+    def _content(self, card_id: int) -> dict[str, Any] | str:
+        """Card text and images in the pack format's card shape, or why the
+        card cannot be shown on a small screen."""
+
+        card = self.col.get_card(card_id)
+        note = card.note()
+        model = self._models.get(card.note_type()["id"])
+        reason = None
+        # Choice notes keep their tappable options and clozes their marks;
+        # everything else is what the user's own template shows.
+        if model is not None and model.kind in ("choice", "cloze"):
+            converted = converter.convert_card(model, list(note.fields), card.ord, self.media)
+            if not isinstance(converted, str):
+                return converted[0]
+            reason = converted
+            if reason == "image_occlusion":
+                return reason
+        rendered = self._rendered(card, note)
+        if not isinstance(rendered, str):
+            return rendered
+        if model is not None and reason is None:
+            converted = converter.convert_card(model, list(note.fields), card.ord, self.media)
+            if not isinstance(converted, str):
+                return converted[0]
+        return reason or rendered
+
+    def _rendered(self, card: Any, note: Any) -> dict[str, Any] | str:
+        question = _STYLE_OR_SCRIPT.sub("", card.question())
+        answer = _STYLE_OR_SCRIPT.sub("", card.answer())
+        rule = _ANSWER_RULE.search(answer)
+        if rule:
+            answer = answer[rule.end():]
+        elif answer.startswith(question):
+            answer = answer[len(question):]
+        typed = _TYPE_BOX.search(question)
+        question = _AV_TAG.sub(" ", _TYPE_BOX.sub("", question))
+        answer = _AV_TAG.sub(" ", _TYPE_BOX.sub("", answer))
+        front, back = _plain(question), _plain(answer)
+        front_images = converter._image_refs(question, self.media)
+        back_images = converter._image_refs(answer, self.media)
+        expected = ""
+        if typed and typed.group(1) in note:
+            expected = _plain(note[typed.group(1)])
+            back = back or expected
+        if not front and not front_images:
+            return "empty_front"
+        if not back and not back_images:
+            return "empty_back"
+        fields: dict[str, Any] = {"type": "short_answer", "front": front, "back": back}
+        embedded = converter._embedded_choice(front, back)
+        if embedded:
+            text, options, correct = embedded
+            fields = {
+                "type": "choice",
+                "mode": "multiple" if len(correct) > 1 else "single",
+                "front": text,
+                "back": back,
+                "options": options,
+                "correct_indices": correct,
+            }
+        elif expected:
+            fields["expected_answers"] = [expected]
+        if front_images:
+            fields["front_images"] = front_images
+        if back_images:
+            fields["back_images"] = back_images
+        return fields
+
+    def media_bytes(self, name: str) -> bytes | None:
+        """An image named in the last snapshot; nothing else is readable."""
+        path = self.media.files.get(name)
+        if path is None:
+            return None
+        try:
+            return self.media.images.read(path)
+        except OSError:
+            return None
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _state_seconds(state: Any) -> int:
+    kind = state.WhichOneof("kind")
+    if kind == "filtered":
+        filtered = state.filtered
+        if filtered.WhichOneof("kind") == "preview":
+            return int(filtered.preview.scheduled_secs)
+        normal = filtered.rescheduling.original_state
+    else:
+        normal = state.normal
+    name = normal.WhichOneof("kind")
+    if name == "learning":
+        return int(normal.learning.scheduled_secs)
+    if name == "relearning":
+        return int(normal.relearning.learning.scheduled_secs)
+    if name == "review":
+        return int(normal.review.scheduled_days) * DAY
+    return 0

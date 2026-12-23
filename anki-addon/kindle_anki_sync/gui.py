@@ -1,0 +1,265 @@
+# Kindle Anki sync add-on: the part inside the Anki window.
+# Copyright (c) 2026 yizhixiaoheigou. License: AGPL-3.0-or-later.
+from __future__ import annotations
+
+from concurrent.futures import Future
+from pathlib import Path
+import threading
+from typing import Any, Callable
+
+import anki.lang
+from anki.errors import SyncError, SyncErrorKind
+from aqt import gui_hooks, mw
+from aqt.qt import (
+    QAction,
+    QBuffer,
+    QDialog,
+    QImage,
+    QImageReader,
+    QIODevice,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    Qt,
+    QVBoxLayout,
+    qconnect,
+)
+
+from .engine import Engine, Ledger, PlainImages
+from .server import DEFAULT_PORT, Devices, ServiceError, SyncServer
+from .service import Service
+
+USER_FILES = Path(__file__).resolve().parent / "user_files"
+TASK_TIMEOUT = 300
+MAX_IMAGE_SIDE = 1200
+KEEP_AS_IS = {".png", ".jpg", ".jpeg", ".gif"}
+
+ZH = {
+    "Kindle Anki Sync…": "Kindle 同步…",
+    "Kindle Anki Sync": "Kindle 同步",
+    "On the Kindle: Tools → Kindle Anki → Sync with Anki. Enter this address:":
+        "在 Kindle 上：工具 → Kindle Anki → 与 Anki 同步，填这个地址：",
+    "The sync service is not running: {}": "同步服务没有启动：{}",
+    "Pair a new device": "配对新设备",
+    "Pairing code (10 minutes, one device): {}": "配对码（10 分钟内有效，只能用一次）：{}",
+    "Remove selected device": "移除选中的设备",
+    "Paired devices": "已配对的设备",
+    "Anki is not logged in to AnkiWeb. Click Sync in the main window once, or your phone will not see the reviews.":
+        "Anki 还没有登录 AnkiWeb。先在主窗口点一次「同步」登录，否则手机看不到 Kindle 上刷的卡。",
+}
+
+
+def tr(text: str) -> str:
+    return ZH.get(text, text) if anki.lang.current_lang.startswith("zh") else text
+
+
+class ScaledImages(PlainImages):
+    """Large or unusual images become screen-sized JPEG or PNG."""
+
+    def size(self, path: Path) -> tuple[int, int] | None:
+        size = QImageReader(str(path)).size()
+        return (size.width(), size.height()) if size.isValid() else super().size(path)
+
+    def read(self, path: Path) -> bytes:
+        size = self.size(path)
+        small = size is not None and max(size) <= MAX_IMAGE_SIDE
+        if small and path.suffix.lower() in KEEP_AS_IS:
+            return super().read(path)
+        image = QImage(str(path))
+        if image.isNull():
+            return super().read(path)
+        if max(image.width(), image.height()) > MAX_IMAGE_SIDE:
+            image = image.scaled(
+                MAX_IMAGE_SIDE, MAX_IMAGE_SIDE,
+                Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation,
+            )
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        if image.hasAlphaChannel():
+            image.save(buffer, "PNG")
+        else:
+            image.save(buffer, "JPG", 85)
+        return bytes(buffer.data())
+
+
+class Controller:
+    def __init__(self) -> None:
+        USER_FILES.mkdir(exist_ok=True)
+        self.devices = Devices(USER_FILES / "devices.json")
+        self.ledger = Ledger(USER_FILES / "reviews.db")
+        self.engine: Engine | None = None
+        self.server: SyncServer | None = None
+        self.error = ""
+
+    # -- called from server threads ----------------------------------------
+
+    def _wait(self, start: Callable[[Callable[[Future], None]], None]) -> Any:
+        """Run ``start`` on Anki's main thread and wait for its result."""
+        done = threading.Event()
+        box: list[Future] = []
+
+        def finished(future: Future) -> None:
+            box.append(future)
+            done.set()
+
+        def on_main() -> None:
+            try:
+                if mw.col is None or mw.col.db is None:
+                    raise ServiceError(503, "anki_busy", "Anki is not ready; try again in a moment")
+                start(finished)
+            except Exception as error:
+                future: Future = Future()
+                future.set_exception(error)
+                finished(future)
+
+        mw.taskman.run_on_main(on_main)
+        if not done.wait(TASK_TIMEOUT):
+            raise ServiceError(503, "anki_busy", "Anki did not answer in time")
+        return box[0].result()
+
+    def run(self, task: Callable[[Engine], Any]) -> Any:
+        def work() -> Any:
+            if self.engine is None or self.engine.col is not mw.col:
+                self.engine = Engine(mw.col, self.ledger, ScaledImages())
+            return task(self.engine)
+
+        # Anki runs tasks that use the collection one after another.
+        return self._wait(lambda finished: mw.taskman.run_in_background(work, finished))
+
+    def ankiweb(self, media: bool) -> str:
+        """Have Anki sync the way its Sync button does, without dialogs."""
+
+        def start(finished: Callable[[Future], None]) -> None:
+            auth = mw.pm.sync_auth()
+            if not auth:
+                future: Future = Future()
+                future.set_result(None)
+                finished(future)
+                return
+            gui_hooks.sync_will_start()
+            with_media = media and mw.pm.media_syncing_enabled()
+
+            def synced(future: Future) -> None:
+                mw.col._load_scheduler()
+                mw.col.models._clear_cache()
+                error = future.exception()
+                if error is None:
+                    out = future.result()
+                    mw.pm.set_host_number(out.host_number)
+                    if out.new_endpoint:
+                        mw.pm.set_current_sync_url(out.new_endpoint)
+                elif isinstance(error, SyncError) and error.kind is SyncErrorKind.AUTH:
+                    mw.pm.clear_sync_auth()
+                gui_hooks.sync_did_finish()
+                finished(future)
+
+            mw.taskman.run_in_background(lambda: mw.col.sync_collection(auth, with_media), synced)
+
+        try:
+            out = self._wait(start)
+        except ServiceError:
+            raise
+        except Exception as error:
+            print("kindle_anki_sync: AnkiWeb sync failed:", error)
+            return "failed"
+        if out is None:
+            return "off"
+        # Anything else asks which side to keep; that is the owner's choice.
+        return "ok" if out.required == out.NO_CHANGES else "full_sync_needed"
+
+    # -- main thread ---------------------------------------------------------
+
+    def open(self) -> None:
+        service = _RefreshingService(self.run, self.ankiweb, lambda: mw.pm.name or "")
+        config = mw.addonManager.getConfig(__name__) or {}
+        try:
+            self.server = SyncServer(service, self.devices, int(config.get("port") or DEFAULT_PORT))
+            self.server.start()
+            self.error = ""
+        except (OSError, ValueError, OverflowError) as error:
+            self.server, self.error = None, str(error)
+
+    def close(self) -> None:
+        self.engine = None
+        if self.server is not None:
+            server, self.server = self.server, None
+            # shutdown() waits for the accept loop only, not for requests.
+            server.stop()
+
+
+class _RefreshingService(Service):
+    def sync(self, body: dict[str, Any]) -> dict[str, Any]:
+        reply = super().sync(body)
+        # Show the new counts, and drop a card the Kindle just answered.
+        mw.taskman.run_on_main(lambda: mw.reset() if mw.col else None)
+        return reply
+
+
+class SyncDialog(QDialog):
+    def __init__(self, controller: Controller) -> None:
+        super().__init__(mw)
+        self.controller = controller
+        self.setWindowTitle(tr("Kindle Anki Sync"))
+        self.setMinimumWidth(460)
+        layout = QVBoxLayout(self)
+        if controller.server is None:
+            layout.addWidget(QLabel(tr("The sync service is not running: {}").format(controller.error)))
+        else:
+            from kindle_pack_server import lan_ip
+
+            port = controller.server.port
+            address = lan_ip() + ("" if port == DEFAULT_PORT else f":{port}")
+            layout.addWidget(QLabel(tr(
+                "On the Kindle: Tools → Kindle Anki → Sync with Anki. Enter this address:")))
+            label = QLabel(f"<b style='font-size:20pt'>{address}</b>")
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            layout.addWidget(label)
+        if not mw.pm.sync_auth():
+            warning = QLabel(tr(
+                "Anki is not logged in to AnkiWeb. Click Sync in the main window once, or your phone will not see the reviews."))
+            warning.setWordWrap(True)
+            layout.addWidget(warning)
+        self.code = QLabel("")
+        pair = QPushButton(tr("Pair a new device"))
+        qconnect(pair.clicked, self._pair)
+        layout.addWidget(pair)
+        layout.addWidget(self.code)
+        layout.addWidget(QLabel(tr("Paired devices")))
+        self.list = QListWidget()
+        layout.addWidget(self.list)
+        remove = QPushButton(tr("Remove selected device"))
+        qconnect(remove.clicked, self._remove)
+        layout.addWidget(remove)
+        self._fill()
+
+    def _pair(self) -> None:
+        code = self.controller.devices.new_code()
+        self.code.setText(tr("Pairing code (10 minutes, one device): {}").format(
+            f"<b style='font-size:20pt'>{code}</b>"))
+
+    def _fill(self) -> None:
+        self.list.clear()
+        for key, device in self.controller.devices.list():
+            item = QListWidgetItem(device.get("name") or "Kindle")
+            item.setData(Qt.ItemDataRole.UserRole, key)
+            self.list.addItem(item)
+
+    def _remove(self) -> None:
+        item = self.list.currentItem()
+        if item is not None:
+            self.controller.devices.remove(item.data(Qt.ItemDataRole.UserRole))
+            self._fill()
+
+
+controller: Controller | None = None
+
+
+def setup() -> None:
+    global controller
+    controller = Controller()
+    gui_hooks.profile_did_open.append(controller.open)
+    gui_hooks.profile_will_close.append(controller.close)
+    action = QAction(tr("Kindle Anki Sync…"), mw)
+    qconnect(action.triggered, lambda: SyncDialog(controller).exec())
+    mw.form.menuTools.addAction(action)

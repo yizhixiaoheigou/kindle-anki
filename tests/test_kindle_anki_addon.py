@@ -1,0 +1,454 @@
+#!/usr/bin/env python3
+"""The Anki sync add-on's core on scratch collections, with the real ``anki``
+library. Skips without it; KINDLE_ANKI_REQUIRE_ANKI=1 makes that a failure.
+
+    uv venv ~/.cache/kindle-anki-dev/core && uv pip install --python ... anki
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "anki-addon")]
+
+try:
+    from anki.collection import Collection
+except ImportError:
+    Collection = None
+REQUIRE_ANKI = os.environ.get("KINDLE_ANKI_REQUIRE_ANKI") == "1"
+if Collection is not None:
+    from kindle_anki_sync import engine as addon
+    from kindle_anki_sync.server import Devices, SyncServer
+    from kindle_anki_sync.service import Service
+
+DAY = 86400
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + struct.pack(">II", 320, 200) + b"\x08\x02\0\0\0"
+
+
+def ms(seconds_ago: float = 0) -> int:
+    return int((time.time() - seconds_ago) * 1000)
+
+
+@unittest.skipIf(Collection is None and not REQUIRE_ANKI, "the anki package is not available")
+class AddonTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.assertIsNotNone(Collection, "anki is required when KINDLE_ANKI_REQUIRE_ANKI=1")
+        self.dir = Path(tempfile.mkdtemp(prefix="kindle-anki-addon-"))
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.engines = []
+        self.engine = self.open("main")
+        self.col = self.engine.col
+        self.deck = self.col.decks.id("Exam")
+
+    def open(self, name: str):
+        engine = addon.Engine(
+            Collection(str(self.dir / f"{name}.anki2")), addon.Ledger(self.dir / f"{name}.ledger")
+        )
+        self.addCleanup(engine.ledger.close)
+        self.addCleanup(engine.col.close)
+        return engine
+
+    def add(self, front="q", back="a", model="Basic", deck=None, col=None) -> list[int]:
+        col = col or self.col
+        note = col.new_note(col.models.by_name(model))
+        note.fields[0], note.fields[1] = front, back
+        col.add_note(note, deck or self.deck)
+        return [card.id for card in note.cards()]
+
+    def mature(self, card_id: int, due: int = 0, ivl: int = 10, col=None) -> None:
+        """A review card due ``due`` days from today, seen ``ivl`` days before that."""
+        col = col or self.col
+        card = col.get_card(card_id)
+        card.type = card.queue = 2
+        card.ivl, card.factor, card.reps, card.due = ivl, 2500, 5, col.sched.today + due
+        card.last_review_time = int(time.time()) + (due - ivl) * DAY
+        col.update_card(card)
+
+    def review(self, card_id: int, rating=3, ago: float = 5, base=0, uid=None, **extra) -> dict:
+        return {"uid": uid or os.urandom(6).hex(), "card": str(card_id), "rating": rating,
+                "at": ms(ago), "took": 4000, "base": str(base), **extra}
+
+    def apply(self, *reviews, engine=None) -> list[str]:
+        return [item["result"] for item in (engine or self.engine).apply_reviews(reviews)]
+
+
+class ReviewTests(AddonTestCase):
+    def test_review_is_entered_with_its_own_time_and_only_once(self) -> None:
+        card_id, = self.add()
+        self.mature(card_id)
+        review = self.review(card_id, ago=3600)
+        self.assertEqual(self.apply(review), ["applied"])
+        after = self.col.get_card(card_id)
+        self.assertGreater(after.ivl, 10)
+        self.assertEqual(after.due, self.col.sched.today + after.ivl)
+        self.assertEqual(self.col.db.all("select id, ease, time from revlog"), [[review["at"], 3, 4000]])
+        self.assertEqual(self.apply(review), ["duplicate"])
+        self.assertEqual(self.col.db.scalar("select count() from revlog"), 1)
+
+    def test_resend_after_a_crash_before_the_ledger_was_written(self) -> None:
+        card_id, = self.add()
+        self.mature(card_id)
+        review = self.review(card_id)
+        self.apply(review)
+        self.engine.ledger._db.execute("delete from reviews")
+        self.assertEqual(self.apply(review), ["duplicate"])
+
+    def test_late_review_schedules_like_the_day_it_was_done(self) -> None:
+        for fsrs in (False, True):
+            for rating in (1, 2, 3, 4):
+                with self.subTest(fsrs=fsrs, rating=rating):
+                    name = f"late-{fsrs}-{rating}"
+                    source = self.open(name)
+                    if fsrs:
+                        source.col.set_config("fsrs", True)
+                    card_id, = self.add(col=source.col, deck=source.col.decks.id("D"))
+                    self.mature(card_id, col=source.col)
+                    source.col.close()
+                    shutil.copy(self.dir / f"{name}.anki2", self.dir / f"{name}-late.anki2")
+                    source.col.reopen()
+                    late = self.open(name + "-late")
+                    # The same history, two days further back.
+                    self.mature(card_id, due=-2, col=late.col)
+                    self.assertEqual(self.apply(self.review(card_id, rating), engine=source), ["applied"])
+                    self.assertEqual(
+                        self.apply(self.review(card_id, rating, ago=2 * DAY), engine=late), ["applied"])
+                    on_time, delayed = source.col.get_card(card_id), late.col.get_card(card_id)
+                    self.assertEqual(delayed.ivl, on_time.ivl)
+                    self.assertEqual(delayed.queue, on_time.queue)
+                    step = 2 * DAY if on_time.queue == 1 else 2
+                    self.assertAlmostEqual(delayed.due, on_time.due - step, delta=6 if step > 2 else 0)
+                    if fsrs:
+                        self.assertAlmostEqual(
+                            delayed.memory_state.stability, on_time.memory_state.stability, places=2)
+
+    def test_late_new_cards_do_not_use_up_todays_quota(self) -> None:
+        cards = [self.add(f"q{i}")[0] for i in range(30)]
+        self.assertEqual(self.engine.decks()[0]["new"], 20)
+        reviews = [self.review(card_id, 4, ago=DAY + i) for i, card_id in enumerate(cards[:5])]
+        self.assertEqual(set(self.apply(*reviews)), {"applied"})
+        self.assertEqual(self.engine.decks()[0]["new"], 20)
+        self.apply(self.review(cards[6], 4))
+        self.assertEqual(self.engine.decks()[0]["new"], 19)
+
+    def test_card_reviewed_elsewhere_counts_once(self) -> None:
+        card_id, = self.add()
+        self.mature(card_id)
+        phone = self.col.get_card(card_id)
+        phone.start_timer()
+        self.col.sched.answerCard(phone, 3)
+        kept = self.col.get_card(card_id)
+        for ago in (3600, 0):
+            self.assertEqual(self.apply(self.review(card_id, ago=ago)), ["reviewed_elsewhere"])
+        after = self.col.get_card(card_id)
+        self.assertEqual((after.ivl, after.due, after.reps), (kept.ivl, kept.due, kept.reps))
+        self.assertEqual(self.col.db.scalar("select count() from revlog"), 1)
+
+    def test_several_reviews_of_one_card_across_batches(self) -> None:
+        card_id, = self.add()
+        first = [self.review(card_id, 1, ago=900), self.review(card_id, 3, ago=600)]
+        # Sent out of order; entered oldest first.
+        self.assertEqual(self.apply(first[1], first[0]), ["applied", "applied"])
+        self.assertEqual(self.col.db.list("select ease from revlog order by id"), [1, 3])
+        # The reply was lost: all of it comes again with one more review.
+        again = self.engine.apply_reviews([*first, self.review(card_id, 3, ago=5)])
+        self.assertEqual([item["result"] for item in again], ["duplicate", "duplicate", "applied"])
+        self.assertEqual(self.col.get_card(card_id).queue, 2)
+
+    def test_unusable_reviews_change_nothing(self) -> None:
+        card_id, other = self.add()[0], self.add()[0]
+        self.col.sched.suspend_cards([other])
+        self.assertEqual(self.apply(self.review(12345), self.review(other)), ["missing", "suspended"])
+        self.assertEqual(self.apply(
+            {"uid": "x"}, self.review(card_id, 9), self.review(card_id, at="soon"),
+            {"card": str(card_id), "rating": 3, "at": ms()}, "junk"), ["invalid"] * 4)
+        self.assertEqual(self.col.db.scalar("select count() from revlog"), 0)
+
+    def test_kindle_clock_in_the_future_or_reset(self) -> None:
+        cards = [self.add()[0], self.add()[0]]
+        for card_id in cards:
+            self.mature(card_id)
+        base = ms(3600)
+        self.col.db.execute("insert into revlog values (?,?,0,3,10,5,2500,1000,1)", base, cards[1])
+        self.assertEqual(self.apply(
+            self.review(cards[0], ago=-5 * DAY), self.review(cards[1], base=base, ago=400 * DAY)),
+            ["applied", "applied"])
+        for card_id in cards:
+            card = self.col.get_card(card_id)
+            self.assertEqual(card.due, self.col.sched.today + card.ivl)
+            newest = self.col.db.scalar("select max(id) from revlog where cid=?", card_id)
+            self.assertAlmostEqual(newest / 1000, time.time(), delta=5)
+
+    def test_a_batch_is_one_undo_step(self) -> None:
+        cards = [self.add(f"q{i}")[0] for i in range(40)]
+        self.assertEqual(set(self.apply(*(self.review(c, 3, ago=100 - i) for i, c in enumerate(cards)))),
+                         {"applied"})
+        self.col.undo()
+        self.assertEqual(self.col.db.scalar("select count() from revlog"), 0)
+
+
+class SnapshotTests(AddonTestCase):
+    def cards(self, ahead=0, deck=None) -> list[dict]:
+        decks = self.engine.snapshot([deck or self.deck], ahead)
+        self.assertEqual(len(decks), 1)
+        return decks[0]["cards"]
+
+    def test_todays_queue_with_anki_buttons(self) -> None:
+        new, due, later = self.add("new")[0], self.add("due")[0], self.add("later")[0]
+        self.mature(due)
+        self.mature(later, due=3)
+        current = self.col.decks.get_current_id()
+        cards = {card["id"]: card for card in self.cards()}
+        self.assertEqual(self.col.decks.get_current_id(), current)
+        self.assertEqual(set(cards), {str(new), str(due)})
+        self.assertEqual([b["secs"] for b in cards[str(new)]["buttons"]][0], 60)
+        self.assertGreater(cards[str(due)]["buttons"][2]["secs"], 10 * DAY)
+        self.assertTrue(all(b["label"] and "\u2068" not in b["label"] for b in cards[str(due)]["buttons"]))
+        ahead = {card["id"]: card["day"] for card in self.cards(ahead=3)}
+        self.assertEqual(ahead, {str(new): 0, str(due): 0, str(later): 3})
+
+    def test_upcoming_new_cards_follow_the_daily_limit(self) -> None:
+        for index in range(50):
+            self.add(f"q{index}")
+        days = [card["day"] for card in self.cards(ahead=2)]
+        self.assertEqual([days.count(day) for day in (0, 1, 2)], [20, 20, 10])
+
+    def test_a_learning_card_due_later_today_is_included(self) -> None:
+        card_id, = self.add()
+        self.apply(self.review(card_id, 1))
+        card = self.col.get_card(card_id)
+        card.due = min(int(time.time()) + 7200, self.col.sched.day_cutoff - 1)
+        self.col.update_card(card)
+        self.assertEqual([(c["id"], c["due_at"]) for c in self.cards()], [(str(card_id), card.due)])
+
+    def test_note_types(self) -> None:
+        def field(name, front, back, model="Basic"):
+            card_id = self.add(front, back, model)[0]
+            return next(card for card in self.cards() if card["id"] == str(card_id))
+
+        basic = field("basic", "<b>法国</b>首都", "巴黎<br>Paris")
+        self.assertEqual((basic["type"], basic["front"], basic["back"]),
+                         ("short_answer", "法国首都", "巴黎\nParis"))
+        self.add("dog", "狗", "Basic (and reversed card)")
+        self.assertIn(("狗", "dog"), [(c["front"], c["back"]) for c in self.cards()])
+        typed = field("typed", "2+2", "4", "Basic (type in the answer)")
+        self.assertEqual((typed["front"], typed["back"], typed["expected_answers"]), ("2+2", "4", ["4"]))
+        cloze = field("cloze", "水的化学式是{{c1::H2O}}", "记住", "Cloze")
+        self.assertEqual((cloze["front"], cloze["expected_answers"]), ("水的化学式是[...]", ["H2O"]))
+        choice = field("choice", "选一个<br>A. 甲<br>B. 乙<br>C. 丙", "B 因为")
+        self.assertEqual((choice["type"], choice["options"], choice["correct_indices"]),
+                         ("choice", ["甲", "乙", "丙"], [1]))
+
+    def test_choice_note_type_and_custom_template(self) -> None:
+        models = self.col.models
+        packed = models.new("单选题")
+        for name in ("题目", "选项", "答案", "解析"):
+            models.add_field(packed, models.new_field(name))
+        template = models.new_template("Card 1")
+        template["qfmt"], template["afmt"] = "{{题目}}<script>draw('{{选项}}')</script>", "{{解析}}"
+        models.add_template(packed, template)
+        models.add(packed)
+        custom = models.new("Vocabulary")
+        for name in ("Word", "Meaning", "Example"):
+            models.add_field(custom, models.new_field(name))
+        template = models.new_template("Card 1")
+        template["qfmt"], template["afmt"] = "{{Word}}", "{{Meaning}}<br><i>{{Example}}</i>"
+        models.add_template(custom, template)
+        models.add(custom)
+        for name, fields in (("单选题", ["1+1=?", "1||2||3", "2", "加法"]),
+                             ("Vocabulary", ["lush", "茂盛的", "a lush forest"])):
+            note = self.col.new_note(models.by_name(name))
+            note.fields = fields
+            self.col.add_note(note, self.deck)
+        choice, word = self.cards()
+        self.assertEqual((choice["type"], choice["front"], choice["options"], choice["correct_indices"]),
+                         ("choice", "1+1=?", ["1", "2", "3"], [1]))
+        self.assertEqual((word["front"], word["back"]), ("lush", "茂盛的\na lush forest"))
+
+    def test_images_and_only_those_images_are_served(self) -> None:
+        folder = Path(self.col.media.dir())
+        (folder / "地图 1.png").write_bytes(PNG)
+        (folder / "private.png").write_bytes(PNG)
+        self.add('<img src="地图 1.png">', "a")
+        image = self.cards()[0]["front_images"][0]
+        self.assertEqual((image["width"], image["height"]), (320, 200))
+        self.assertRegex(image["name"], r"^[0-9a-f]{20}\.png$")
+        self.assertEqual(self.engine.media_bytes(image["name"]), PNG)
+        for name in ("private.png", "地图 1.png", "../main.anki2"):
+            self.assertIsNone(self.engine.media_bytes(name))
+
+    def test_parent_covers_subdecks_and_unusable_cards_are_counted(self) -> None:
+        child = self.col.decks.id("Exam::一章")
+        self.add("in child", deck=child)
+        self.add("[sound:a.mp3]", "a")
+        decks = self.engine.snapshot([child, self.deck, 999])
+        self.assertEqual([(d["name"], len(d["cards"]), d["skipped"]) for d in decks],
+                         [("Exam", 1, {"empty_front": 1})])
+
+
+class ServerTests(AddonTestCase):
+    """What a device sees over HTTP, on a real collection."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ankiweb = []
+        self.web_state = "ok"
+
+        def ankiweb(media):
+            self.ankiweb.append((media, self.col.db.scalar("select count() from revlog")))
+            return self.web_state
+
+        self.profile = "User 1"
+        self.devices = Devices(self.dir / "devices.json")
+        service = Service(lambda task: task(self.engine), ankiweb, lambda: self.profile)
+        self.server = SyncServer(service, self.devices, port=0, host="127.0.0.1")
+        self.server.start()
+        self.addCleanup(self.server.stop)
+
+    def call(self, path, body=None, token=None, headers=None):
+        request = urllib.request.Request(f"http://127.0.0.1:{self.server.port}{path}")
+        if body is not None:
+            request.data = json.dumps(body).encode()
+            request.add_header("Content-Type", "application/json")
+        if token:
+            request.add_header("Authorization", "Bearer " + token)
+        for key, value in (headers or {}).items():
+            request.add_header(key, value)
+        try:
+            with urllib.request.urlopen(request, timeout=10) as reply:
+                raw, status = reply.read(), reply.status
+        except urllib.error.HTTPError as error:
+            raw, status = error.read(), error.code
+        try:
+            return status, json.loads(raw)
+        except ValueError:
+            return status, raw
+
+    def pair(self) -> str:
+        return self.call("/v1/pair", {"code": self.devices.new_code(), "name": "Kindle"})[1]["token"]
+
+    def test_pairing(self) -> None:
+        self.assertEqual(self.call("/v1/pair", {"code": "000000"})[1]["error"], "pairing_closed")
+        self.assertEqual(self.call("/v1/decks")[0], 401)
+        code = self.devices.new_code()
+        token = self.call("/v1/pair", {"code": code, "name": "Kindle"})[1]["token"]
+        self.assertEqual(self.call("/v1/decks", token=token)[0], 200)
+        self.assertEqual(self.call("/v1/pair", {"code": code})[1]["error"], "pairing_closed")
+        stored = (self.dir / "devices.json").read_text()
+        self.assertNotIn(token, stored)
+        self.assertEqual((self.dir / "devices.json").stat().st_mode & 0o777, 0o600)
+        self.assertTrue(Devices(self.dir / "devices.json").known(token))
+        self.devices.remove(self.devices.list()[0][0])
+        self.assertEqual(self.call("/v1/decks", token=token)[0], 401)
+
+    def test_code_closes_after_five_wrong_tries(self) -> None:
+        code = self.devices.new_code()
+        wrong = "111111" if code != "111111" else "222222"
+        for _ in range(5):
+            self.assertEqual(self.call("/v1/pair", {"code": wrong})[1]["error"], "wrong_code")
+        self.assertEqual(self.call("/v1/pair", {"code": code})[1]["error"], "pairing_closed")
+
+    def test_sync_fetches_enters_sends_then_hands_out_cards(self) -> None:
+        card_id, other = self.add()[0], self.add("next")[0]
+        self.mature(card_id)
+        token = self.pair()
+        listing = self.call("/v1/decks", token=token)[1]
+        self.assertEqual([(d["name"], d["review"], d["new"]) for d in listing["decks"]], [("Exam", 1, 1)])
+        body = {"protocol": 1, "collection": listing["collection"], "decks": [str(self.deck)],
+                "reviews": [self.review(card_id)]}
+        status, reply = self.call("/v1/sync", body, token)
+        self.assertEqual((status, reply["ankiweb"]), (200, "ok"))
+        self.assertEqual(self.ankiweb, [(True, 0), (False, 1)])
+        self.assertEqual(reply["results"], [{"uid": body["reviews"][0]["uid"], "result": "applied"}])
+        self.assertEqual([c["id"] for c in reply["decks"][0]["cards"]], [str(other)])
+        # Nothing to send on: one AnkiWeb sync is enough.
+        self.call("/v1/sync", {**body, "reviews": []}, token)
+        self.assertEqual(len(self.ankiweb), 3)
+        self.web_state = "failed"
+        self.assertEqual(self.call("/v1/sync", {**body, "reviews": []}, token)[1]["ankiweb"], "failed")
+
+    def test_another_profile_never_swallows_reviews(self) -> None:
+        token = self.pair()
+        collection = self.call("/v1/decks", token=token)[1]["collection"]
+        self.profile = "Someone else"
+        status, reply = self.call("/v1/sync", {"protocol": 1, "collection": collection,
+                                               "reviews": [self.review(1)], "decks": []}, token)
+        self.assertEqual((status, reply["error"]), (409, "other_profile"))
+        self.assertIsNone(self.engine.ledger.result("x"))
+
+    def test_bad_requests(self) -> None:
+        token = self.pair()
+        self.assertEqual(self.call("/v1/sync", {"protocol": 9}, token)[1]["error"], "protocol")
+        self.assertEqual(self.call("/v1/sync", {"protocol": 1, "decks": ["x"]}, token)[0], 400)
+        self.assertEqual(self.call("/v1/sync", {"protocol": 1, "reviews": {"a": 1}}, token)[0], 400)
+        self.assertEqual(self.call("/v1/sync", {}, token, {"Content-Type": "text/plain"})[0], 415)
+        self.assertEqual(self.call("/v1/media/..%2Fmain.anki2", token=token)[0], 404)
+        self.assertEqual(self.call("/other", token=token)[0], 404)
+
+
+class PhoneTests(AddonTestCase):
+    """The whole point: a second official client sees the Kindle's reviews."""
+
+    def test_phone_gets_the_same_state(self) -> None:
+        port = 28123
+        env = dict(os.environ, SYNC_USER1="u:p", SYNC_BASE=str(self.dir / "srv"),
+                   SYNC_HOST="127.0.0.1", SYNC_PORT=str(port))
+        server = subprocess.Popen([sys.executable, "-m", "anki.syncserver"], env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(server.wait, 10)
+        self.addCleanup(server.terminate)
+        cards = [self.add(f"q{i}")[0] for i in range(4)]
+        for card_id in cards[:3]:
+            self.mature(card_id, due=-1)
+        for _ in range(50):
+            try:
+                auth = self.col.sync_login("u", "p", f"http://127.0.0.1:{port}/")
+                break
+            except Exception:
+                time.sleep(0.1)
+        phone = self.open("phone").col
+
+        def full(col, upload):
+            col.sync_collection(auth, False)
+            col.close_for_full_sync()
+            col.full_upload_or_download(auth=auth, server_usn=None, upload=upload)
+            col.reopen(after_full_sync=True)
+
+        def sync(col):
+            out = col.sync_collection(auth, False)
+            self.assertEqual(out.required, out.NO_CHANGES)
+
+        full(self.col, True)
+        full(phone, False)
+        # The phone reviews one card that the Kindle also reviewed offline.
+        card = phone.get_card(cards[2])
+        card.start_timer()
+        phone.sched.answerCard(card, 3)
+        sync(phone)
+        sync(self.col)
+        self.assertEqual(self.apply(
+            self.review(cards[0], 3, ago=DAY), self.review(cards[2], 3, ago=90),
+            self.review(cards[1], 1, ago=60), self.review(cards[3], 4)),
+            ["applied", "reviewed_elsewhere", "applied", "applied"])
+        sync(self.col)
+        sync(phone)
+        query = "select id, type, queue, due, ivl, factor, reps, lapses, data from cards order by id"
+        self.assertEqual(phone.db.all(query), self.col.db.all(query))
+        self.assertEqual(phone.db.all("select * from revlog order by id")[0][:2],
+                         self.col.db.all("select * from revlog order by id")[0][:2])
+        self.assertEqual(phone.db.scalar("select count() from revlog"), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()
