@@ -90,6 +90,10 @@ if not host then
     check("Good then finishes it", sync:record_review(pack, cards[1], "good") == true)
     check("a long interval finishes a card at once", sync:record_review(pack, cards[2], "good") == true)
     check("three reviews wait to be sent", sync:pending_count() == 3)
+    local _, uid = sync:record_review(pack, cards[2], "again")
+    check("undo takes back that review only", sync:undo_review(pack, cards[2], uid) == true and sync:pending_count() == 3)
+    check("and the card is finished as before", #sync:build_session(pack) == 0)
+    check("a review no longer here cannot be undone", sync:undo_review(pack, cards[2], uid) == nil)
     local first = sync:outbox()[1]
     check("a review keeps exact ids and time", first.card == "1798028708601" and first.at:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d$") ~= nil
         and first.base == "0" and first.rating == 1 and first.took == 2500)

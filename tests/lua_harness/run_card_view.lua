@@ -213,6 +213,7 @@ local function new_plugin(card)
         pack_summary = function() return plugin.summary end,
         flush_progress = function() plugin.flushes = plugin.flushes + 1 end,
         record_review = function(_, _, card, rating) table.insert(plugin.reviews, rating) end,
+        undo_point = function() return function() table.remove(plugin.reviews) return true end end,
         set_next_index = function() end,
         list = function() return plugin.library or {} end,
         build_session = function() return plugin.cards, {} end,
@@ -692,6 +693,7 @@ do
     plugin.summary = { total = 2, due = 0, new = 0, new_today = 0, today = 0, starred = 0, missed = 1, daily_new = 20 }
     plugin:begin_session(plugin.deck, "study")
     check("session opens on the first card", last_viewer().title:find("1 / 2", 1, true) ~= nil)
+    check("nothing to undo on the first card", find_button(last_viewer(), "撤销评分") == nil)
     plugin:show_answer(nil, nil)
     check("answer shows the question above the back", last_viewer().text:find("lush", 1, true) ~= nil
         and last_viewer().text:find("茂盛的", 1, true) ~= nil)
@@ -705,6 +707,29 @@ do
     check("round summary offers missed cards", done and dialog_button(done, "错题再练 (1)") ~= nil)
     check("ratings were recorded", plugin.reviews[1] == "again" and plugin.reviews[2] == "good")
     check("progress is flushed at the end of a round", plugin.flushes >= 1)
+
+    -- The last card has no next card to undo from: the summary offers it.
+    dialog_button(done, "撤销评分").callback()
+    check("undo returns to the answer it rated", last_viewer().title:find("2 / 2", 1, true) ~= nil
+        and find_button(last_viewer(), "良好 · 1 天后") ~= nil and #plugin.reviews == 1)
+    find_button(last_viewer(), "简单 · 1 天后").callback()
+    done = last_of(ButtonDialog)
+    check("a corrected rating is counted once", done.title:find("重来 1，困难 0，良好 0，简单 1", 1, true) ~= nil
+        and #plugin.reviews == 2)
+    dialog_button(done, "撤销评分").callback()
+    plugin:show_card()
+    find_button(last_viewer(), "撤销评分").callback()
+    check("undo goes back to the start of the round", plugin.card_position == 1 and #plugin.reviews == 0)
+
+    -- A choice keeps what was picked; a skip has no rating to take back.
+    local choice = { id = 3, deck_id = 1, type = "choice", mode = "single", front = "Q3", back = "", options = { "x", "y" },
+        correct_indices = { 0 } }
+    plugin.cards = { choice, second }
+    plugin:begin_session(plugin.deck, "study")
+    find_button(last_viewer(), "☐ B. y").callback()
+    find_button(last_viewer(), "跳过").callback()
+    find_button(last_viewer(), "上一张").callback()
+    check("the earlier choice is still shown", last_viewer().text:find("你的选择：B", 1, true) ~= nil and #plugin.reviews == 0)
 end
 
 do
@@ -813,10 +838,16 @@ do
             if log.full then return nil, "disk full" end
             table.insert(log.reviews, rating)
             log.took = options.took_ms
-            return rating == "again" and "again" or true
+            return rating == "again" and "again" or true, "uid" .. #log.reviews
         end,
         sync = function() log.synced = log.synced + 1 return log.reply end,
     }
+    fake.undo_review = function(_, _, _, uid)
+        if log.sent then return nil, "already sent" end
+        log.undone = uid
+        table.remove(log.reviews)
+        return true
+    end
     local plugin = setmetatable({ anki_sync = fake }, KindleAnki)
     plugin.store = {
         list = function() return {} end, Schedule = {},
@@ -861,6 +892,16 @@ do
     log.full = nil
     button(answer, "Again").callback()
     check("sync: Again shows the card once more", plugin.card_position == 2 and #plugin.cards == 2)
+    log.sent = true
+    button(last(), "Undo rating").callback()
+    check("sync: a review already sent cannot be undone", last().text:find("already sent", 1, true) ~= nil
+        and plugin.card_position == 2)
+    log.sent = nil
+    plugin:show_card()
+    button(last(), "Undo rating").callback()
+    check("sync: undo takes the review and the repeat back", log.undone == "uid1" and #log.reviews == 0
+        and plugin.card_position == 1 and #plugin.cards == 1)
+    button(last(), "Again").callback()
     button(last(), "Show back").callback()
     button(last(), "Good").callback()
     check("sync: the round ends with an offer to sync", last().title:find("Again 1, Hard 0, Good 1", 1, true) ~= nil

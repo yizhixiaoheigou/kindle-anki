@@ -78,6 +78,26 @@ check("pack totals both decks", whole.total == 40 and whole.new == 34)
 check("pack applies the shared quota once", whole.new_today == 14)
 check("pack today is due plus new", whole.today == 15)
 
+-- Undo puts the card and the day's counts back exactly.
+do
+    local function numbers() local s = store:deck_summary(pack, pack.decks[2]) return s.new, s.new_today, s.due, s.missed end
+    local card = pack.cards[35]
+    local new, new_today, due, missed = numbers()
+    local undo = store:undo_point(pack, card)
+    store:record_review(pack, card, "again")
+    check("the review changed the counts", store:card_state(pack, card).lapses == 1)
+    undo()
+    local a, b, c, d = numbers()
+    check("undo restores the counts", a == new and b == new_today and c == due and d == missed)
+    check("an untouched card is untouched again", store.progress[pack._path].cards["35"] == nil)
+    store:record_review(pack, card, "good")
+    local second = store:undo_point(pack, card)
+    store:record_review(pack, card, "easy")
+    second()
+    check("undo restores the earlier schedule", store:card_state(pack, card).interval == 1
+        and store:card_state(pack, card).last_rating == "good")
+end
+
 -- Deleting a pack during a session must not bring its progress back.
 os.remove = function() return true end
 local path = "/mnt/us/kindle-anki/packs/gone.kindle-anki.json"

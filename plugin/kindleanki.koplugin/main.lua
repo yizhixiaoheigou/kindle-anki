@@ -1035,6 +1035,7 @@ function KindleAnki:begin_session(deck, mode, extra_count)
     self.session_mode = mode or "study"
     self.cards, self.session_meta = self.store:build_session(self.pack, deck, self.session_mode, extra_count)
     self.card_position = 1
+    self.steps = {}
     self.selected = {}
     self.ai_history = {}
     self.session_tally = { again = 0, hard = 0, good = 0, easy = 0 }
@@ -1336,6 +1337,9 @@ function KindleAnki:show_card()
             callback = function() self:open_typing_dialog(card) end,
         })
     end
+    -- A slip shows once the next card is up, so this is where to undo it.
+    local undo_button = self:undo_button()
+    if undo_button then table.insert(secondary, #secondary, undo_button) end
     local images_button = self:card_images_button(card, "front_images")
     if images_button then table.insert(secondary, 1, images_button[1]) end
     table.insert(buttons, secondary)
@@ -1410,6 +1414,7 @@ function KindleAnki:show_answer(selected, typed)
     close_widget(self.card_view)
     local card = self.cards[self.card_position]
     if not card then return end
+    self.answer_shown = { selected = selected, typed = typed }
     local prefix = ""
     if typed ~= nil then
         local answer_status = ""
@@ -1510,15 +1515,19 @@ end
 function KindleAnki:rate_and_next(rating)
     local card = self.cards[self.card_position]
     if not card then return end
+    local step = { position = self.card_position, rating = rating, answer = self.answer_shown }
     if self.pack.sync then
-        if not self:rate_synced(card, rating) then return end
+        if not self:rate_synced(card, rating, step) then return end
     elseif rating ~= "skipped" then
+        step.take_back = self.store:undo_point(self.pack, card)
         local as_extra = self.session_mode == "extra"
             or (self.session_meta and self.session_meta.as_extra)
         self.store:record_review(self.pack, card, rating, { as_extra = as_extra })
         self.session_tally = self.session_tally or {}
         self.session_tally[rating] = (self.session_tally[rating] or 0) + 1
     end
+    self.steps = self.steps or {}
+    table.insert(self.steps, step)
     close_widget(self.card_view)
     self.card_position = self.card_position + 1
     if not self.pack.sync then
@@ -1532,6 +1541,45 @@ function KindleAnki:rate_and_next(rating)
         return
     end
     self:show_card()
+end
+
+-- Nil on the first card of a round.
+function KindleAnki:undo_button()
+    local step = self.steps and self.steps[#self.steps]
+    if not step then return nil end
+    return {
+        text = step.rating == "skipped" and _("Previous card") or _("Undo rating"),
+        callback = function() self:undo_last() end,
+    }
+end
+
+-- Back to the previous card's answer, with its rating taken back, so that it
+-- can be rated again at once. Works back to the start of the round.
+function KindleAnki:undo_last()
+    local step = self.steps and self.steps[#self.steps]
+    if not step then return end
+    if step.take_back then
+        local ok, err = step.take_back()
+        if not ok then
+            UIManager:show(InfoMessage:new{
+                text = string.format(_("This rating could not be undone: %s"), _(tostring(err))),
+            })
+            return
+        end
+        local tally = self.session_tally or {}
+        tally[step.rating] = math.max(0, (tally[step.rating] or 0) - 1)
+    end
+    table.remove(self.steps)
+    close_widget(self.done_dialog)
+    self.card_position = step.position
+    if not self.pack.sync then
+        self.store:set_next_index(self.pack, self.deck.id, self.card_position)
+    end
+    self.selected, self.ai_history = {}, {}
+    self._browse_rate_unlocked = false
+    self.shown_position, self.shown_at = self.card_position, os.time()
+    local answer = step.answer or {}
+    self:show_answer(answer.selected, answer.typed)
 end
 
 -- End of a round: what was done, and the sensible next steps.
@@ -1566,6 +1614,8 @@ function KindleAnki:show_round_done()
         table.insert(buttons, {{ text = _("Study more"),
             callback = go(function() self:ask_extra_count(self.deck) end) }})
     end
+    local undo_button = self:undo_button()
+    if undo_button then table.insert(buttons, { undo_button }) end
     table.insert(buttons, {{ text = _("Back to deck"),
         callback = go(function() self:open_deck_actions(self.deck) end) }})
     self.done_dialog = ButtonDialog:new{
@@ -1581,14 +1631,16 @@ end
 -- ----------------------------------------------------------------------
 
 -- Returns false when the review could not be saved; the card stays up.
-function KindleAnki:rate_synced(card, rating)
+-- `step` learns how to take the review back.
+function KindleAnki:rate_synced(card, rating, step)
     if rating == "skipped" then return true end
     local seconds = math.max(0, os.time() - (self.shown_at or os.time()))
-    local result, err = self.anki_sync:record_review(self.pack, card, rating,
+    local pack = self.pack
+    local result, uid = self.anki_sync:record_review(pack, card, rating,
         { took_ms = math.min(seconds, 60) * 1000 })
     if not result then
         UIManager:show(InfoMessage:new{
-            text = string.format(_("This review could not be saved: %s"), tostring(err)),
+            text = string.format(_("This review could not be saved: %s"), tostring(uid)),
         })
         return false
     end
@@ -1596,6 +1648,11 @@ function KindleAnki:rate_synced(card, rating)
     self.session_tally[rating] = (self.session_tally[rating] or 0) + 1
     -- Due again within minutes: once more at the end of this round.
     if result == "again" then table.insert(self.cards, card) end
+    step.take_back = function()
+        local ok, err = self.anki_sync:undo_review(pack, card, uid)
+        if ok and result == "again" then table.remove(self.cards) end
+        return ok, err
+    end
     return true
 end
 
@@ -1861,6 +1918,7 @@ function KindleAnki:begin_sync_session(pack)
     self.session_mode = "study"
     self.cards, self.session_meta = self.anki_sync:build_session(pack)
     self.card_position, self.shown_position = 1, nil
+    self.steps = {}
     self.selected, self.ai_history = {}, {}
     self.session_tally = { again = 0, hard = 0, good = 0, easy = 0 }
     if #self.cards == 0 then return self:open_sync_deck(pack) end
@@ -1876,15 +1934,18 @@ function KindleAnki:show_sync_round_done()
             action()
         end
     end
+    local buttons = {
+        {{ text = _("Sync now"), callback = go(function() self:run_anki_sync() end) }},
+        {{ text = _("Later"), callback = go(function() self:open_library() end) }},
+    }
+    local undo_button = self:undo_button()
+    if undo_button then table.insert(buttons, 2, { undo_button }) end
     self.done_dialog = ButtonDialog:new{
         title = _("Round finished") .. "\n" .. string.format(_("%d cards rated: Again %d, Hard %d, Good %d, Easy %d"),
             rated, tally.again or 0, tally.hard or 0, tally.good or 0, tally.easy or 0)
             .. "\n" .. _("Sync now so your phone sees it, or later when you are on Wi-Fi."),
         title_align = "center",
-        buttons = {
-            {{ text = _("Sync now"), callback = go(function() self:run_anki_sync() end) }},
-            {{ text = _("Later"), callback = go(function() self:open_library() end) }},
-        },
+        buttons = buttons,
     }
     UIManager:show(self.done_dialog)
 end

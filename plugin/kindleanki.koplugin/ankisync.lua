@@ -261,10 +261,16 @@ function AnkiSync:remove_answered(results)
     for _, item in ipairs(results) do
         if type(item) == "table" and item.uid then answered[item.uid] = true end
     end
-    local lines = {}
+    local left = {}
     for _, entry in ipairs(self:outbox()) do
-        if not answered[entry.uid] then table.insert(lines, JSON.encode(entry) .. "\n") end
+        if not answered[entry.uid] then table.insert(left, entry) end
     end
+    return self:write_outbox(left)
+end
+
+function AnkiSync:write_outbox(entries)
+    local lines = {}
+    for _, entry in ipairs(entries) do table.insert(lines, JSON.encode(entry) .. "\n") end
     local path = self.DIR .. "/outbox.jsonl"
     if #lines == 0 then
         os.remove(path)
@@ -446,7 +452,8 @@ function AnkiSync:button_label(pack, card, rating)
 end
 
 -- Saves the review at once. Returns "again" when the card comes back in
--- this round, true when it is done, or nil plus an error.
+-- this round or true when it is done, plus the review's uid for undo; or nil
+-- plus an error.
 function AnkiSync:record_review(pack, card, rating, options)
     local number = RATING_NUMBERS[rating]
     if not number then return true end
@@ -463,7 +470,29 @@ function AnkiSync:record_review(pack, card, rating, options)
     }
     local ok, err = append_line(self.DIR .. "/outbox.jsonl", JSON.encode(entry))
     if not ok then return nil, err end
-    return self:replay(pack, entry).back_at and "again" or true
+    return self:replay(pack, entry).back_at and "again" or true, entry.uid
+end
+
+-- Take back a review Anki has not been told about yet.
+function AnkiSync:undo_review(pack, card, uid)
+    local anki_id, found = tostring(card.anki_id), false
+    local left, same_card = {}, {}
+    for _, entry in ipairs(self:outbox()) do
+        if entry.uid == uid then
+            found = true
+        else
+            table.insert(left, entry)
+            if tostring(entry.card) == anki_id and entry.snapshot == pack.snapshot then
+                table.insert(same_card, entry)
+            end
+        end
+    end
+    if not found then return nil, "already sent" end
+    local ok, err = self:write_outbox(left)
+    if not ok then return nil, err end
+    pack.states[anki_id] = nil
+    for _, entry in ipairs(same_card) do self:replay(pack, entry) end
+    return true
 end
 
 function AnkiSync:build_session(pack)

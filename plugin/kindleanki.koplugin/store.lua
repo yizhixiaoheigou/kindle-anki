@@ -861,6 +861,26 @@ function Store:record_review(pack, card, rating, options)
     return state
 end
 
+-- Call before a review; the returned function takes that review back,
+-- schedule and daily counts alike. Undo in reverse order.
+function Store:undo_point(pack, card)
+    local function copy(value)
+        if type(value) ~= "table" then return nil end
+        local result = {}
+        for key, item in pairs(value) do result[key] = item end
+        return result
+    end
+    local card_key, day_key = tostring(card.id), tostring(Schedule.today())
+    local progress = self:progress_for(pack)
+    local state, day = copy(progress.cards[card_key]), copy(progress.days[day_key])
+    return function()
+        local current = self:progress_for(pack)
+        current.cards[card_key], current.days[day_key] = state, day
+        self:save_progress()
+        return true
+    end
+end
+
 function Store:set_next_index(pack, deck_id, next_index)
     local progress = self:progress_for(pack)
     if type(progress.decks[tostring(deck_id)]) ~= "table" then
