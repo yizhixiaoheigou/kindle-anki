@@ -23,6 +23,17 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - A failed import leaves nothing half-copied, and says why in plain words.
 - Deleting a pack while it is being studied no longer brings its progress back.
 - Cards you have not touched are no longer written to the settings file.
+- Screens and wording on the Kindle:
+  - **Study more** goes on with cards you have not learned; it used to start
+    with the ones you had just finished.
+  - Cancel and Back return to the pack list instead of KOReader's file list,
+    and so does closing the import page after a pack has arrived.
+  - The daily number is asked for as what it is: new cards, with reviews on top.
+  - Single choice has no tick boxes. Ticking options no longer redraws the card
+    or jumps back to the top of a long question. The answer marks the right ones.
+  - "Today's goal reached" appears only when it is.
+  - The keyboard no longer covers **Save** in the AI settings (the system prompt
+    is set on the browser page).
 
 ## 0.2.0 — 2026-10-20
 

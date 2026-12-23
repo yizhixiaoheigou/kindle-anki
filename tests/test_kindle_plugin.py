@@ -199,7 +199,7 @@ class KindlePluginContractTests(unittest.TestCase):
         i18n = self.read("i18n.lua")
         for token in ("build_session", "record_review", "as_extra", "daily_new_for", "set_daily_new"):
             self.assertIn(token, store)
-        for token in ("Start studying", "Browse cards", "How many cards per day?", "How many more cards today?"):
+        for token in ("Start studying", "Browse cards", "How many new cards per day?", "How many more cards today?"):
             self.assertIn(token, main)
             self.assertIn(token, i18n)
         self.assertNotIn("Study today", main)

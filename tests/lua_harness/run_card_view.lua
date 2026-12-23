@@ -31,6 +31,7 @@ package.preload["ui/uimanager"] = function()
         scheduleIn = function(_, _, fn) table.insert(scheduled, fn) end,
         flushSettings = function() end,
         forceRePaint = function() end,
+        isWidgetShown = function(_, widget) return widget ~= nil and not widget.closed end,
         restartKOReader = function() restarts = restarts + 1 end,
     }
 end
@@ -99,6 +100,13 @@ for _, name in ipairs({
     package.preload[name] = function() return class end
 end
 local Menu = classes["ui/widget/menu"]
+function Menu:new(args)
+    args._class = Menu
+    args.switchItemTable = function(menu, _, items, _, _, subtitle)
+        menu.item_table, menu.subtitle = items, subtitle or menu.subtitle
+    end
+    return args
+end
 local ButtonDialog = classes["ui/widget/buttondialog"]
 package.preload["datastorage"] = function()
     return { getSettingsDir = function() return "/tmp/kindle-anki-harness" end }
@@ -513,6 +521,18 @@ do
     WebServerStub.active = { ai_code = "1", url = function() return "http://<kindle-ip>:8767/" end, stop = function() end }
     shown, qr_widgets = {}, {}
     plugin:show_browser_import_dialog()
+    check("the page still offers both ways out", type(shown[#shown].on_keep) == "function")
+    -- A pack that arrived meanwhile is on screen when the dialog closes.
+    plugin:on_web_import_result({ ok = true, title = "New" })
+    local page = shown[#shown - 1]
+    page.on_keep()
+    local count = #shown
+    check("closing the page after an import opens the library", shown[count]._class == Menu)
+    page.on_keep()
+    check("closing it without one does not", #shown == count)
+    plugin:on_web_import_result({ ok = true, title = "Newer" })
+    check("an open library is updated in place", shown[#shown]._class ~= Menu and #shown == count + 1)
+    shown = { page }
     check("no address means no QR code", #qr_widgets == 0
         and shown[#shown].notes[1]:find("没找到", 1, true) ~= nil)
 
@@ -607,9 +627,9 @@ do
     end
     local ai_menu, import_menu = submenu("AI 设置"), submenu("导入卡包")
     check("AI submenu offers the browser first", ai_menu and ai_menu[1].text == "用手机或电脑浏览器（推荐）"
-        and ai_menu[2].text == "从电脑转换器（同一 Wi-Fi）" and ai_menu[3].text == "在 Kindle 上直接填写")
+        and ai_menu[2].text == "在 Kindle 上直接填写" and ai_menu[3].text == "从电脑转换器（同一 Wi-Fi）")
     check("import submenu uses the same wording", import_menu and import_menu[1].text == ai_menu[1].text
-        and import_menu[2].text == ai_menu[2].text)
+        and import_menu[3].text == ai_menu[3].text)
 end
 
 do
@@ -703,7 +723,7 @@ do
     shown = {}
     find_button(last_viewer(), "良好 · 1 天后").callback()
     local done = last_of(ButtonDialog)
-    check("round summary counts ratings", done and done.title:find("本轮评分 2 张：重来 1，困难 0，良好 1，简单 0", 1, true) ~= nil)
+    check("round summary counts ratings", done and done.title:find("本轮评分 2 次：重来 1，困难 0，良好 1，简单 0", 1, true) ~= nil)
     check("round summary offers missed cards", done and dialog_button(done, "错题再练 (1)") ~= nil)
     check("ratings were recorded", plugin.reviews[1] == "again" and plugin.reviews[2] == "good")
     check("progress is flushed at the end of a round", plugin.flushes >= 1)
@@ -726,9 +746,11 @@ do
         correct_indices = { 0 } }
     plugin.cards = { choice, second }
     plugin:begin_session(plugin.deck, "study")
-    find_button(last_viewer(), "☐ B. y").callback()
+    find_button(last_viewer(), "B. y").callback()
     find_button(last_viewer(), "跳过").callback()
     find_button(last_viewer(), "上一张").callback()
+    check("the right option is marked", last_viewer().text:find("A. x  ✓", 1, true) ~= nil
+        and last_viewer().text:find("B. y  ✓", 1, true) == nil)
     check("the earlier choice is still shown", last_viewer().text:find("你的选择：B", 1, true) ~= nil and #plugin.reviews == 0)
 end
 
@@ -766,6 +788,38 @@ do
     check("right choice is marked correct", last_viewer().text:find("回答正确", 1, true) ~= nil)
     plugin:show_answer({ [1] = true })
     check("wrong choice is marked", last_viewer().text:find("回答有误", 1, true) ~= nil)
+
+    -- Several choices: boxes, and the button says what a tap does.
+    local several = { id = 4, type = "choice", mode = "multiple", front = "Q", back = "", options = { "x", "y" },
+        correct_indices = { 0, 1 } }
+    plugin = new_plugin(several)
+    plugin:show_card()
+    check("nothing ticked yet offers the answer", find_button(last_viewer(), "可多选；不会就点这里看答案") ~= nil)
+    check("the question does not give the answer away", last_viewer().text:find("✓", 1, true) == nil)
+    find_button(last_viewer(), "☐ A. x").callback()
+    check("a tick can be submitted", find_button(last_viewer(), "☑ A. x") ~= nil
+        and find_button(last_viewer(), "提交选择") ~= nil)
+    -- Newer KOReader: the same screen, only the two buttons change.
+    local views, changed = #text_viewers, {}
+    plugin.card_view.button_table = { getButtonById = function(_, id)
+        return { setText = function(_, text) changed[id] = text end, refresh = function() end }
+    end }
+    find_button(last_viewer(), "☐ B. y").callback()
+    check("a tick changes the button in place", #text_viewers == views and changed.option2 == "☑ B. y"
+        and changed.check == "提交选择")
+end
+
+do
+    -- What the end of a round is called depends on what the round was.
+    plugin = new_plugin(short_card)
+    local function title(mode, today)
+        plugin.summary.today, plugin.session_mode, plugin.steps = today, mode, {}
+        plugin:show_round_done()
+        return last_of(ButtonDialog).title
+    end
+    check("a study round that leaves nothing reaches the goal", title("study", 0) == "今日目标达成")
+    check("skipped cards are not the goal reached", title("study", 3) == "这一轮刷完了")
+    check("retrying missed cards is not the goal", title("errors", 0) == "这一轮刷完了")
 end
 
 -- ------------------------------------------------------------------
@@ -885,6 +939,9 @@ do
     plugin:open_anki_sync()
     button(last(), "Connect").callback()
     check("sync: a wrong code says what to do", last().text:find("pairing code does not match", 1, true) ~= nil)
+    last().dismiss_callback()
+    check("sync: after a wrong code the address is still there", last().fields[1].text == "192.168.1.9"
+        and last().fields[2].text == "")
     MultiInputDialog.fields_typed = { "192.168.1.9", "123456" }
     plugin:open_anki_sync()
     button(last(), "Connect").callback()
@@ -946,6 +1003,8 @@ do
     log.reply = { ok = false, error = "unreachable" }
     plugin:run_anki_sync()
     check("sync: unreachable Anki is explained", last().text:find("Could not reach Anki", 1, true) ~= nil)
+    last().ok_callback()
+    check("sync: and leads to the address", last().title == "Connect to Anki")
     Trapper.dismissableRunInSubprocess = function() return false end
     plugin:run_anki_sync()
     check("sync: cancelling says the reviews are safe", last().text:find("still on this Kindle", 1, true) ~= nil)

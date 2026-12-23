@@ -78,6 +78,15 @@ check("pack totals both decks", whole.total == 40 and whole.new == 34)
 check("pack applies the shared quota once", whole.new_today == 14)
 check("pack today is due plus new", whole.today == 15)
 
+-- "Study more" goes on with new cards, not with those just studied.
+do
+    local extra = store:build_session(pack, pack.decks[1], "extra", 3)
+    check("study more starts with new cards", #extra == 3 and extra[1].id == 7 and extra[3].id == 9)
+    store:stored_state(pack, pack.cards[1]).due = today + 9
+    local all = store:build_session(pack, pack.decks[1], "extra", 999)
+    check("then the soonest due", all[24].id == 30 and all[#all].id == 1)
+end
+
 -- Undo puts the card and the day's counts back exactly.
 do
     local function numbers() local s = store:deck_summary(pack, pack.decks[2]) return s.new, s.new_today, s.due, s.missed end

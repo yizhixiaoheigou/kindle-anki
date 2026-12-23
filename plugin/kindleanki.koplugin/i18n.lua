@@ -35,8 +35,7 @@ local catalogs = {
         ["Keep it running"] = "保持开启（用完再停）",
         ["Stop now"] = "立即停止",
         ["Open packs"] = "我的卡包",
-        ["Tap a pack to study. The menu icon has import, manage, and AI."] =
-            "点卡包开始学习。左上角菜单里可以导入、管理卡包和设置 AI。",
+        ["Tap one to study. Menu icon: import, manage, AI."] = "点卡包开始学习。左上角菜单：导入、管理、AI",
         ["No packs yet. Tap here to import one."] = "还没有卡包。点这里导入一个。",
         ["Phone or computer browser (recommended)"] = "用手机或电脑浏览器（推荐）",
         ["Computer converter over Wi-Fi"] = "从电脑转换器（同一 Wi-Fi）",
@@ -79,6 +78,7 @@ local catalogs = {
         ["Deck complete"] = "牌组完成",
         ["Show back"] = "显示答案",
         ["Check my choices"] = "提交选择",
+        ["Choose all that apply, or tap here for the answer"] = "可多选；不会就点这里看答案",
         ["Type answer"] = "输入答案",
         ["AI explain"] = "AI 解析",
         ["Exit deck"] = "退出",
@@ -115,8 +115,6 @@ local catalogs = {
         ["Model name"] = "模型名称",
         ["API key. Plain http:// sends it unencrypted"] = "API 密钥。明文 http:// 会不加密传输密钥",
         ["Continue"] = "继续",
-        ["System prompt"] = "系统提示词",
-        ["Explain clearly"] = "请清晰解释",
         ["Save"] = "保存",
         ["AI settings saved locally"] = "AI 设置已保存到本机",
         ["Import AI settings from computer"] = "从电脑导入 AI 设置",
@@ -178,12 +176,12 @@ local catalogs = {
         ["10 min"] = "10 分钟",
         ["Browse cards"] = "浏览全部",
         ["Cards per day (%d)"] = "每天新卡 %d 张",
-        ["How many cards per day?"] = "一天打算学多少张？",
-        ["This number applies every day until you change it."] =
-            "这个数字之后每天都有效，可随时改。",
-        ["How many more cards today?"] = "今天再学多少张？",
-        ["Only for today. Tomorrow still uses your daily number."] =
-            "只加在今天。明天仍按每天张数。",
+        ["How many new cards per day?"] = "每天学几张新卡？",
+        ["Cards due for review come on top. You can change this any time."] =
+            "到期要复习的卡另外算，不占这个数。以后随时可以改。",
+        ["How many more cards today?"] = "今天再学几张？",
+        ["New cards first, then early reviews. Only for today: tomorrow still uses your daily number."] =
+            "先给没学过的卡，没有了再提前复习。只加在今天，明天仍按每天的张数。",
         ["Enter a number from 1 to 999."] = "请输入 1 到 999 的整数。",
         ["No more cards left to study."] = "没有更多可学的卡片。",
         ["No cards available for this mode."] = "当前模式没有可用卡片。",
@@ -194,8 +192,8 @@ local catalogs = {
         ["Today's goal reached"] = "今日目标达成",
         ["Extra study complete"] = "加练完成",
         ["Browse complete"] = "浏览完成",
-        ["%d cards rated: Again %d, Hard %d, Good %d, Easy %d"] =
-            "本轮评分 %d 张：重来 %d，困难 %d，良好 %d，简单 %d",
+        ["%d ratings: Again %d, Hard %d, Good %d, Easy %d"] =
+            "本轮评分 %d 次：重来 %d，困难 %d，良好 %d，简单 %d",
         ["Study more"] = "再学几张",
         ["Back to deck"] = "返回牌组",
         ["Restart chat"] = "清空重聊",
@@ -203,6 +201,8 @@ local catalogs = {
         ["Clean AI storage"] = "清理 AI 占用",
         ["Removed %d old AI chats. About %d KB remain."] =
             "已删除 %d 段旧 AI 对话，大约还剩 %d KB。",
+        ["Nothing to clean: AI chats use %d KB. The oldest go once they pass %d MB."] =
+            "不用清理：AI 对话现在占 %d KB，超过 %d MB 才会清掉最旧的。",
         ["I have the full card. Ask your question."] =
             "我已拿到完整卡片内容，请提出你的问题。",
         ["This card's question is an image."] = "这张卡的题目是图片。",
@@ -249,6 +249,7 @@ local catalogs = {
         ["Pairing code. Leave empty if only the address changed."] = "配对码（只是地址变了就留空）",
         ["Disconnect"] = "断开连接",
         ["Connect"] = "连接",
+        ["Check the address"] = "核对地址",
         ["Connect to Anki"] = "连接到 Anki",
         ["Later"] = "以后再说",
         ["%d reviews waiting to be sent"] = "有 %d 条成绩还没交给 Anki",

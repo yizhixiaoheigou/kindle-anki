@@ -1141,9 +1141,18 @@ function Store:build_session(pack, deck, mode, extra_count)
 
     if mode == "extra" then
         extra_count = Store.clamp_count(extra_count)
-        local pool = {}
+        -- New cards first. Only when none are left, cards not due yet, the
+        -- soonest due first; the ones just studied would otherwise lead.
+        local pool = new_list
+        local due, order = {}, {}
+        for index, card in ipairs(later_list) do
+            due[card], order[card] = tonumber(self:card_state(pack, card).due) or 0, index
+        end
+        table.sort(later_list, function(left, right)
+            if due[left] ~= due[right] then return due[left] < due[right] end
+            return order[left] < order[right]
+        end)
         for _, card in ipairs(later_list) do table.insert(pool, card) end
-        for _, card in ipairs(new_list) do table.insert(pool, card) end
         if extra_count then
             for index = 1, math.min(extra_count, #pool) do
                 table.insert(session, pool[index])

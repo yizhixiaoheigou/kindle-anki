@@ -107,8 +107,13 @@ local function display_deck_name(deck)
     return leaf:match("^(第%d+章)") or leaf
 end
 
+-- Anki writes a subdeck as "Parent::Child".
+local function sync_deck_name(name)
+    return (tostring(name or ""):gsub("::", " › "))
+end
+
 local function study_title(pack, deck)
-    if pack and pack.sync then return tostring(pack.title or "") end
+    if pack and pack.sync then return sync_deck_name(pack.title) end
     local pack_title = tostring(pack and pack.title or "")
     local deck_title = display_deck_name(deck)
     if pack_title ~= "" and deck_title ~= "" then
@@ -129,6 +134,10 @@ end
 
 local function option_label(index, text, selected)
     return string.format("%s %s. %s", selected and "☑" or "☐", option_letter(index), text)
+end
+
+local function check_label(selected)
+    return next(selected) and _("Check my choices") or _("Choose all that apply, or tap here for the answer")
 end
 
 function KindleAnki:init()
@@ -211,8 +220,8 @@ function KindleAnki:addToMainMenu(menu_items)
                 text = _("Import packs"),
                 sub_item_table = {
                     { text = _("Phone or computer browser (recommended)"), callback = function() self:open_browser_import() end },
-                    { text = _("Computer converter over Wi-Fi"), callback = function() self:import_from_computer() end },
                     { text = _("A file already on this Kindle"), callback = function() self:import_pack() end },
+                    { text = _("Computer converter over Wi-Fi"), callback = function() self:import_from_computer() end },
                 },
             },
             {
@@ -223,8 +232,8 @@ function KindleAnki:addToMainMenu(menu_items)
                 text = _("AI settings"),
                 sub_item_table = {
                     { text = _("Phone or computer browser (recommended)"), callback = function() self:open_browser_import("ai") end },
-                    { text = _("Computer converter over Wi-Fi"), callback = function() self:open_ai_share_import() end },
                     { text = _("Type it on the Kindle"), callback = function() self:open_ai_settings() end },
+                    { text = _("Computer converter over Wi-Fi"), callback = function() self:open_ai_share_import() end },
                     { text = _("Clean AI storage"), callback = function() self:clean_ai_storage() end },
                 },
             },
@@ -259,7 +268,6 @@ function KindleAnki:language_menu_item(locale, label)
 end
 
 function KindleAnki:open_ai_share_import()
-    close_widget(self.library_dialog)
     local dialog
     dialog = MultiInputDialog:new{
         title = _("Import AI settings from computer"),
@@ -360,7 +368,7 @@ function KindleAnki:show_list(key, options)
     UIManager:show(menu)
 end
 
-function KindleAnki:open_library()
+function KindleAnki:library_items()
     self.packs = self.store:list()
     local items = {}
     local paired = self.anki_sync:is_paired()
@@ -368,7 +376,7 @@ function KindleAnki:open_library()
         local current_pack = pack
         local summary = self.anki_sync:summary(current_pack)
         table.insert(items, {
-            text = "Anki · " .. current_pack.title,
+            text = "Anki · " .. sync_deck_name(current_pack.title),
             mandatory = today_label(summary),
             dim = summary.today == 0,
             callback = function() self:open_sync_deck(current_pack) end,
@@ -377,7 +385,7 @@ function KindleAnki:open_library()
     if paired then
         local pending = self.anki_sync:pending_count()
         table.insert(items, {
-            text = _("Sync with Anki"),
+            text = _("Sync now"),
             mandatory = pending > 0 and string.format(_("%d to send"), pending) or nil,
             callback = function() self:run_anki_sync() end,
         })
@@ -397,21 +405,37 @@ function KindleAnki:open_library()
             text = _("No packs yet. Tap here to import one."),
             callback = function() self:open_import_hub() end,
         })
+        return items
     end
+    return items, _("Tap one to study. Menu icon: import, manage, AI.")
+end
+
+function KindleAnki:open_library()
+    local items, subtitle = self:library_items()
     self:show_list("library_dialog", {
         title = _("Kindle Anki"),
-        subtitle = #self.packs > 0 and _("Tap a pack to study. The menu icon has import, manage, and AI.") or nil,
+        subtitle = subtitle,
         items = items,
         actions = function() self:open_library_actions() end,
     })
 end
 
+-- Bring an open library up to date where it is, below any dialog on top of
+-- it. Returns false when it is not on screen.
+function KindleAnki:refresh_library()
+    local menu = self.library_dialog
+    if not menu or not UIManager:isWidgetShown(menu) then return false end
+    local items, subtitle = self:library_items()
+    menu:switchItemTable(nil, items, nil, nil, subtitle)
+    return true
+end
+
 function KindleAnki:open_library_actions()
     local dialog
+    -- The library stays open below, so Cancel and Back lead to it.
     local function run(action)
         return function()
             close_widget(dialog)
-            close_widget(self.library_dialog)
             action()
         end
     end
@@ -419,7 +443,10 @@ function KindleAnki:open_library_actions()
         buttons = {
             {{ text = _("Sync with Anki"), align = "left", callback = run(function() self:open_anki_sync() end) }},
             {{ text = _("Import packs"), align = "left", callback = run(function() self:open_import_hub() end) }},
-            {{ text = _("Manage packs"), align = "left", callback = run(function() self:open_pack_manager() end) }},
+            {{ text = _("Manage packs"), align = "left", callback = run(function()
+                close_widget(self.library_dialog)
+                self:open_pack_manager()
+            end) }},
             {{ text = _("AI settings"), align = "left", callback = run(function() self:open_ai_hub() end) }},
             {{ text = _("Clean AI storage"), align = "left", callback = function()
                 close_widget(dialog)
@@ -444,10 +471,10 @@ function KindleAnki:open_import_hub()
         buttons = {
             {{ text = _("Phone or computer browser (recommended)"), align = "left",
                callback = run(function() self:open_browser_import() end) }},
-            {{ text = _("Computer converter over Wi-Fi"), align = "left",
-               callback = run(function() self:import_from_computer() end) }},
             {{ text = _("A file already on this Kindle"), align = "left",
                callback = run(function() self:import_pack() end) }},
+            {{ text = _("Computer converter over Wi-Fi"), align = "left",
+               callback = run(function() self:import_from_computer() end) }},
             {{ text = _("Cancel"), callback = function() close_widget(dialog) end }},
         },
     }
@@ -467,10 +494,10 @@ function KindleAnki:open_ai_hub()
         buttons = {
             {{ text = _("Phone or computer browser (recommended)"), align = "left",
                callback = run(function() self:open_browser_import("ai") end) }},
-            {{ text = _("Computer converter over Wi-Fi"), align = "left",
-               callback = run(function() self:open_ai_share_import() end) }},
             {{ text = _("Type it on the Kindle"), align = "left",
                callback = run(function() self:open_ai_settings() end) }},
+            {{ text = _("Computer converter over Wi-Fi"), align = "left",
+               callback = run(function() self:open_ai_share_import() end) }},
             {{ text = _("Cancel"), callback = function() close_widget(dialog) end }},
         },
     }
@@ -479,9 +506,11 @@ end
 
 function KindleAnki:clean_ai_storage()
     local removed, total = self.store:cleanup_ai_space()
+    local used = math.floor(total / 1024)
     UIManager:show(InfoMessage:new{
-        text = string.format(_("Removed %d old AI chats. About %d KB remain."),
-            removed, math.floor(total / 1024))
+        text = removed > 0 and string.format(_("Removed %d old AI chats. About %d KB remain."), removed, used)
+            or string.format(_("Nothing to clean: AI chats use %d KB. The oldest go once they pass %d MB."),
+                used, math.floor(Store.AI_MAX_TOTAL_BYTES / 1024 / 1024)),
     })
 end
 
@@ -572,7 +601,6 @@ end
 
 -- `focus` is "ai" when opened from AI settings: same page, its AI tab.
 function KindleAnki:open_browser_import(focus)
-    close_widget(self.library_dialog)
     if WebServer.active and WebServer.active:is_running() then
         self:attach_webserver(WebServer.active)
         self:show_browser_import_dialog(focus)
@@ -609,11 +637,18 @@ function KindleAnki:show_browser_import_dialog(focus)
     local code = WebServer.active.ai_code or ""
     local has_ip = not url:find("<kindle-ip>", 1, true)
     local for_ai = focus == "ai"
+    self.web_imported = false
+    -- Opened from KOReader's menu there is no library below to go back to.
+    local function show_imported()
+        if self.web_imported and not self:refresh_library() then self:open_library() end
+        self.web_imported = false
+    end
     local function stop()
         if WebServer.active then
             WebServer.active:stop()
             WebServer.active = nil
         end
+        show_imported()
         UIManager:show(InfoMessage:new{text = _("Import page closed.")})
     end
     local wifi_note = has_ip and _("Phone and Kindle must be on the same Wi-Fi. If you scan with WeChat, tap ··· at the top right and open the page in your browser; choosing files works better there.")
@@ -639,6 +674,7 @@ function KindleAnki:show_browser_import_dialog(focus)
             notes = notes,
             keep_text = _("Keep it running"),
             stop_text = _("Stop now"),
+            on_keep = show_imported,
             on_stop = stop,
         }
     end)
@@ -655,7 +691,7 @@ function KindleAnki:show_browser_import_dialog(focus)
             .. table.concat(notes, "\n\n"),
         ok_text = _("Keep it running"),
         cancel_text = _("Stop now"),
-        ok_callback = function() end,
+        ok_callback = show_imported,
         cancel_callback = stop,
     })
 end
@@ -703,6 +739,7 @@ function KindleAnki:on_web_delete_pack(pack)
         })
         return { ok = false, error = error_text(err or "could not delete pack") }
     end
+    self:refresh_library()
     UIManager:show(InfoMessage:new{
         text = string.format(_("Deleted %s"), pack.title or _("this pack")),
     })
@@ -746,6 +783,10 @@ end
 
 function KindleAnki:on_web_import_result(result, update)
     self:leave_replaced_pack(update)
+    if result.ok and not result.existing then
+        self.web_imported = true
+        self:refresh_library()
+    end
     if result.ok and update then
         UIManager:show(InfoMessage:new{text = imported_message(tostring(result.title or ""), false, update)})
     elseif result.ok and result.existing then
@@ -864,7 +905,6 @@ function KindleAnki:download_computer_pack(host, name, pack_id, options)
 end
 
 function KindleAnki:import_pack()
-    close_widget(self.library_dialog)
     local ok, PathChooser = pcall(require, "ui/widget/pathchooser")
     if not ok then
         UIManager:show(InfoMessage:new{
@@ -1035,8 +1075,8 @@ end
 function KindleAnki:ask_daily_new(deck, changing)
     local current = self.store:daily_new_for(self.pack) or Store.DEFAULT_DAILY_NEW
     self:ask_count(
-        _("How many cards per day?"),
-        _("This number applies every day until you change it."),
+        _("How many new cards per day?"),
+        _("Cards due for review come on top. You can change this any time."),
         current,
         _("Save"),
         function(count)
@@ -1056,7 +1096,7 @@ end
 function KindleAnki:ask_extra_count(deck)
     self:ask_count(
         _("How many more cards today?"),
-        _("Only for today. Tomorrow still uses your daily number."),
+        _("New cards first, then early reviews. Only for today: tomorrow still uses your daily number."),
         10,
         _("Start studying"),
         function(count)
@@ -1199,9 +1239,10 @@ function KindleAnki:card_text_blocks(card, prefix, include_back)
     if prefix and prefix ~= "" then table.insert(blocks, { role = "status", text = prefix }) end
     local options
     if card.type == "choice" then
-        local lines = {}
+        local lines, correct = {}, {}
+        for _index, option in ipairs(include_back and card.correct_indices or {}) do correct[option + 1] = true end
         for index, option in ipairs(card.options) do
-            table.insert(lines, string.format("%s. %s", option_letter(index), option))
+            table.insert(lines, string.format("%s. %s%s", option_letter(index), option, correct[index] and "  ✓" or ""))
         end
         options = table.concat(lines, "\n")
     end
@@ -1355,22 +1396,26 @@ function KindleAnki:show_card()
     if card.type == "choice" then
         for index, option in ipairs(card.options) do
             local option_index = index
+            -- A box says "tick several"; one tap answers a single choice.
             table.insert(buttons, {{
-                text = option_label(option_index, option, self.selected[option_index]),
+                id = "option" .. option_index,
+                text = card.mode == "single" and string.format("%s. %s", option_letter(option_index), option)
+                    or option_label(option_index, option, self.selected[option_index]),
                 align = "left",
                 callback = function()
                     if card.mode == "single" then
                         self:show_answer({ [option_index] = true })
                     else
                         self.selected[option_index] = not self.selected[option_index] or nil
-                        self:show_card()
+                        self:redraw_choice(card, option_index)
                     end
                 end,
             }})
         end
         if card.mode == "multiple" then
             table.insert(buttons, {{
-                text = _("Check my choices"),
+                id = "check",
+                text = check_label(self.selected),
                 callback = function() self:show_answer(self.selected) end,
             }})
         end
@@ -1405,6 +1450,19 @@ function KindleAnki:show_card()
         close_callback = function() self:onFlushSettings() end,
     }
     UIManager:show(self.card_view)
+end
+
+-- Tick an option on the screen as it is: drawing the card anew would flash
+-- the e-ink and send a long question back to its top.
+function KindleAnki:redraw_choice(card, index)
+    local buttons = self.card_view and self.card_view.button_table
+    local option = buttons and buttons.getButtonById and buttons:getButtonById("option" .. index)
+    local check = option and buttons:getButtonById("check")
+    if not check then return self:show_card() end
+    option:setText(option_label(index, card.options[index], self.selected[index]), option.width)
+    check:setText(check_label(self.selected), check.width)
+    option:refresh()
+    check:refresh()
 end
 
 function KindleAnki:open_typing_dialog(card)
@@ -1633,13 +1691,15 @@ end
 function KindleAnki:show_round_done()
     if self.pack.sync then return self:show_sync_round_done() end
     self.store:flush_progress()
+    local summary = self.store:deck_summary(self.pack, self.deck)
     local title = self.session_mode == "browse" and _("Browse complete")
         or self.session_mode == "extra" and _("Extra study complete")
+        or (self.session_mode ~= "study" or summary.today > 0) and _("Round finished")
         or _("Today's goal reached")
     local tally = self.session_tally or {}
     local rated = (tally.again or 0) + (tally.hard or 0) + (tally.good or 0) + (tally.easy or 0)
     if rated > 0 then
-        title = title .. "\n" .. string.format(_("%d cards rated: Again %d, Hard %d, Good %d, Easy %d"),
+        title = title .. "\n" .. string.format(_("%d ratings: Again %d, Hard %d, Good %d, Easy %d"),
             rated, tally.again or 0, tally.hard or 0, tally.good or 0, tally.easy or 0)
     end
     local function go(action)
@@ -1649,7 +1709,6 @@ function KindleAnki:show_round_done()
         end
     end
     local buttons = {}
-    local summary = self.store:deck_summary(self.pack, self.deck)
     if self.session_mode ~= "errors" and summary.missed > 0 then
         table.insert(buttons, {{ text = string.format("%s (%d)", _("Retry missed"), summary.missed),
             callback = go(function() self:begin_session(self.deck, "errors") end) }})
@@ -1761,14 +1820,15 @@ function KindleAnki:open_anki_sync()
     UIManager:show(dialog)
 end
 
-function KindleAnki:ask_anki_pairing()
+-- `host` and `code` are what was typed before a failed try.
+function KindleAnki:ask_anki_pairing(host, code)
     local dialog
     dialog = MultiInputDialog:new{
         title = _("Connect to Anki"),
         fields = {
-            { text = self.anki_sync:config().host or "", hint = "192.168.x.x",
+            { text = host or self.anki_sync:config().host or "", hint = "192.168.x.x",
               description = _("Address shown in Anki (Tools → Kindle Anki Sync) or in Kindle Anki on the phone") },
-            { text = "", hint = "123456", description = self.anki_sync:is_paired()
+            { text = code or "", hint = "123456", description = self.anki_sync:is_paired()
                 and _("Pairing code. Leave empty if only the address changed.")
                 or _("Pairing code: click Pair a new device there") },
         },
@@ -1795,7 +1855,12 @@ function KindleAnki:pair_with_anki(host, code)
     end
     close_widget(busy)
     if not decks then
-        UIManager:show(InfoMessage:new{text = self:sync_error_text(err)})
+        -- Back to the form as it was: typing on a Kindle is slow.
+        local refused = err == "wrong_code" or err == "pairing_closed"
+        UIManager:show(InfoMessage:new{
+            text = self:sync_error_text(err),
+            dismiss_callback = function() self:ask_anki_pairing(host, not refused and code or nil) end,
+        })
         return
     end
     self:show_anki_decks(decks)
@@ -1837,7 +1902,7 @@ function KindleAnki:show_anki_decks(decks)
         for _index, deck in ipairs(decks) do
             local id = tostring(deck.id)
             table.insert(items, {
-                text = (chosen[id] and "☑ " or "☐ ") .. tostring(deck.name or ""),
+                text = (chosen[id] and "☑ " or "☐ ") .. sync_deck_name(deck.name),
                 mandatory = string.format(_("%d cards"), tonumber(deck.total) or 0),
                 callback = function()
                     chosen[id] = not chosen[id] or nil
@@ -1853,6 +1918,7 @@ function KindleAnki:show_anki_decks(decks)
             title = _("Choose decks"),
             subtitle = _("A deck includes its subdecks."),
             items = items,
+            back = function() self:open_library() end,
         })
     end
     show()
@@ -1867,8 +1933,10 @@ function KindleAnki:run_anki_sync()
         self:choose_anki_decks()
         return
     end
+    -- Wherever this started, it ends in the library, also when the reader
+    -- does not turn Wi-Fi on.
+    if not self:refresh_library() then self:open_library() end
     self:when_connected(function()
-        close_widget(self.library_dialog)
         local waiting = InfoMessage:new{text = _("Syncing with Anki… Tap to cancel.")}
         UIManager:show(waiting)
         Trapper:wrap(function()
@@ -1879,7 +1947,17 @@ function KindleAnki:run_anki_sync()
             if not completed or type(result) ~= "table" then
                 result = { ok = false, error = "cancelled", detail = _("cancelled. Your reviews are still on this Kindle.") }
             end
-            self:open_library()
+            if not self:refresh_library() then self:open_library() end
+            if result.error == "unreachable" or result.error == "not_paired" then
+                -- Routers hand out new addresses, so offer the way to fix it.
+                UIManager:show(ConfirmBox:new{
+                    text = self:sync_error_text(result.error),
+                    ok_text = _("Check the address"),
+                    cancel_text = _("Close"),
+                    ok_callback = function() self:ask_anki_pairing() end,
+                })
+                return
+            end
             UIManager:show(InfoMessage:new{
                 text = result.ok and self:sync_done_text(result) or self:sync_error_text(result.error, result.detail),
             })
@@ -1933,6 +2011,7 @@ function KindleAnki:confirm_anki_disconnect()
         cancel_text = _("Cancel"),
         ok_callback = function()
             self.anki_sync:disconnect()
+            self:refresh_library()
             UIManager:show(InfoMessage:new{text = _("Disconnected from Anki.")})
         end,
     })
@@ -1953,7 +2032,7 @@ function KindleAnki:open_sync_deck(pack)
               callback = go(function() self:begin_sync_session(pack) end) }
         or { text = _("Done today"), enabled = false }
     self.deck_action_dialog = ButtonDialog:new{
-        title = pack.title .. "\n" .. string.format(_("Last sync: %s"), os.date("%m-%d %H:%M", pack.synced)),
+        title = sync_deck_name(pack.title) .. "\n" .. string.format(_("Last sync: %s"), os.date("%m-%d %H:%M", pack.synced)),
         title_align = "center",
         buttons = {
             { first },
@@ -1993,10 +2072,14 @@ function KindleAnki:show_sync_round_done()
     }
     local undo_button = self:undo_button()
     if undo_button then table.insert(buttons, 2, { undo_button }) end
-    self.done_dialog = ButtonDialog:new{
-        title = _("Round finished") .. "\n" .. string.format(_("%d cards rated: Again %d, Hard %d, Good %d, Easy %d"),
+    local title = _("Round finished")
+    if rated > 0 then
+        title = title .. "\n" .. string.format(_("%d ratings: Again %d, Hard %d, Good %d, Easy %d"),
             rated, tally.again or 0, tally.hard or 0, tally.good or 0, tally.easy or 0)
-            .. "\n" .. _("Sync now so your phone sees it, or later when you are on Wi-Fi."),
+            .. "\n" .. _("Sync now so your phone sees it, or later when you are on Wi-Fi.")
+    end
+    self.done_dialog = ButtonDialog:new{
+        title = title,
         title_align = "center",
         buttons = buttons,
     }
@@ -2036,14 +2119,15 @@ function KindleAnki:open_ai_settings()
             { text = config.endpoint, hint = "https://api.example.com/v1", description = _("OpenAI-compatible endpoint") },
             { text = config.model, hint = "model-name", description = _("Model name") },
             { text = config.api_key, hint = "sk-…", text_type = "password", description = _("API key. Plain http:// sends it unencrypted") },
-            { text = config.system_prompt, hint = _("Explain clearly"), description = _("System prompt") },
+            -- No system prompt here: with a fourth field the keyboard covers
+            -- Save. The browser page has it.
         },
         buttons = {{
             { text = _("Cancel"), id = "close", callback = function() close_widget(dialog) end },
             { text = _("Save"), is_enter_default = true, callback = function()
                 local fields = dialog:getFields()
                 self.settings:saveSetting("ai", {
-                    endpoint = fields[1], model = fields[2], api_key = fields[3], system_prompt = fields[4],
+                    endpoint = fields[1], model = fields[2], api_key = fields[3], system_prompt = config.system_prompt,
                 }):flush()
                 close_widget(dialog)
                 UIManager:show(InfoMessage:new{text = _("AI settings saved locally")})

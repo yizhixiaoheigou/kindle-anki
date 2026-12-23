@@ -127,6 +127,10 @@ The one current hand-off. Rewrite it in place; history goes to
 - The browser page (and so the offline converter) and the Tk app are Chinese only; the plugin has
   zh_CN/en via `i18n.lua`. Offered, not requested.
 
+- The plugin's screens can be seen without a Kindle: KOReader's Linux build
+  runs under Xvfb with `EMULATE_READER_W/H/DPI` set to a Kindle's screen. The
+  owner's Linux VM keeps such a setup in `~/.cache/kindle-anki-dev/ui-harness`.
+
 ## Key paths
 
 - Plugin: `plugin/kindleanki.koplugin/` (UI in `main.lua`, data in `store.lua`,
