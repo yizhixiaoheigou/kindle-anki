@@ -192,6 +192,28 @@ class ReviewTests(AddonTestCase):
             newest = self.col.db.scalar("select max(id) from revlog where cid=?", card_id)
             self.assertAlmostEqual(newest / 1000, time.time(), delta=5)
 
+    def test_one_failing_review_does_not_block_the_others(self) -> None:
+        bad, = self.add("bad")
+        good, = self.add("good")
+        for card_id in (bad, good):
+            self.mature(card_id)
+        due = self.col.get_card(bad).due
+        real = self.col.sched.answer_card
+
+        def answer(card_answer):
+            if card_answer.card_id == bad:
+                raise RuntimeError("broken card")
+            return real(card_answer)
+
+        self.col.sched.answer_card = answer
+        reviews = [self.review(bad, ago=2 * DAY, uid="b1"), self.review(good, ago=90, uid="g"),
+                   self.review(bad, ago=60, uid="b2")]
+        self.assertEqual(self.engine.apply_reviews(reviews), [{"uid": "g", "result": "applied"}])
+        self.assertEqual(self.col.get_card(bad).due, due)
+        # Sent again once Anki can take it: nothing was lost or doubled.
+        self.col.sched.answer_card = real
+        self.assertEqual(self.apply(*reviews), ["applied", "duplicate", "applied"])
+
     def test_a_batch_is_one_undo_step(self) -> None:
         cards = [self.add(f"q{i}")[0] for i in range(40)]
         self.assertEqual(set(self.apply(*(self.review(c, 3, ago=100 - i) for i, c in enumerate(cards)))),

@@ -121,7 +121,8 @@ side). The reviews are in Anki in all four cases; only the phone has to wait.
 | `invalid` | unusable entry |
 
 Every one of these is final. **Drop a review only when its `uid` is in
-`results`.** After any error or a lost reply, keep it and send it again.
+`results`.** A review Anki failed on is left out of `results`. In that case, and
+after any error or a lost reply, keep it and send it again.
 
 `now` and `day_end` (the end of Anki's current study day) are epoch seconds.
 

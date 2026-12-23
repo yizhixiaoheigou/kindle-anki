@@ -188,6 +188,10 @@ class Engine:
                             study is not counted twice
         missing / suspended the card is gone or suspended in Anki
         invalid             unusable entry
+
+        A review Anki fails on gets no result, so the device keeps it and
+        sends it again; the others go in. Later reviews of that card wait
+        with it, to keep their order.
         """
 
         entries = [entry for entry in reviews if isinstance(entry, dict)]
@@ -195,6 +199,7 @@ class Engine:
         undo_step = None
         results = []
         late: dict[int, list[int]] = {}
+        failed: set[int] = set()
         for entry in entries:
             uid = str(entry.get("uid") or "")
             if not uid:
@@ -211,10 +216,17 @@ class Engine:
             except (KeyError, TypeError, ValueError, OverflowError):
                 results.append({"uid": uid, "result": "invalid"})
                 continue
+            if card_id in failed:
+                continue
             took_ms = min(max(_number(entry.get("took")) or 0, 0), 600_000)
             if undo_step is None:
                 undo_step = self.col.add_custom_undo_entry("Kindle Anki")
-            result, revlog_id = self._apply_one(card_id, rating, base, answered_ms, took_ms, late)
+            try:
+                result, revlog_id = self._apply_one(card_id, rating, base, answered_ms, took_ms, late)
+            except Exception as error:
+                print(f"kindle_anki_sync: review of card {card_id} failed: {error!r}")
+                failed.add(card_id)
+                continue
             # Merged after every review: Anki keeps few undo steps.
             self.col.merge_undo_entries(undo_step)
             self.ledger.add(uid, card_id, revlog_id, result)
