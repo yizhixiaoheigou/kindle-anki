@@ -16,6 +16,10 @@ local blob_path = arg[1] or error("usage: run_webserver.lua <upload-blob-path>")
 
 local PENDING = {}
 LAST_DELAY = nil
+local plugin_dir = ((arg[0] or ""):match("^(.*)/tests/lua_harness/[^/]+$") or ".") .. "/plugin/kindleanki.koplugin"
+package.path = plugin_dir .. "/?.lua;" .. package.path
+-- Errors reach the page in the plugin's language; assert on the English.
+require("i18n").set_locale("en")
 package.preload["ui/uimanager"] = function()
     return { scheduleIn = function(_, delay, fn) LAST_DELAY = delay table.insert(PENDING, fn) end }
 end

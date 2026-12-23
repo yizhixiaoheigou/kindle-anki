@@ -13,6 +13,7 @@ local JSON = require("json")
 local lfs = require("libs/libkoreader-lfs")
 local socket = require("socket")
 local UIManager = require("ui/uimanager")
+local I18N = require("i18n")
 
 local WebServer = {}
 WebServer.__index = WebServer
@@ -501,6 +502,7 @@ function WebServer:send_response(client, status, content_type, body)
 end
 
 function WebServer:send_json(client, status, payload)
+    if type(payload.error) == "string" then payload.error = I18N.t(payload.error) end
     return self:send_response(client, status, "application/json; charset=utf-8",
         JSON.encode(payload))
 end

@@ -20,7 +20,7 @@ package.preload["datastorage"] = function()
     return { getDataDir = function() return "/tmp" end, getSettingsDir = function() return "/tmp" end }
 end
 package.preload["luasettings"] = function() return {} end
-package.preload["libs/libkoreader-lfs"] = function() return {} end
+package.preload["libs/libkoreader-lfs"] = function() return { attributes = function() return nil end } end
 for _, name in ipairs({ "socket.http", "ltn12", "socket", "socketutil" }) do
     package.preload[name] = function() return {} end
 end
@@ -65,7 +65,10 @@ check("missed and starred are counted", summary.missed == 1 and summary.starred 
 check("today is due plus new", summary.today == 14)
 
 -- A card due yesterday counts as due.
-local state = store:card_state(pack, pack.cards[2])
+local stored = 0
+for _ in pairs(store.progress[pack._path].cards) do stored = stored + 1 end
+check("only touched cards are stored", stored == 7)
+local state = store:stored_state(pack, pack.cards[2])
 state.due = today - 1
 summary = store:deck_summary(pack, pack.decks[1])
 check("overdue card is due", summary.due == 1)
@@ -74,6 +77,19 @@ local whole = store:pack_summary(pack)
 check("pack totals both decks", whole.total == 40 and whole.new == 34)
 check("pack applies the shared quota once", whole.new_today == 14)
 check("pack today is due plus new", whole.today == 15)
+
+-- Deleting a pack during a session must not bring its progress back.
+os.remove = function() return true end
+local path = "/mnt/us/kindle-anki/packs/gone.kindle-anki.json"
+local gone = { _path = path, title = "Gone", decks = pack.decks, cards = pack.cards }
+store:set_daily_new(gone, 20)
+store:record_review(gone, gone.cards[1], "good")
+check("the pack has progress", store.progress[path] ~= nil)
+check("the pack is deleted", store:delete_pack(gone) == true)
+store:record_review(gone, gone.cards[2], "good")
+store:save_progress(true)
+check("a review after the deletion is not saved", saved.progress[path] == nil)
+check("the open session still works", store:card_state(gone, gone.cards[2]).reps == 1)
 
 if failures > 0 then
     print(failures .. " FAILED")

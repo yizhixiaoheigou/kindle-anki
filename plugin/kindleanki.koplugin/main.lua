@@ -76,6 +76,25 @@ local function scroll_viewer_page(viewer, direction)
     if scroll and scroll.scrollText then scroll:scrollText(direction) end
 end
 
+-- A message that is on screen before the blocking work after it starts.
+local function show_busy(text)
+    local message = InfoMessage:new{text = text}
+    UIManager:show(message)
+    UIManager:forceRePaint()
+    return message
+end
+
+-- Store and network errors in the reader's language.
+local function error_text(err)
+    err = tostring(err)
+    local reply = err:match("^computer returned (.*)$") or err:match("^download failed: (.*)$")
+    if not reply then return _(err) end
+    if reply == "403" then return _("the pairing code does not match") end
+    if reply == "429" then return _("too many wrong pairing codes; save the AI settings on the computer again for a new code") end
+    if tonumber(reply) then return string.format(_("the computer answered with error %s"), reply) end
+    return _("no answer from the computer. Check that the converter window is open and both are on the same Wi-Fi.")
+end
+
 local function pack_directory(pack)
     local path = pack and pack._path
     return path and path:match("^(.*)/[^/]+$") or "/mnt/us/kindle-anki/packs"
@@ -265,11 +284,12 @@ function KindleAnki:open_ai_share_import()
 end
 
 function KindleAnki:fetch_ai_settings(host, code)
-    UIManager:show(InfoMessage:new{text = _("Fetching AI settings…"), timeout = 2})
+    local busy = show_busy(_("Fetching AI settings…"))
     local payload, err = self.store:fetch_ai_settings(host, code)
+    close_widget(busy)
     if not payload then
         UIManager:show(InfoMessage:new{
-            text = string.format(_("Could not import AI settings: %s"), tostring(err)),
+            text = string.format(_("Could not import AI settings: %s"), error_text(err)),
         })
         return
     end
@@ -503,7 +523,7 @@ function KindleAnki:confirm_delete_pack(pack, after)
             local ok, err = self.store:delete_pack(pack)
             if not ok then
                 UIManager:show(InfoMessage:new{
-                    text = string.format(_("Could not delete pack: %s"), tostring(err)),
+                    text = string.format(_("Could not delete pack: %s"), error_text(err)),
                 })
             else
                 UIManager:show(InfoMessage:new{
@@ -679,9 +699,9 @@ function KindleAnki:on_web_delete_pack(pack)
     local ok, err = self.store:delete_pack(pack)
     if not ok then
         UIManager:show(InfoMessage:new{
-            text = string.format(_("Could not delete pack: %s"), tostring(err)),
+            text = string.format(_("Could not delete pack: %s"), error_text(err)),
         })
-        return { ok = false, error = tostring(err or "could not delete pack") }
+        return { ok = false, error = error_text(err or "could not delete pack") }
     end
     UIManager:show(InfoMessage:new{
         text = string.format(_("Deleted %s"), pack.title or _("this pack")),
@@ -705,7 +725,7 @@ function KindleAnki:on_web_import_result(result)
         })
     else
         UIManager:show(InfoMessage:new{
-            text = string.format(_("Could not import pack: %s"), tostring(result.error or "")),
+            text = string.format(_("Could not import pack: %s"), error_text(result.error or "")),
         })
     end
 end
@@ -737,10 +757,12 @@ end
 
 function KindleAnki:fetch_computer_packs(host)
     local function work()
+        local busy = show_busy(_("Looking up packs…"))
         local packs, err = self.store:list_computer_packs(host)
+        close_widget(busy)
         if not packs then
             UIManager:show(InfoMessage:new{
-                text = string.format(_("Could not reach computer: %s"), tostring(err)),
+                text = string.format(_("Could not reach computer: %s"), error_text(err)),
             })
             self:open_library()
             return
@@ -788,11 +810,12 @@ function KindleAnki:fetch_computer_packs(host)
 end
 
 function KindleAnki:download_computer_pack(host, name, pack_id)
-    UIManager:show(InfoMessage:new{text = _("Downloading pack…"), timeout = 2})
+    local busy = show_busy(_("Downloading pack…"))
     local pack, err, existing = self.store:import_from_computer(host, name, nil, pack_id)
+    close_widget(busy)
     if not pack then
         UIManager:show(InfoMessage:new{
-            text = string.format(_("Could not import pack: %s"), tostring(err)),
+            text = string.format(_("Could not import pack: %s"), error_text(err)),
         })
         self:open_library()
         return
@@ -826,10 +849,12 @@ function KindleAnki:import_pack()
                 or filename:match("%.zip$")
         end,
         onConfirm = function(file_path)
+            local busy = show_busy(_("Importing pack…"))
             local pack, err, existing = self.store:import_from_path(file_path)
+            close_widget(busy)
             if not pack then
                 UIManager:show(InfoMessage:new{
-                    text = string.format(_("Could not import pack: %s"), tostring(err)),
+                    text = string.format(_("Could not import pack: %s"), error_text(err)),
                 })
                 self:open_library()
                 return

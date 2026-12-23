@@ -128,6 +128,8 @@ local busybox = table.concat({
 local names = Store._zip_names_from_listing(busybox)
 check("listing: busybox rows parse", #names == 2 and names[1] == "demo.kindle-anki.json"
     and names[2] == "demo.kindle-anki.media/a b.png")
+check("listing: unpacked size is summed", Store._zip_size_from_listing(busybox) == 2168)
+check("listing: no rows means unknown size", Store._zip_size_from_listing("Archive: x") == nil)
 
 -- ------------------------------------------------------------------
 -- ffi/archiver branch
@@ -177,6 +179,53 @@ for _, name in ipairs({ "fake-slip", "fake-inner-slip", "fake-trailing-slip", "f
     check("archiver: " .. name .. " is refused", Store._extract_zip(name, fresh("out-" .. name)) == false)
     check("archiver: " .. name .. " wrote nothing", #extracted == 0)
 end
+
+-- ------------------------------------------------------------------
+-- Copying a pack into the library, with /mnt/us moved to the scratch dir
+-- ------------------------------------------------------------------
+
+package.loaded["ffi/archiver"] = nil
+package.preload["ffi/archiver"] = nil
+local us = scratch .. "/us"
+local function moved(path) return (path:gsub("/mnt/us", us)) end
+local real = { open = io.open, rename = os.rename, remove = os.remove, execute = os.execute }
+local opened, refuse = {}, nil
+io.open = function(path, mode)
+    if mode == "wb" then
+        table.insert(opened, path)
+        if refuse and path:find(refuse, 1, true) then return nil, "No space left on device" end
+    end
+    return real.open(moved(path), mode)
+end
+os.rename = function(from, to) return real.rename(moved(from), moved(to)) end
+os.remove = function(path) return real.remove(moved(path)) end
+os.execute = function(command) return real.execute(moved(command)) end
+local lfs = require("libs/libkoreader-lfs")
+local real_dir = lfs.dir
+lfs.dir = function(path) return real_dir(moved(path)) end
+lfs.rmdir = function(path) return real.execute("rmdir " .. quote(moved(path))) == true end
+require("json").decode = function()
+    return { format = "kindle-anki", version = 1, title = "Demo", media_dir = "demo.kindle-anki.media",
+        decks = { { id = 1, name = "One" } },
+        cards = { { id = 1, deck_id = 1, type = "short_answer", front = "q", back = "a" } } }
+end
+local store = Store:new({ readSetting = function(_, _, default) return default end,
+    saveSetting = function(self) return self end, flush = function() end })
+local library = "/mnt/us/kindle-anki/packs"
+
+refuse = library .. "/demo.kindle-anki.media/a.png"
+local pack, err = store:import_from_path(scratch .. "/good.zip")
+check("import: a full disk is reported", pack == nil and tostring(err):find("No space") ~= nil)
+check("import: nothing half-copied is left", not exists(us .. "/kindle-anki/packs/demo.kindle-anki.json")
+    and not exists(us .. "/kindle-anki/packs/demo.kindle-anki.media")
+    and not exists(us .. "/kindle-anki/packs/.import-tmp"))
+refuse = nil
+opened = {}
+pack = store:import_from_path(scratch .. "/good.zip")
+check("import: works once there is room", pack ~= nil and exists(us .. "/kindle-anki/packs/demo.kindle-anki.media/a.png")
+    and exists(us .. "/kindle-anki/packs/demo.kindle-anki.json"))
+check("import: the JSON is written last", opened[#opened] == library .. "/demo.kindle-anki.json.tmp")
+io.open, os.rename, os.remove, os.execute = real.open, real.rename, real.remove, real.execute
 
 if failures > 0 then
     print(failures .. " FAILED")

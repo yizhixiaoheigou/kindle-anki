@@ -59,10 +59,22 @@ end
 local function write_file(path, contents)
     local parent = path:match("^(.*)/[^/]+$")
     if parent then ensure_directory(parent) end
-    local file, err = io.open(path, "wb")
+    -- Beside the target, then rename: a full disk or a crash leaves the old
+    -- file instead of half of the new one.
+    local temporary = path .. ".tmp"
+    local file, err = io.open(temporary, "wb")
     if not file then return nil, err end
-    file:write(contents)
-    file:close()
+    local written, write_err = file:write(contents)
+    local closed, close_err = file:close()
+    if not written or not closed then
+        os.remove(temporary)
+        return nil, write_err or close_err or "write failed"
+    end
+    local renamed, rename_err = os.rename(temporary, path)
+    if not renamed then
+        os.remove(temporary)
+        return nil, rename_err
+    end
     return true
 end
 
@@ -202,6 +214,24 @@ local function zip_listing(zip_path)
     return nil
 end
 
+-- Unpacked bytes, summed from the same rows; nil when none can be read.
+local function zip_size_from_listing(text)
+    local total
+    for line in tostring(text or ""):gmatch("[^\r\n]+") do
+        local size = line:match("^%s*(%d+)%s+%S+%s+%d+:%d+%s+.+$")
+        if size then total = (total or 0) + tonumber(size) end
+    end
+    return total
+end
+
+local function zip_unpacked_size(zip_path)
+    local handle = io.popen("unzip -l " .. shell_quote(zip_path) .. " 2>/dev/null")
+    if not handle then return nil end
+    local text = handle:read("*a")
+    handle:close()
+    return zip_size_from_listing(text)
+end
+
 local function remove_symlinks(directory)
     for child in lfs.dir(directory) do
         if child ~= "." and child ~= ".." then
@@ -259,6 +289,8 @@ local function extract_with_unzip(zip_path, dest)
     for _, name in ipairs(names) do
         if not safe_zip_entry(name) then return false end
     end
+    local size = zip_unpacked_size(zip_path)
+    if not size or size > MAX_UNPACKED_BYTES then return false end
     local status = os.execute("unzip -o " .. shell_quote(zip_path) .. " -d " .. shell_quote(dest) .. " >/dev/null 2>&1")
     return status == 0 or status == true
 end
@@ -429,6 +461,8 @@ function Store:new(settings)
     return setmetatable({
         settings = settings,
         progress = progress,
+        -- Packs deleted while a study screen may still show them.
+        deleted = {},
     }, self)
 end
 
@@ -497,19 +531,31 @@ function Store:load(path)
     return pack
 end
 
-local function copy_pack_into_library(pack, source_json)
+-- Images first, the JSON last: the JSON is what lists the pack, so a copy
+-- that stops halfway never shows up as a pack without its images.
+function Store:copy_pack_into_library(pack, source_json)
     ensure_directory(PACK_DIR)
     local dest = PACK_DIR .. "/" .. basename(source_json)
-    local copied, copy_err = copy_file(source_json, dest)
-    if not copied then return nil, copy_err end
+    local dest_media, had_media
     if type(pack.media_dir) == "string" then
         local source_media = dirname(source_json) .. "/" .. pack.media_dir
         if is_directory(source_media) then
-            local media_ok, media_err = copy_directory(source_media, PACK_DIR .. "/" .. pack.media_dir)
-            if not media_ok then return nil, media_err end
+            dest_media = PACK_DIR .. "/" .. pack.media_dir
+            had_media = is_directory(dest_media)
+            local media_ok, media_err = copy_directory(source_media, dest_media)
+            if not media_ok then
+                if not had_media then remove_directory(dest_media) end
+                return nil, media_err
+            end
         end
     end
+    local copied, copy_err = copy_file(source_json, dest)
+    if not copied then
+        if dest_media and not had_media then remove_directory(dest_media) end
+        return nil, copy_err
+    end
     pack._path = dest
+    self.deleted[pack_key(pack)] = nil
     return pack
 end
 
@@ -524,27 +570,29 @@ function Store:import_from_path(path)
     local lower = path:lower()
     if lower:match("%.zip$") then
         local tmp = PACK_DIR .. "/.import-tmp"
-        os.execute('rm -rf "' .. tmp:gsub('"', '\\"') .. '"')
+        local function clean_up() os.execute("rm -rf " .. shell_quote(tmp)) end
+        clean_up()
         if not extract_zip(path, tmp) then
+            clean_up()
             return nil, "could not unzip pack"
         end
         local json_path = find_pack_json(tmp)
         if not json_path then
-            os.execute('rm -rf "' .. tmp:gsub('"', '\\"') .. '"')
+            clean_up()
             return nil, "zip does not contain a Kindle pack JSON"
         end
         local pack, err = self:load(json_path)
         if not pack then
-            os.execute('rm -rf "' .. tmp:gsub('"', '\\"') .. '"')
+            clean_up()
             return nil, err
         end
         local hit = listed_match(self, pack, json_path)
         if hit then
-            os.execute('rm -rf "' .. tmp:gsub('"', '\\"') .. '"')
+            clean_up()
             return hit, nil, true
         end
-        pack, err = copy_pack_into_library(pack, json_path)
-        os.execute('rm -rf "' .. tmp:gsub('"', '\\"') .. '"')
+        pack, err = self:copy_pack_into_library(pack, json_path)
+        clean_up()
         return pack, err
     end
     if not lower:match("%.json$") then
@@ -554,7 +602,7 @@ function Store:import_from_path(path)
     if not pack then return nil, err end
     local hit = listed_match(self, pack, path)
     if hit then return hit, nil, true end
-    return copy_pack_into_library(pack, path)
+    return self:copy_pack_into_library(pack, path)
 end
 
 function Store:delete_pack(pack)
@@ -576,6 +624,7 @@ function Store:delete_pack(pack)
         return nil, "pack path is not JSON"
     end
     os.remove(path)
+    self.deleted[pack_key(pack)] = { cards = {}, decks = {}, days = {} }
     -- Same single-segment rule as validate_pack, so a media_dir can never
     -- name the library folder or its parent.
     local media_dir = pack.media_dir
@@ -718,6 +767,8 @@ end
 
 function Store:progress_for(pack)
     local key = pack_key(pack)
+    -- A session still open on a deleted pack can finish, but is not saved.
+    if self.deleted[key] then return self.deleted[key] end
     if type(self.progress[key]) ~= "table" then
         self.progress[key] = { cards = {}, decks = {}, days = {} }
     end
@@ -750,14 +801,15 @@ function Store:flush_progress()
     end
 end
 
+-- For reading. A card never touched has a default state that is not stored:
+-- storing it for every card made the settings file, rewritten every few
+-- reviews, grow with the size of the library. To change a state, use
+-- stored_state.
 function Store:card_state(pack, card)
     local progress = self:progress_for(pack)
     local key = tostring(card.id)
     local state = progress.cards[key]
-    if type(state) ~= "table" then
-        state = Schedule.default_state()
-        progress.cards[key] = state
-    end
+    if type(state) ~= "table" then return Schedule.default_state() end
     -- Migrate MVP records that only stored last_rating.
     if state.due == nil then
         local migrated = Schedule.default_state()
@@ -769,6 +821,12 @@ function Store:card_state(pack, card)
         progress.cards[key] = migrated
         state = migrated
     end
+    return state
+end
+
+function Store:stored_state(pack, card)
+    local state = self:card_state(pack, card)
+    self:progress_for(pack).cards[tostring(card.id)] = state
     return state
 end
 
@@ -787,7 +845,7 @@ function Store:record_review(pack, card, rating, options)
     if rating == "skipped" then
         return self:card_state(pack, card)
     end
-    local state = self:card_state(pack, card)
+    local state = self:stored_state(pack, card)
     local was_new = Schedule.is_new(state)
     local as_extra = options.as_extra and true or false
     Schedule.apply(state, rating, options.today or Schedule.today(), as_extra)
@@ -823,7 +881,7 @@ function Store:is_starred(pack, card)
 end
 
 function Store:toggle_star(pack, card)
-    local state = self:card_state(pack, card)
+    local state = self:stored_state(pack, card)
     state.starred = not state.starred
     self:save_progress()
     return state.starred
@@ -994,6 +1052,7 @@ function Store:load_ai_history(pack, card)
 end
 
 function Store:save_ai_history(pack, card, history)
+    if self.deleted[pack_key(pack)] then return true end
     local path = self:ai_path(pack, card)
     local payload = {
         card_id = card.id,
@@ -1064,5 +1123,6 @@ Store.validate_pack = validate_pack
 -- Test hooks for the zip guards.
 Store._extract_zip = extract_zip
 Store._zip_names_from_listing = zip_names_from_listing
+Store._zip_size_from_listing = zip_size_from_listing
 
 return Store
