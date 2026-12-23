@@ -79,3 +79,15 @@ packaging\build_windows.bat
   （需要 `DecompressionStream`）。
 - `kindle-anki-sync-v<版本>.ankiaddon`：Anki 插件，由 `packaging/build_anki_addon.py` 生成，会把 `tools/`
   里转换器的卡片规则一起打包成 `vendor/`。版本号取自 `anki-addon/kindle_anki_sync/manifest.json`。
+- `Kindle-Anki-Android-v<版本>.apk`：安卓应用。只有用 `KINDLE_ANKI_KEYSTORE` 指定了签名密钥才会生成，见
+  [android/README.zh_CN.md](../android/README.zh_CN.md)。
+
+## NAS 用的容器镜像
+
+`anki-server/compose.yaml` 里写的是 `ghcr.io/yizhixiaoheigou/kindle-anki-server`。镜像发布之前，Compose 会在 NAS
+上现场构建。要发布同时支持 Intel/AMD 和 ARM 的镜像，在仓库根目录用 Docker Buildx 执行：
+
+```bash
+docker buildx build --platform linux/amd64,linux/arm64 -f anki-server/Dockerfile \
+  -t ghcr.io/yizhixiaoheigou/kindle-anki-server:latest --push .
+```

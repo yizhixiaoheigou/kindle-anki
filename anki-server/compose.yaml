@@ -5,7 +5,7 @@ services:
     build:
       context: ..
       dockerfile: anki-server/Dockerfile
-    image: kindle-anki-server
+    image: ghcr.io/yizhixiaoheigou/kindle-anki-server
     container_name: kindle-anki
     environment:
       # This machine's address on the home network, e.g. 192.168.1.20.

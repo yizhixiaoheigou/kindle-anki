@@ -1,5 +1,6 @@
 #!/bin/bash
-# Assemble the plugin zip, the offline converter page, and the Anki add-on. Does not upload anything.
+# Assemble the plugin zip, the offline converter page, the Anki add-on, and,
+# when a signing key is given, the Android app. Does not upload anything.
 set -euo pipefail
 root="$(cd -- "$(dirname "$0")/.." && pwd)"
 version="${1:-$(sed -n 's/.*"CFBundleShortVersionString": *"\([^"]*\)".*/\1/p' "$root/packaging/kindleanki.spec" | head -n 1)}"
@@ -61,6 +62,16 @@ addon_version="$(sed -n 's/.*"human_version": *"\([^"]*\)".*/\1/p' "$root/anki-a
 addon="$out/kindle-anki-sync-v${addon_version}.ankiaddon"
 python3 "$root/packaging/build_anki_addon.py" "$addon" >/dev/null
 fail_if_forbidden "$addon"
+
+# An Android app can only be updated by one signed with the same key, so an
+# unsigned or debug build never lands in dist/release/.
+if [[ -n "${KINDLE_ANKI_KEYSTORE:-}" ]]; then
+  app_version="$(sed -n "s/.*versionName *[= ] *['\"]\([^'\"]*\)['\"].*/\1/p" "$root/android/app/build.gradle")"
+  ( cd "$root/android" && ./gradlew --quiet testDebugUnitTest assembleRelease )
+  cp "$root/android/app/build/outputs/apk/release/app-release.apk" "$out/Kindle-Anki-Android-v${app_version}.apk"
+else
+  echo "Android app left out: KINDLE_ANKI_KEYSTORE is not set (see android/README.md)."
+fi
 
 echo "Wrote:"
 ls -1 "$out"

@@ -84,3 +84,17 @@ Writes into `dist/release/`:
   `packaging/build_anki_addon.py`, which bundles the converter's card rules
   from `tools/` as `vendor/`. Its version comes from
   `anki-addon/kindle_anki_sync/manifest.json`.
+- `Kindle-Anki-Android-v<version>.apk`: the Android app, only when
+  `KINDLE_ANKI_KEYSTORE` names the signing key; see
+  [android/README.md](../android/README.md).
+
+## Container image for a NAS
+
+`anki-server/compose.yaml` names `ghcr.io/yizhixiaoheigou/kindle-anki-server`.
+Until an image is published there, Compose builds it on the NAS. To publish
+one for Intel/AMD and ARM, from the repository root, with Docker Buildx:
+
+```bash
+docker buildx build --platform linux/amd64,linux/arm64 -f anki-server/Dockerfile \
+  -t ghcr.io/yizhixiaoheigou/kindle-anki-server:latest --push .
+```
