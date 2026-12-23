@@ -52,13 +52,14 @@ interface Anki {
         int left;
         /** How often the card has been answered. */
         int reps;
+        /** Null when the card is too large for AnkiDroid to hand over. */
         String question = "";
         String answer = "";
 
-        /** Whether anything an answer changes is different. */
-        boolean differsFrom(Card other) {
-            return reps != other.reps || queue != other.queue || type != other.type || due != other.due
-                    || left != other.left || deck != other.deck;
+        /** Whether the card was answered since. The queue alone tells nothing: it may have been buried. */
+        boolean answeredSince(Card before) {
+            return reps != before.reps || type != before.type || due != before.due
+                    || left != before.left || deck != before.deck;
         }
     }
 
@@ -79,17 +80,21 @@ interface Anki {
     /** The cards an Anki search finds, rendered. Slow for large results. */
     List<Card> cards(String search) throws Refusal;
 
+    /** One card without its texts, or null when there is none. */
+    Card card(long id) throws Refusal;
+
+    /** The notes; one too large to hand over is left out. */
     List<Note> notes(Collection<Long> ids) throws Refusal;
 
     /** Note types in the shape Anki itself uses: {id: {id, name, type, flds, tmpls}}. */
     JSONObject models(Collection<Long> ids) throws Refusal;
 
-    /**
-     * Have AnkiDroid drop the study queue it prepared. While it holds one, it
-     * takes an answer only for the card at its top.
-     */
-    void dropQueue() throws Refusal;
+    /** Call before a row of answers, and again after one was refused. */
+    void prepareAnswers() throws Refusal;
 
-    /** Answer a card now, through AnkiDroid's scheduler. */
-    void answer(long note, int ord, int rating, long tookMs) throws Refusal;
+    /**
+     * Answer a card now, through AnkiDroid's scheduler. It may refuse without
+     * saying so: compare the card before and after.
+     */
+    void answer(Card card, int rating, long tookMs) throws Refusal;
 }

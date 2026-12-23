@@ -2,21 +2,28 @@
 // License: AGPL-3.0-or-later.
 package io.github.yizhixiaoheigou.kindleanki;
 
+import android.content.ContentProviderOperation;
 import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.OperationApplicationException;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.PowerManager;
+import android.os.RemoteException;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * AnkiDroid through the interface it offers to other apps
@@ -31,6 +38,9 @@ final class AnkiDroid implements Anki {
             "_id", "note_id", "ord", "deck_id", "original_deck_id", "type", "queue", "due", "left", "reps",
             "question", "answer",
     };
+    private static final String[] CARD_STATE = Arrays.copyOf(CARD_COLUMNS, 10);
+    private static final long DEFAULT_DECK = 1;
+    private static final long STUDY_SCREEN_MS = 150;
 
     private interface Reader<T> {
         T read(Cursor cursor) throws JSONException;
@@ -38,10 +48,14 @@ final class AnkiDroid implements Anki {
 
     private final Context context;
     private final ContentResolver resolver;
+    private final PowerManager power;
+    /** A deck that is not the selected one, or 0. */
+    private long otherDeck;
 
     AnkiDroid(Context context) {
         this.context = context.getApplicationContext();
         resolver = context.getContentResolver();
+        power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
     }
 
     static boolean installed(Context context) {
@@ -140,18 +154,26 @@ final class AnkiDroid implements Anki {
         });
     }
 
+    /**
+     * While AnkiDroid holds a prepared study queue, it takes an answer only
+     * for the card at its top. For any other it shows its error report window
+     * and reports success. So every answer comes with something that makes it
+     * drop the queue first. Looking into another deck than the selected one
+     * does: AnkiDroid selects it and then the old one again.
+     *
+     * An open study screen reacts to every change by preparing a new queue a
+     * moment later. So both go in one call, and with the phone's screen on
+     * the study screen gets time to finish first.
+     */
     @Override
-    public void dropQueue() throws Refusal {
-        // Looking into another deck than the selected one does it: AnkiDroid
-        // selects that deck and then the old one again.
+    public void prepareAnswers() throws Refusal {
         String[] columns = {"deck_id"};
         List<Long> selected = read("selected_deck", columns, null, null, cursor -> cursor.getLong(0));
-        for (Long deck : read("decks", columns, null, null, cursor -> cursor.getLong(0))) {
-            if (!selected.contains(deck)) {
-                queue(deck, 1);
-                return;
-            }
-        }
+        // Default is always there, but not listed while it is empty.
+        List<Long> decks = new ArrayList<>(Collections.singletonList(DEFAULT_DECK));
+        decks.addAll(read("decks", columns, null, null, cursor -> cursor.getLong(0)));
+        decks.removeAll(selected);
+        otherDeck = decks.isEmpty() ? 0 : decks.get(0);
     }
 
     @Override
@@ -166,22 +188,62 @@ final class AnkiDroid implements Anki {
 
     @Override
     public List<Card> cards(String search) throws Refusal {
-        return read("cards", CARD_COLUMNS, search, null, cursor -> {
-            Card card = new Card();
-            card.id = cursor.getLong(0);
-            card.note = cursor.getLong(1);
-            card.ord = cursor.getInt(2);
-            card.deck = cursor.getLong(3);
-            card.homeDeck = cursor.getLong(4);
-            card.type = cursor.getInt(5);
-            card.queue = cursor.getInt(6);
-            card.due = cursor.getLong(7);
-            card.left = cursor.getInt(8);
-            card.reps = cursor.getInt(9);
+        List<Card> cards = read("cards", CARD_COLUMNS, search, null, unlessTooLarge(cursor -> {
+            Card card = state(cursor);
             card.question = text(cursor, 10);
             card.answer = text(cursor, 11);
             return card;
-        });
+        }));
+        if (cards.contains(null)) {
+            // The rows come in the order of the ids.
+            long[] ids = find(search);
+            for (int index = 0; index < cards.size() && index < ids.length; index++) {
+                if (cards.get(index) == null) {
+                    Card card = card(ids[index]);
+                    if (card != null) {
+                        card.question = null;
+                    }
+                    cards.set(index, card);
+                }
+            }
+            cards.removeIf(Objects::isNull);
+        }
+        return cards;
+    }
+
+    @Override
+    public Card card(long id) throws Refusal {
+        List<Card> found = read("cards", CARD_STATE, "cid:" + id, null, AnkiDroid::state);
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    private static Card state(Cursor cursor) {
+        Card card = new Card();
+        card.id = cursor.getLong(0);
+        card.note = cursor.getLong(1);
+        card.ord = cursor.getInt(2);
+        card.deck = cursor.getLong(3);
+        card.homeDeck = cursor.getLong(4);
+        card.type = cursor.getInt(5);
+        card.queue = cursor.getInt(6);
+        card.due = cursor.getLong(7);
+        card.left = cursor.getInt(8);
+        card.reps = cursor.getInt(9);
+        return card;
+    }
+
+    /**
+     * Android passes rows between apps through a window of about 2 MB. A row
+     * that does not fit cannot be read at all: null instead of no sync.
+     */
+    private static <T> Reader<T> unlessTooLarge(Reader<T> reader) {
+        return cursor -> {
+            try {
+                return reader.read(cursor);
+            } catch (IllegalStateException tooLarge) {
+                return null;
+            }
+        };
     }
 
     @Override
@@ -189,13 +251,16 @@ final class AnkiDroid implements Anki {
         if (ids.isEmpty()) {
             return new ArrayList<>();
         }
-        return read("notes", new String[]{"_id", "mid", "flds"}, "nid:" + Sync.joined(ids), null, cursor -> {
+        String[] columns = {"_id", "mid", "flds"};
+        List<Note> notes = read("notes", columns, "nid:" + Sync.joined(ids), null, unlessTooLarge(cursor -> {
             Note note = new Note();
             note.id = cursor.getLong(0);
             note.model = cursor.getLong(1);
             note.fields = text(cursor, 2);
             return note;
-        });
+        }));
+        notes.removeIf(Objects::isNull);
+        return notes;
     }
 
     @Override
@@ -232,15 +297,30 @@ final class AnkiDroid implements Anki {
     }
 
     @Override
-    public void answer(long note, int ord, int rating, long tookMs) throws Refusal {
-        ContentValues values = new ContentValues();
-        values.put("note_id", note);
-        values.put("ord", ord);
-        values.put("answer_ease", rating);
-        values.put("time_taken", tookMs);
+    public void answer(Card card, int rating, long tookMs) throws Refusal {
+        Uri schedule = Uri.withAppendedPath(ROOT, "schedule");
+        ArrayList<ContentProviderOperation> steps = new ArrayList<>();
+        if (otherDeck != 0) {
+            steps.add(ContentProviderOperation.newAssertQuery(schedule)
+                    .withSelection("limit=?,deckID=?", new String[]{"0", Long.toString(otherDeck)})
+                    .withExpectedCount(0).build());
+        } else {
+            // Everything is in Default and there is no other deck. Burying a
+            // card drops the queue too, and the answer unburies it. An open
+            // study screen can be quicker; then the reviews wait.
+            steps.add(ContentProviderOperation.newUpdate(schedule)
+                    .withValue("note_id", card.note).withValue("ord", card.ord)
+                    .withValue("buried", 1).build());
+        }
+        steps.add(ContentProviderOperation.newUpdate(schedule)
+                .withValue("note_id", card.note).withValue("ord", card.ord)
+                .withValue("answer_ease", rating).withValue("time_taken", tookMs).build());
+        if (power.isInteractive()) {
+            SystemClock.sleep(STUDY_SCREEN_MS);
+        }
         try {
-            resolver.update(Uri.withAppendedPath(ROOT, "schedule"), values, null, null);
-        } catch (RuntimeException error) {
+            resolver.applyBatch(ROOT.getAuthority(), steps);
+        } catch (RuntimeException | RemoteException | OperationApplicationException error) {
             throw notReady("AnkiDroid: " + error.getMessage(), error);
         }
     }

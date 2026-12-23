@@ -16,7 +16,8 @@ final class SqliteLedger extends SQLiteOpenHelper implements Ledger {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
-        db.execSQL("create table reviews (uid text primary key, card integer, result text, reps integer, at integer)");
+        db.execSQL("create table reviews (uid text primary key, card integer, device text, base integer, "
+                + "result text, reps integer, at integer)");
         db.execSQL("create index by_card on reviews (card)");
     }
 
@@ -34,19 +35,22 @@ final class SqliteLedger extends SQLiteOpenHelper implements Ledger {
     }
 
     @Override
-    public int lastReps(long card) {
+    public int lastReps(long card, String device, long base) {
         try (Cursor row = getReadableDatabase().rawQuery(
-                "select reps from reviews where card = ? and result = 'applied' order by rowid desc limit 1",
-                new String[]{Long.toString(card)})) {
+                "select reps from reviews where card = ? and device = ? and base = ? and result = 'applied' "
+                        + "order by rowid desc limit 1",
+                new String[]{Long.toString(card), device, Long.toString(base)})) {
             return row.moveToFirst() ? row.getInt(0) : -1;
         }
     }
 
     @Override
-    public void put(String uid, long card, String result, int reps) {
+    public void put(String uid, long card, String device, long base, String result, int reps) {
         ContentValues values = new ContentValues();
         values.put("uid", uid);
         values.put("card", card);
+        values.put("device", device);
+        values.put("base", base);
         values.put("result", result);
         values.put("reps", reps);
         values.put("at", System.currentTimeMillis() / 1000);

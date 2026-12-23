@@ -29,7 +29,9 @@ import java.util.concurrent.TimeUnit;
  */
 final class CardConverter implements Sync.Converter {
     private static final int TIMEOUT_SECONDS = 60;
-    private static final String[] SCRIPTS = {"apkg.js", "convert.js", "cards.js"};
+    // An old phone's WebView can be Chrome 52: no newer syntax in these two.
+    // apkg.js, which reads .apkg files, has some and is not needed here.
+    private static final String[] SCRIPTS = {"convert.js", "cards.js"};
 
     private final Context context;
     private final Pictures pictures;
@@ -54,10 +56,10 @@ final class CardConverter implements Sync.Converter {
         boolean finished = bridge.done.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
         main.post(this::release);
         if (!finished) {
-            throw new IOException("the cards could not be prepared in time");
+            throw new IllegalStateException("the cards could not be prepared in time");
         }
         if (bridge.result == null) {
-            throw new IOException("the cards could not be prepared: " + bridge.error);
+            throw new IllegalStateException("the cards could not be prepared: " + bridge.error);
         }
         return new JSONArray(bridge.result);
     }
@@ -79,7 +81,9 @@ final class CardConverter implements Sync.Converter {
                 public void onPageFinished(WebView view, String url) {
                     if (!started) {
                         started = true;
-                        view.evaluateJavascript(scripts, null);
+                        // Done by the time this answers, unless the WebView
+                        // is too old to understand the scripts.
+                        view.evaluateJavascript(scripts, value -> bridge.failed("the system WebView is too old"));
                     }
                 }
 

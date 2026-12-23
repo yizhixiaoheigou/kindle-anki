@@ -78,7 +78,7 @@ There are five parts. The first three share one contract, the **pack format** (`
 
 5. **Android app (`android/`, Java without libraries, AGPL).** The same protocol served from AnkiDroid on the phone, through its public interface.
    - `Sync.java` is the counterpart of `engine.py`, `AnkiDroid.java` the only file that knows AnkiDroid's interface. `android/README.md` lists AnkiDroid's quirks.
-   - It has no conversion rules of its own: the build copies `web/apkg.js` and `web/convert.js` from the plugin and runs them in a hidden WebView. `AndroidCardsTests` in `test_kindle_anki_addon.py` requires the same cards as the add-on.
+   - It has no conversion rules of its own: the build copies `web/convert.js` from the plugin and runs it in a hidden WebView. That can be Chrome 52 on Android 7, so keep newer syntax out of `convert.js`. `AndroidCardsTests` in `test_kindle_anki_addon.py` requires the same cards as the add-on.
    - **A change to the protocol or to the review rules must be made in the add-on and in the app.**
 
 Plugin tests are mostly **static contract checks**: `test_kindle_plugin.py` asserts that specific strings and tokens appear in the Lua sources. When you rename a UI string, i18n key, or code idiom, update those assertions on purpose. Runtime Lua coverage comes from the harnesses in `tests/lua_harness/` (web server, card screens and navigation, pack validation and summaries, zip guards, study day, AI requests), which stub KOReader modules and are driven by the `test_kindle_*_lua.py` files.

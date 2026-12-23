@@ -22,7 +22,7 @@ final class FakeAnki implements Anki {
     final Set<Long> buried = new HashSet<>();
     /** How often AnkiDroid ignores an answer before it takes one. */
     int refusals;
-    int dropped;
+    int prepared;
     /** How many cards had to be rendered. */
     int rendered;
     long today = 100;
@@ -163,6 +163,11 @@ final class FakeAnki implements Anki {
     }
 
     @Override
+    public Card card(long id) {
+        return cards.containsKey(id) ? copy(cards.get(id)) : null;
+    }
+
+    @Override
     public List<Note> notes(Collection<Long> ids) {
         List<Note> result = new ArrayList<>();
         for (Long id : ids) {
@@ -180,18 +185,18 @@ final class FakeAnki implements Anki {
     }
 
     @Override
-    public void dropQueue() {
-        dropped += 1;
+    public void prepareAnswers() {
+        prepared += 1;
     }
 
     @Override
-    public void answer(long note, int ord, int rating, long tookMs) {
+    public void answer(Card answered, int rating, long tookMs) {
         if (refusals > 0) {
             refusals -= 1;
             return;
         }
         for (Card card : cards.values()) {
-            if (card.note == note && card.ord == ord) {
+            if (card.id == answered.id) {
                 card.reps += 1;
                 card.type = card.queue = QUEUE_REVIEW;
                 card.due = today + rating;
@@ -232,10 +237,11 @@ final class FakeAnki implements Anki {
         }
 
         @Override
-        public int lastReps(long card) {
+        public int lastReps(long card, String device, long base) {
             int reps = -1;
             for (Object[] entry : entries.values()) {
-                if ((Long) entry[0] == card && entry[1].equals("applied")) {
+                if ((Long) entry[0] == card && entry[1].equals("applied")
+                        && entry[3].equals(device) && (Long) entry[4] == base) {
                     reps = (Integer) entry[2];
                 }
             }
@@ -243,9 +249,9 @@ final class FakeAnki implements Anki {
         }
 
         @Override
-        public void put(String uid, long card, String result, int reps) {
+        public void put(String uid, long card, String device, long base, String result, int reps) {
             entries.remove(uid);
-            entries.put(uid, new Object[]{card, result, reps});
+            entries.put(uid, new Object[]{card, result, reps, device, base});
         }
 
         @Override

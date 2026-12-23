@@ -37,7 +37,7 @@ lose it, and never commit it.
   entered.
 - `SyncServer.java`, `Devices.java`: HTTP on port 8768 and pairing.
 - `CardConverter.java`, `assets/cards.js`: cards become Kindle cards with the
-  browser converter's code (`apkg.js` and `convert.js` are copied from
+  browser converter's code (`convert.js` is copied from
   `plugin/kindleanki.koplugin/web/` by the build), run in a hidden WebView.
 - `Pictures.java`: images from the folder the owner picked.
 - `SyncService.java`: keeps the server running; `MainActivity.java`: the screen.
@@ -48,8 +48,9 @@ Learned from its source and by trying (2.25.3):
 
 - Answers are entered with the current time; there is no way to give another.
 - While it holds a prepared study queue, it refuses an answer for any card but
-  the top one, and still reports success. So every answer is checked, and
-  `dropQueue` makes it drop that queue.
+  the top one, still reports success, and shows the owner its error report
+  window. So `AnkiDroid.answer` makes it drop that queue first, and `Sync`
+  checks every answer.
 - A search with several decks needs brackets: `(did:1,2) is:new`.
 - Images can be added but not read.
 - Its sync can only be started by opening it.

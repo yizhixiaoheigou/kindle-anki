@@ -29,7 +29,9 @@ final class Sync implements SyncServer.Service {
     // Anki's default. AnkiDroid does not tell other apps the owner's setting.
     private static final int DAY_STARTS_AT = 4;
     private static final int CHUNK = 100;
-    private static final int ATTEMPTS = 10;
+    // AnkiDroid shows an error window for every answer it refuses.
+    private static final int ATTEMPTS = 3;
+    private static final int MAX_FAILED = 2;
     private static final String AWAKE = " -is:suspended -is:buried";
 
     /** Turns rendered cards into pack cards (cards.js), in order. */
@@ -96,7 +98,7 @@ final class Sync implements SyncServer.Service {
     }
 
     @Override
-    public JSONObject sync(JSONObject request) throws Exception {
+    public JSONObject sync(JSONObject request, String device) throws Exception {
         String given = request.isNull("collection") ? "" : request.optString("collection");
         JSONArray wanted = list(request, "decks");
         JSONArray reviews = list(request, "reviews");
@@ -112,7 +114,10 @@ final class Sync implements SyncServer.Service {
         if (!given.isEmpty() && !given.equals(collection)) {
             throw new Refusal(409, "other_profile", "this Kindle was connected to another Anki");
         }
-        JSONArray results = applyReviews(reviews);
+        if (reviews.length() > 0 && !ids.isEmpty() && foreign(ids, reviews)) {
+            throw new Refusal(409, "other_profile", "AnkiDroid has none of this device's decks and cards");
+        }
+        JSONArray results = applyReviews(reviews, device);
         JSONObject reply = new JSONObject()
                 .put("collection", collection)
                 // The phone's own Anki has the reviews; other devices get them
@@ -124,6 +129,27 @@ final class Sync implements SyncServer.Service {
                 .put("day_end", dayEnd(System.currentTimeMillis()) / 1000);
         listener.synced(reply);
         return reply;
+    }
+
+    /**
+     * Whether AnkiDroid holds other cards than the ones the device got: it was
+     * emptied, or installed anew and has not synced yet. Its reviews would all
+     * be "missing" and gone.
+     */
+    private boolean foreign(Set<Long> ids, JSONArray reviews) throws Refusal {
+        for (Anki.Deck deck : anki.decks()) {
+            if (ids.contains(deck.id)) {
+                return false;
+            }
+        }
+        for (int index = 0; index < reviews.length(); index++) {
+            JSONObject review = reviews.optJSONObject(index);
+            Long card = review == null ? null : number(review.opt("card"));
+            if (card != null && anki.card(card) != null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static JSONArray list(JSONObject request, String name) throws Refusal {
@@ -158,7 +184,7 @@ final class Sync implements SyncServer.Service {
      * protocol. A review AnkiDroid fails on gets no result, so the device
      * sends it again; later reviews of that card wait with it.
      */
-    JSONArray applyReviews(JSONArray raw) throws Exception {
+    JSONArray applyReviews(JSONArray raw, String device) throws Exception {
         JSONArray results = new JSONArray();
         List<Review> reviews = new ArrayList<>();
         for (int index = 0; index < raw.length(); index++) {
@@ -189,7 +215,7 @@ final class Sync implements SyncServer.Service {
         Collections.sort(reviews, (left, right) -> Long.compare(left.at, right.at));
         Set<Long> failed = new HashSet<>();
         if (!reviews.isEmpty()) {
-            anki.dropQueue();
+            anki.prepareAnswers();
         }
         for (Review review : reviews) {
             Ledger.Entry known = ledger.get(review.uid);
@@ -197,10 +223,12 @@ final class Sync implements SyncServer.Service {
                 results.put(result(review.uid, "duplicate"));
                 continue;
             }
-            if (failed.contains(review.card)) {
+            // Two refused cards: someone is studying on the phone right now
+            // and AnkiDroid takes nothing else. The rest waits as well.
+            if (failed.contains(review.card) || failed.size() >= MAX_FAILED) {
                 continue;
             }
-            String result = apply(review, known);
+            String result = apply(review, device, known);
             if (result == null) {
                 failed.add(review.card);
             } else {
@@ -211,41 +239,41 @@ final class Sync implements SyncServer.Service {
     }
 
     /** The result, or null when AnkiDroid did not take the review. */
-    private String apply(Review review, Ledger.Entry pending) throws Refusal, InterruptedException {
-        Anki.Card card = card(review.card);
+    private String apply(Review review, String device, Ledger.Entry pending) throws Refusal, InterruptedException {
+        Anki.Card card = anki.card(review.card);
         if (card == null) {
-            ledger.put(review.uid, review.card, "missing", -1);
+            note(review, device, "missing", -1);
             return "missing";
         }
         if (pending != null && card.reps > pending.reps) {
             // Entered just before the app stopped, ahead of the ledger.
-            ledger.put(review.uid, review.card, "applied", pending.reps + 1);
+            note(review, device, "applied", pending.reps + 1);
             return "duplicate";
         }
         // Every answer raises the count by one. More answers than the device
-        // was told of and we entered since: another device got there first.
-        if (card.reps > Math.max(review.base, ledger.lastReps(review.card))) {
-            ledger.put(review.uid, review.card, "reviewed_elsewhere", -1);
+        // was told of and we entered for it since: another device got there first.
+        if (card.reps > Math.max(review.base, ledger.lastReps(review.card, device, review.base))) {
+            note(review, device, "reviewed_elsewhere", -1);
             return "reviewed_elsewhere";
         }
         if (card.queue == Anki.QUEUE_SUSPENDED) {
-            ledger.put(review.uid, review.card, "suspended", -1);
+            note(review, device, "suspended", -1);
             return "suspended";
         }
-        ledger.put(review.uid, review.card, Ledger.PENDING, card.reps);
+        note(review, device, Ledger.PENDING, card.reps);
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             if (attempt > 0) {
                 // Someone is studying on the phone right now: AnkiDroid's
                 // screen prepares a new queue after every change. Let it
-                // finish, then drop that queue and answer at once.
-                Thread.sleep(50L * attempt);
-                anki.dropQueue();
+                // finish first.
+                Thread.sleep(200L * attempt);
+                anki.prepareAnswers();
             }
-            anki.answer(card.note, card.ord, review.rating, review.took);
+            anki.answer(card, review.rating, review.took);
             // AnkiDroid reports success even when its scheduler refused.
-            Anki.Card after = card(review.card);
-            if (after != null && after.differsFrom(card)) {
-                ledger.put(review.uid, review.card, "applied", after.reps);
+            Anki.Card after = anki.card(review.card);
+            if (after != null && after.answeredSince(card)) {
+                note(review, device, "applied", after.reps);
                 return "applied";
             }
         }
@@ -253,9 +281,8 @@ final class Sync implements SyncServer.Service {
         return null;
     }
 
-    private Anki.Card card(long id) throws Refusal {
-        List<Anki.Card> found = anki.cards("cid:" + id);
-        return found.isEmpty() ? null : found.get(0);
+    private void note(Review review, String device, String result, int reps) {
+        ledger.put(review.uid, review.card, device, review.base, result, reps);
     }
 
     private static JSONObject result(String uid, String result) throws JSONException {
@@ -341,13 +368,18 @@ final class Sync implements SyncServer.Service {
         }
         JSONArray cards = new JSONArray();
         Map<String, Integer> skipped = new LinkedHashMap<>();
+        for (Planned item : new ArrayList<>(kept)) {
+            if (item.card.question == null) {
+                kept.remove(item);
+                skipped.merge("too_large", 1, Integer::sum);
+            }
+        }
         JSONArray contents = contents(kept);
         for (int index = 0; index < kept.size(); index++) {
             JSONObject fields = contents.optJSONObject(index);
             if (fields == null) {
                 String reason = contents.optString(index, "failed");
-                Integer count = skipped.get(reason);
-                skipped.put(reason, count == null ? 1 : count + 1);
+                skipped.merge(reason, 1, Integer::sum);
                 continue;
             }
             Planned item = kept.get(index);

@@ -36,8 +36,12 @@ public class SyncTest {
     }
 
     private List<String> apply(JSONObject... reviews) throws Exception {
+        return applyFrom("kindle", reviews);
+    }
+
+    private List<String> applyFrom(String device, JSONObject... reviews) throws Exception {
         List<String> results = new ArrayList<>();
-        JSONArray answered = sync.applyReviews(new JSONArray(reviews));
+        JSONArray answered = sync.applyReviews(new JSONArray(reviews), device);
         for (int index = 0; index < answered.length(); index++) {
             JSONObject result = answered.getJSONObject(index);
             results.add(result.getString("uid") + "=" + result.getString("result"));
@@ -76,12 +80,56 @@ public class SyncTest {
     }
 
     @Test
+    public void ofTwoDevicesWithTheSameCardTheFirstCounts() throws Exception {
+        anki.card(10, 1, Anki.QUEUE_REVIEW, 100).reps = 5;
+        assertEquals(List.of("a=applied"), applyFrom("one", review("a", 10, 1, 1000, 5)));
+        assertEquals(List.of("b=reviewed_elsewhere"), applyFrom("two", review("b", 10, 3, 2000, 5)));
+        assertEquals(List.of("c=applied"), applyFrom("one", review("c", 10, 3, 3000, 5)));
+    }
+
+    @Test
+    public void aLowerCountAfterARestoredBackupIsNoticed() throws Exception {
+        Anki.Card card = anki.card(10, 1, Anki.QUEUE_REVIEW, 100);
+        card.reps = 11;
+        assertEquals(List.of("a=applied"), apply(review("a", 10, 3, 1000, 11)));
+        card.reps = 9; // Restored to 8, then answered on the phone.
+        assertEquals(List.of("b=reviewed_elsewhere"), apply(review("b", 10, 3, 2000, 8)));
+    }
+
+    @Test
+    public void anEmptiedAnkiDroidDoesNotSwallowReviews() throws Exception {
+        JSONObject request = request(7).put("reviews", new JSONArray().put(review("a", 10, 3, 1000, 0)));
+        try {
+            sync.sync(request, "kindle");
+            fail("not refused");
+        } catch (Refusal refusal) {
+            assertEquals("other_profile", refusal.code);
+        }
+        // The deck was deleted, but the card moved elsewhere: the same Anki.
+        anki.card(10, 1, Anki.QUEUE_REVIEW, 100);
+        assertEquals(1, sync.sync(request, "kindle").getJSONArray("results").length());
+        // Other decks were chosen: the owner knows.
+        request = request(1).put("reviews", new JSONArray().put(review("b", 99, 3, 1000, 0)));
+        assertEquals("missing", sync.sync(request, "kindle").getJSONArray("results")
+                .getJSONObject(0).getString("result"));
+    }
+
+    @Test
+    public void aCardTooLargeToReadIsSkipped() throws Exception {
+        anki.card(10, 3, Anki.QUEUE_REVIEW, 100).question = null;
+        anki.card(11, 3, Anki.QUEUE_REVIEW, 100);
+        JSONObject deck = sync.sync(request(3), "kindle").getJSONArray("decks").getJSONObject(0);
+        assertEquals("{\"too_large\":1}", deck.getJSONObject("skipped").toString());
+        assertEquals("11", deck.getJSONArray("cards").getJSONObject(0).getString("id"));
+    }
+
+    @Test
     public void aReviewEnteredJustBeforeACrashIsNotEnteredAgain() throws Exception {
         Anki.Card card = anki.card(10, 1, Anki.QUEUE_REVIEW, 100);
-        ledger.put("a", 10, Ledger.PENDING, 0);
+        ledger.put("a", 10, "kindle", 0, Ledger.PENDING, 0);
         card.reps = 1;
         assertEquals(List.of("a=duplicate"), apply(review("a", 10, 3, 1000, 0)));
-        ledger.put("b", 10, Ledger.PENDING, 1);
+        ledger.put("b", 10, "kindle", 0, Ledger.PENDING, 1);
         assertEquals(List.of("b=applied"), apply(review("b", 10, 3, 1000, 0)));
         assertEquals(1, anki.answers.size());
     }
@@ -99,7 +147,7 @@ public class SyncTest {
     public void aReviewAnkiDroidDoesNotTakeIsSentAgain() throws Exception {
         anki.card(10, 1, Anki.QUEUE_REVIEW, 100);
         anki.card(11, 1, Anki.QUEUE_REVIEW, 100);
-        anki.refusals = 10;
+        anki.refusals = 3;
         assertEquals(List.of("c=applied"), apply(
                 review("a", 10, 1, 1000, 0), review("b", 10, 3, 2000, 0), review("c", 11, 3, 3000, 0)));
         assertNull(ledger.get("a"));
@@ -108,11 +156,22 @@ public class SyncTest {
     }
 
     @Test
+    public void stopsWhenAnkiDroidTakesNothing() throws Exception {
+        for (int id = 10; id < 20; id++) {
+            anki.card(id, 1, Anki.QUEUE_REVIEW, 100);
+        }
+        anki.refusals = 1000;
+        assertEquals(List.of(), apply(review("a", 10, 3, 1000, 0), review("b", 11, 3, 2000, 0),
+                review("c", 12, 3, 3000, 0), review("d", 13, 3, 4000, 0)));
+        assertEquals(1000 - 6, anki.refusals);
+    }
+
+    @Test
     public void triesAgainWhenSomeoneStudiesOnThePhone() throws Exception {
         anki.card(10, 1, Anki.QUEUE_REVIEW, 100);
         anki.refusals = 2;
         assertEquals(List.of("a=applied"), apply(review("a", 10, 3, 1000, 0)));
-        assertEquals(3, anki.dropped);
+        assertEquals(3, anki.prepared);
         assertEquals(1, anki.answers.size());
     }
 
@@ -133,7 +192,7 @@ public class SyncTest {
         for (int index = 0; index < 9; index++) {
             anki.card(30 + index, 2, Anki.QUEUE_NEW, 50 - index);
         }
-        JSONObject reply = sync.sync(request(1, 2));
+        JSONObject reply = sync.sync(request(1, 2), "kindle");
         assertEquals("later", reply.getString("ankiweb"));
         // The subdeck comes with its parent.
         assertEquals(1, reply.getJSONArray("decks").length());
@@ -160,7 +219,7 @@ public class SyncTest {
         for (int index = 0; index < 20_000; index++) {
             anki.card(1000 + index, 3, Anki.QUEUE_NEW, index);
         }
-        JSONObject deck = sync.sync(request(3)).getJSONArray("decks").getJSONObject(0);
+        JSONObject deck = sync.sync(request(3), "kindle").getJSONArray("decks").getJSONObject(0);
         assertEquals(6, deck.getJSONArray("cards").length());
         assertTrue("rendered " + anki.rendered, anki.rendered < 20);
     }
@@ -174,14 +233,14 @@ public class SyncTest {
         String[] codes = {"other_profile", "bad_request", "bad_request"};
         for (int index = 0; index < requests.length; index++) {
             try {
-                sync.sync(requests[index]);
+                sync.sync(requests[index], "kindle");
                 fail("not refused: " + requests[index]);
             } catch (Refusal refusal) {
                 assertEquals(codes[index], refusal.code);
             }
         }
         // Lua writes an empty list as {} or [].
-        assertEquals(0, sync.sync(request().put("reviews", new JSONObject())).getJSONArray("results").length());
+        assertEquals(0, sync.sync(request().put("reviews", new JSONObject()), "kindle").getJSONArray("results").length());
     }
 
     @Test

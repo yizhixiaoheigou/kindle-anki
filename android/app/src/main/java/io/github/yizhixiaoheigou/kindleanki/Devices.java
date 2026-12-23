@@ -99,8 +99,10 @@ final class Devices {
         return token;
     }
 
-    synchronized boolean known(String token) {
-        return devices.has(digest(token));
+    /** Which paired device sends this token (its key), or null. */
+    synchronized String find(String token) {
+        String key = digest(token);
+        return devices.has(key) ? key : null;
     }
 
     synchronized List<Device> list() {

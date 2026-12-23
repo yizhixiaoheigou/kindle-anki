@@ -15,6 +15,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -90,7 +91,7 @@ public class SyncServerTest {
         String saved = new String(Files.readAllBytes(new File(folder.getRoot(), "devices.json").toPath()),
                 StandardCharsets.UTF_8);
         assertFalse(saved.contains(token));
-        assertTrue(new Devices(new File(folder.getRoot(), "devices.json")).known(token));
+        assertTrue(new Devices(new File(folder.getRoot(), "devices.json")).find(token) != null);
         devices.remove(devices.list().get(0).key);
         assertEquals("not_paired", call("/v1/decks", null, token).getString("error"));
         assertEquals(401, status);
@@ -133,6 +134,52 @@ public class SyncServerTest {
         assertEquals(413, rawStatus("POST /v1/pair HTTP/1.1\r\nContent-Type: application/json\r\n"
                 + "Content-Length: 99999999\r\n\r\n"));
         assertNotNull(call("/v1/info", null, null));
+    }
+
+    @Test
+    public void survivesEndlesslyNestedJson() throws Exception {
+        String deep = "{\"a\":" + "[".repeat(3_000_000);
+        call("/v1/pair", deep, null);
+        assertTrue("status " + status, status == 500 || status == 400);
+        assertNotNull(call("/v1/info", null, null));
+    }
+
+    @Test
+    public void troubleOfOurOwnIsAnswered() throws Exception {
+        String token = pair();
+        Service failing = new Service();
+        SyncServer other = new SyncServer(failing, devices, 0);
+        other.start();
+        SyncServer first = server;
+        server = other;
+        try {
+            assertEquals("failed", call("/v1/sync", "{\"protocol\":1}", token).getString("error"));
+            assertEquals(500, status);
+            assertEquals(devices.find(token), failing.device);
+        } finally {
+            other.stop();
+            server = first;
+        }
+    }
+
+    private static final class Service implements SyncServer.Service {
+        String device;
+
+        @Override
+        public JSONObject decks() {
+            return new JSONObject();
+        }
+
+        @Override
+        public JSONObject sync(JSONObject request, String device) throws IOException {
+            this.device = device;
+            throw new IOException("disk full");
+        }
+
+        @Override
+        public byte[] media(String name) {
+            return null;
+        }
     }
 
     private int rawStatus(String request) throws Exception {

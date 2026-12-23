@@ -56,7 +56,7 @@ dependencies {
 // The browser converter's card rules, used as they are.
 def converter = tasks.register('copyConverter', Copy) {
     from(rootProject.file('../plugin/kindleanki.koplugin/web')) {
-        include 'apkg.js', 'convert.js'
+        include 'convert.js'
     }
     into layout.buildDirectory.dir('generated/converter')
 }

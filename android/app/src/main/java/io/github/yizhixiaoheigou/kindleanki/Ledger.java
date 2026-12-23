@@ -22,10 +22,13 @@ interface Ledger {
 
     Entry get(String uid);
 
-    /** The card's answer count after the last review entered from here, or -1. */
-    int lastReps(long card);
+    /**
+     * The card's answer count after the last review entered for this device
+     * since the sync that gave it {@code base}, or -1.
+     */
+    int lastReps(long card, String device, long base);
 
-    void put(String uid, long card, String result, int reps);
+    void put(String uid, long card, String device, long base, String result, int reps);
 
     void remove(String uid);
 }

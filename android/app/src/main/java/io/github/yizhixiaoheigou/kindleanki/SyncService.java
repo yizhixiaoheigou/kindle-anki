@@ -119,12 +119,12 @@ public final class SyncService extends Service {
             }
 
             @Override
-            public JSONObject sync(JSONObject request) throws Exception {
+            public JSONObject sync(JSONObject request, String device) throws Exception {
                 PowerManager.WakeLock lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KindleAnki:sync");
                 lock.acquire(LONGEST_SYNC_MS);
                 try {
                     App.of(SyncService.this).pictures().refresh();
-                    return sync.sync(request);
+                    return sync.sync(request, device);
                 } catch (Exception failed) {
                     Log.w(TAG, "sync failed", failed);
                     throw failed;

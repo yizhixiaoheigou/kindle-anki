@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.SynchronousQueue;
@@ -32,12 +33,18 @@ final class SyncServer {
     static final int DEFAULT_PORT = 8768;
     private static final int MAX_BODY_BYTES = 8 * 1024 * 1024;
     private static final int MAX_HEAD_BYTES = 16 * 1024;
-    private static final int READ_TIMEOUT_MS = 60_000;
+    /** For a whole request, however slowly it trickles in. */
+    private static final int REQUEST_TIMEOUT_MS = 60_000;
+    // One sync at a time: two devices must not interleave their reviews. For
+    // the whole app, because one can still be running when the owner switches
+    // the server off and on again.
+    private static final Object SYNC = new Object();
 
     interface Service {
         JSONObject decks() throws Exception;
 
-        JSONObject sync(JSONObject request) throws Exception;
+        /** @param device which paired device asks */
+        JSONObject sync(JSONObject request, String device) throws Exception;
 
         /** An image named in the last sync, or null. */
         byte[] media(String name) throws Exception;
@@ -50,11 +57,37 @@ final class SyncServer {
         InputStream body;
     }
 
+    /** What a client sends, within the time for one request. */
+    private static final class Timed extends InputStream {
+        private final Socket client;
+        private final InputStream in;
+        private final long end = System.nanoTime() + REQUEST_TIMEOUT_MS * 1_000_000L;
+
+        Timed(Socket client) throws IOException {
+            this.client = client;
+            in = client.getInputStream();
+        }
+
+        @Override
+        public int read() throws IOException {
+            byte[] one = new byte[1];
+            return read(one, 0, 1) < 0 ? -1 : one[0] & 255;
+        }
+
+        @Override
+        public int read(byte[] buffer, int offset, int length) throws IOException {
+            long left = (end - System.nanoTime()) / 1_000_000;
+            if (left <= 0) {
+                throw new IOException("the request takes too long");
+            }
+            client.setSoTimeout((int) left);
+            return in.read(buffer, offset, length);
+        }
+    }
+
     private final Service service;
     private final Devices devices;
     private final ServerSocket socket;
-    // One sync at a time: two devices must not interleave their reviews.
-    private final Object syncLock = new Object();
     private final ExecutorService workers = new ThreadPoolExecutor(
             0, 8, 30, TimeUnit.SECONDS, new SynchronousQueue<>(), task -> {
                 Thread thread = new Thread(task, "kindle-anki-request");
@@ -115,8 +148,7 @@ final class SyncServer {
 
     private void serve(Socket client) {
         try {
-            client.setSoTimeout(READ_TIMEOUT_MS);
-            InputStream in = new BufferedInputStream(client.getInputStream());
+            InputStream in = new BufferedInputStream(new Timed(client));
             OutputStream out = client.getOutputStream();
             try {
                 answer(readHead(in), out);
@@ -124,8 +156,9 @@ final class SyncServer {
                 sendError(out, refusal.status, refusal.code, refusal.getMessage());
             } catch (IOException lost) {
                 throw lost;
-            } catch (Exception | OutOfMemoryError error) {
-                // A device must get an answer, not a dropped line.
+            } catch (Exception | OutOfMemoryError | StackOverflowError error) {
+                // A device must get an answer, not a dropped line. The errors:
+                // a huge or endlessly nested request must not end the app.
                 sendError(out, 500, "failed", String.valueOf(error.getMessage()));
             }
             // Let the device read the reply before the connection goes away.
@@ -146,13 +179,13 @@ final class SyncServer {
             }
             requireToken(request);
             if (path.equals("/v1/decks")) {
-                JSONObject decks;
-                synchronized (syncLock) {
-                    decks = service.decks();
-                }
-                sendJson(out, 200, decks);
+                sendJson(out, 200, ours(() -> {
+                    synchronized (SYNC) {
+                        return service.decks();
+                    }
+                }));
             } else if (path.startsWith("/v1/media/")) {
-                byte[] image = service.media(path.substring("/v1/media/".length()));
+                byte[] image = ours(() -> service.media(path.substring("/v1/media/".length())));
                 if (image == null) {
                     throw new Refusal(404, "not_found", "no such image in the last sync");
                 }
@@ -162,29 +195,41 @@ final class SyncServer {
             }
         } else if (request.method.equals("POST") && path.equals("/v1/pair")) {
             JSONObject body = readBody(request);
-            String token = devices.pair(body.optString("code").trim(), body.optString("name"));
+            String token = ours(() -> devices.pair(body.optString("code").trim(), body.optString("name")));
             sendJson(out, 200, new JSONObject().put("token", token).put("protocol", PROTOCOL));
         } else if (request.method.equals("POST") && path.equals("/v1/sync")) {
-            requireToken(request);
+            String device = requireToken(request);
             JSONObject body = readBody(request);
             if (body.optInt("protocol") != PROTOCOL) {
                 throw new Refusal(400, "protocol", "update Kindle Anki on the device or on the phone");
             }
-            JSONObject reply;
-            synchronized (syncLock) {
-                reply = service.sync(body);
-            }
-            sendJson(out, 200, reply);
+            sendJson(out, 200, ours(() -> {
+                synchronized (SYNC) {
+                    return service.sync(body, device);
+                }
+            }));
         } else {
             throw new Refusal(404, "not_found", "unknown address");
         }
     }
 
-    private void requireToken(Request request) throws Refusal {
+    /** Our own trouble with files must not pass for a lost connection. */
+    private static <T> T ours(Callable<T> work) throws Exception {
+        try {
+            return work.call();
+        } catch (IOException error) {
+            throw new IllegalStateException(error.getMessage(), error);
+        }
+    }
+
+    private String requireToken(Request request) throws Refusal {
         String header = request.headers.get("authorization");
-        if (header == null || !header.startsWith("Bearer ") || !devices.known(header.substring(7).trim())) {
+        String device = header == null || !header.startsWith("Bearer ")
+                ? null : devices.find(header.substring(7).trim());
+        if (device == null) {
             throw new Refusal(401, "not_paired", "pair this device first");
         }
+        return device;
     }
 
     private static Request readHead(InputStream in) throws IOException, Refusal {

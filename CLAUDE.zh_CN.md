@@ -78,7 +78,7 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
 
 5. **安卓应用（`android/`，Java，没有第三方库，AGPL）。** 用手机里的 AnkiDroid 提供同一套协议，走它公开的接口。
    - `Sync.java` 对应 `engine.py`；只有 `AnkiDroid.java` 知道 AnkiDroid 的接口。AnkiDroid 的各种怪脾气记在 `android/README.zh_CN.md`。
-   - 它没有自己的转换规则：编译时从 KOReader 插件复制 `web/apkg.js` 和 `web/convert.js`，在不显示的 WebView 里运行。`test_kindle_anki_addon.py` 里的 `AndroidCardsTests` 要求卡片和 Anki 插件生成的一致。
+   - 它没有自己的转换规则：编译时从 KOReader 插件复制 `web/convert.js`，在不显示的 WebView 里运行。安卓 7 上它可能是 Chrome 52，所以 `convert.js` 里不要用更新的语法。`test_kindle_anki_addon.py` 里的 `AndroidCardsTests` 要求卡片和 Anki 插件生成的一致。
    - **改协议或登记成绩的规则时，Anki 插件和安卓应用必须一起改。**
 
 插件测试大多是**静态契约检查**：`test_kindle_plugin.py` 断言 Lua 源码里出现特定字符串和写法。改 UI 文案、i18n 键或代码写法时，要有意识地同步更新这些断言。Lua 运行时覆盖来自 `tests/lua_harness/` 下的测试脚本（Web 服务、卡片界面与导航、卡包校验与统计、zip 防护、学习日、AI 请求），它们打桩 KOReader 模块，由各个 `test_kindle_*_lua.py` 驱动。

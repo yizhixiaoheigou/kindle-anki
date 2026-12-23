@@ -34,7 +34,7 @@ cd android
   记录登记过的成绩。
 - `SyncServer.java`、`Devices.java`：8768 端口的 HTTP 服务和配对。
 - `CardConverter.java`、`assets/cards.js`：用浏览器转换器的代码把卡片变成 Kindle 卡片（编译时从
-  `plugin/kindleanki.koplugin/web/` 复制 `apkg.js` 和 `convert.js`），在不显示的 WebView 里运行。
+  `plugin/kindleanki.koplugin/web/` 复制 `convert.js`），在不显示的 WebView 里运行。
 - `Pictures.java`：从用户选的文件夹读图片。
 - `SyncService.java`：让服务一直开着；`MainActivity.java`：界面。
 
@@ -43,8 +43,8 @@ cd android
 读源码并实测得到（2.25.3）：
 
 - 成绩只能按当前时间登记，不能指定别的时间。
-- 它准备好学习队列时，只接受队首那张卡的成绩，其他的会拒绝，却仍然报告成功。所以每条成绩都要核对，
-  并用 `dropQueue` 让它丢掉那个队列。
+- 它准备好学习队列时，只接受队首那张卡的成绩，其他的会拒绝，却仍然报告成功，还会在手机上弹出它的错误反馈窗口。
+  所以 `AnkiDroid.answer` 每次都先让它丢掉那个队列，`Sync` 再逐条核对。
 - 搜索多个牌组要加括号：`(did:1,2) is:new`。
 - 图片只能添加，不能读取。
 - 只有打开它才能让它同步。
