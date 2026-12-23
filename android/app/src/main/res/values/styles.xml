@@ -43,6 +43,11 @@
         <item name="android:textSize">15sp</item>
     </style>
 
+    <style name="Device">
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
     <style name="Big">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

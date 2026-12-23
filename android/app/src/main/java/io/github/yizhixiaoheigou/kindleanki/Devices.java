@@ -27,10 +27,13 @@ final class Devices {
     static final class Device {
         final String key;
         final String name;
+        /** Epoch seconds. */
+        final long paired;
 
-        Device(String key, String name) {
+        Device(String key, String name, long paired) {
             this.key = key;
             this.name = name;
+            this.paired = paired;
         }
     }
 
@@ -105,7 +108,9 @@ final class Devices {
         for (Iterator<String> keys = devices.keys(); keys.hasNext(); ) {
             String key = keys.next();
             JSONObject device = devices.optJSONObject(key);
-            result.add(new Device(key, device == null ? "Kindle" : device.optString("name", "Kindle")));
+            if (device != null) {
+                result.add(new Device(key, device.optString("name", "Kindle"), device.optLong("paired")));
+            }
         }
         return result;
     }

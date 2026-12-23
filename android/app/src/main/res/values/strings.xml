@@ -26,6 +26,7 @@
     <string name="pair_button">Pair a Kindle</string>
     <string name="pair_code">Pairing code, good for 10 minutes and one Kindle:</string>
     <string name="devices_title">Paired</string>
+    <string name="device_paired" translatable="false">%1$s · %2$s</string>
     <string name="device_remove">Remove</string>
     <string name="device_remove_question">Remove \"%1$s\"? It can no longer sync until you pair it again.</string>
 

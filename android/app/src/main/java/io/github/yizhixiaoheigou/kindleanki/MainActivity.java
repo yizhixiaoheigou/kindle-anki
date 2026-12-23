@@ -269,8 +269,11 @@ public final class MainActivity extends Activity {
         for (Devices.Device device : devices) {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name = new TextView(this, null, 0, R.style.Heading);
-            name.setText(device.name);
+            TextView name = new TextView(this, null, 0, R.style.Device);
+            // A Kindle paired twice is there twice; the date tells them apart.
+            name.setText(getString(R.string.device_paired, device.name, DateUtils.formatDateTime(
+                    this, device.paired * 1000, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME
+                            | DateUtils.FORMAT_ABBREV_ALL)));
             row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             Button remove = new Button(this, null, android.R.attr.borderlessButtonStyle);
             remove.setAllCaps(false);
