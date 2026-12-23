@@ -22,8 +22,9 @@ The one current hand-off. Rewrite it in place; history goes to
   2026-10-08; the old packs, progress, and AI settings are in
   `~/kindle-anki-backups/kindle-data-before-reset-20261008.tar` on the Mac.
   Its KOReader SSH server autostarts (key only) and remote restart is on.
-- The full suite (104 tests) passed on the Mac on 2026-12-23 with
-  `KINDLE_ANKI_REQUIRE_TOOLS=1`.
+- 2026-12-23, with the sync code: 105 tests passed on the Mac with
+  `KINDLE_ANKI_REQUIRE_TOOLS=1`; the 23 add-on tests skip there (no `anki`)
+  and passed on the Linux VM.
 - Anki sync v1 (approved by the owner 2026-12-23) is on branch
   `review-project-overview`, not merged and not released: the add-on in
   `anki-addon/`, `ankisync.lua` in the plugin, protocol in
