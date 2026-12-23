@@ -260,12 +260,13 @@ class Engine:
         shift = late_days if not card.odid else 0
         was_new = card.queue == QUEUE_NEW
         was_review = card.queue == QUEUE_REVIEW
-        original_due, original_seen = card.due, card.last_review_time
+        # Older Anki (25.02, for one) has no last_review_time.
+        original_due, original_seen = card.due, getattr(card, "last_review_time", None)
         if shift and not was_new:
             if card.queue in (QUEUE_REVIEW, QUEUE_DAY_LEARNING):
                 card.due += shift
-            if card.last_review_time:
-                card.last_review_time = min(int(now), card.last_review_time + shift * DAY)
+            if original_seen:
+                card.last_review_time = min(int(now), original_seen + shift * DAY)
             col.update_card(card)
         try:
             card.start_timer()
@@ -278,7 +279,9 @@ class Engine:
         except Exception:
             if shift and not was_new:
                 card = col.get_card(card_id)
-                card.due, card.last_review_time = original_due, original_seen
+                card.due = original_due
+                if original_seen:
+                    card.last_review_time = original_seen
                 col.update_card(card)
             raise
         revlog_id = col.db.scalar("select max(id) from revlog where cid = ?", card_id)

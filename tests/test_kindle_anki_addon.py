@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -435,7 +436,8 @@ class PhoneTests(AddonTestCase):
     """The whole point: a second official client sees the Kindle's reviews."""
 
     def test_phone_gets_the_same_state(self) -> None:
-        port = 28123
+        with socket.create_server(("127.0.0.1", 0)) as probe:
+            port = probe.getsockname()[1]
         env = dict(os.environ, SYNC_USER1="u:p", SYNC_BASE=str(self.dir / "srv"),
                    SYNC_HOST="127.0.0.1", SYNC_PORT=str(port))
         server = subprocess.Popen([sys.executable, "-m", "anki.syncserver"], env=env,
@@ -448,6 +450,8 @@ class PhoneTests(AddonTestCase):
         for _ in range(50):
             try:
                 auth = self.col.sync_login("u", "p", f"http://127.0.0.1:{port}/")
+                # Anki 23.10 leaves this out and would go to the real AnkiWeb.
+                auth.endpoint = f"http://127.0.0.1:{port}/"
                 break
             except Exception:
                 time.sleep(0.1)
