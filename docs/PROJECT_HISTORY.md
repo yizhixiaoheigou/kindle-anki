@@ -117,3 +117,5 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   that page as one offline HTML file (`packaging/build_standalone_html.py`),
   and the release dropped the PyInstaller apps and the Python fallback zip.
   The Tk app stays runnable from source.
+- Published on GitHub 2026-10-21 (UTC): plugin zip and offline HTML; CI passed
+  on `30b4f7f`.

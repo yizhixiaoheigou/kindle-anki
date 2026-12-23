@@ -10,8 +10,8 @@ Product boundaries, red lines, and doc rules live in [`AGENTS.md`](./AGENTS.md) 
 
 ## Current state
 
-- `main` holds 0.2.0 (tag `v0.2.0`), not yet pushed; `origin/main` is from 2026-10-09, when CI was green with Lua and node.
-- The maintainer's Kindle is several commits behind `main`; the owner is testing the first-run flows on it.
+- 0.2.0 (tag `v0.2.0`) is published on GitHub since 2026-10-21, with CI green. `origin` is the owner's private Gitea, not GitHub.
+- The maintainer's Kindle was still on a build before 0.2.0 when last checked in October 2026; the owner is testing the first-run flows on it.
 - Details and next steps: [`docs/HANDOFF.md`](docs/HANDOFF.md). History: [`docs/PROJECT_HISTORY.md`](docs/PROJECT_HISTORY.md).
 
 ## Commands

@@ -4,21 +4,26 @@ knowledge-role: handoff
 # Kindle Anki — handoff
 
 The one current hand-off. Rewrite it in place; history goes to
-[PROJECT_HISTORY.md](PROJECT_HISTORY.md). Updated 2026-10-20.
+[PROJECT_HISTORY.md](PROJECT_HISTORY.md). Updated 2026-12-23.
 
 ## Where things stand
 
-- `origin/main` was last pushed 2026-10-09. CI passed on Python
-  3.11–3.13 with Lua, luasocket, and node installed and
-  `KINDLE_ANKI_REQUIRE_TOOLS=1`, so no test was skipped.
-- The maintainer's Kindle (KOReader v2026.07.1) runs `aa75187`: it lacks the DeepSeek defaults (`8232f84`) and the `#ai`
+- 0.2.0 is published: GitHub `main` and tag `v0.2.0` are at `30b4f7f`, and
+  the release went out 2026-10-21 (UTC) with
+  `kindleanki.koplugin-v0.2.0.zip` and `Kindle-Anki-converter-v0.2.0.html`.
+  Checked 2026-12-23: both files match the local build by SHA-256, CI passed
+  on `30b4f7f` (run 39525070382), and GitHub has no issues.
+- `origin` is the owner's private Gitea (the hub between machines), not
+  GitHub. For the public state, check
+  <https://github.com/yizhixiaoheigou/kindle-anki> itself.
+- The maintainer's Kindle (KOReader v2026.07.1) ran `aa75187` when last
+  checked in October 2026: it lacks 0.2.0, the DeepSeek defaults (`8232f84`) and the `#ai`
   hashchange fix (`aa69f6c`). It was reset to a first-run state on
   2026-10-08; the old packs, progress, and AI settings are in
   `~/kindle-anki-backups/kindle-data-before-reset-20261008.tar` on the Mac.
   Its KOReader SSH server autostarts (key only) and remote restart is on.
-- Local `main` holds 0.2.0 (annotated tag `v0.2.0`), not pushed yet. The
-  suite passed on the Mac with `KINDLE_ANKI_REQUIRE_TOOLS=1`, and the browser
-  page was checked in headless Chrome, served and as the offline file.
+- The full suite (104 tests) passed on the Mac on 2026-12-23 with
+  `KINDLE_ANKI_REQUIRE_TOOLS=1`.
 - The computer converter is now the browser page as one offline HTML file
   (`packaging/build_standalone_html.py`). The release ships only the plugin
   zip and that HTML; the PyInstaller `.app`/Windows builds and the Python
@@ -26,13 +31,10 @@ The one current hand-off. Rewrite it in place; history goes to
 
 ## Next
 
-1. Publish 0.2.0 from the Mac Terminal: `./packaging/make_release_zips.sh
-   0.2.0`, push `main` and `v0.2.0`, then `gh release create` with
-   `kindleanki.koplugin-v0.2.0.zip` and `Kindle-Anki-converter-v0.2.0.html`
-   and `RELEASE_NOTES-v0.2.0.md`. Tell the reporter to re-export with
-   "Support older Anki versions" checked.
+1. Tell the user who reported "no importable cards" to re-export with
+   "Support older Anki versions" checked, if not done yet.
 2. When the Kindle is awake, run `scripts/kindle-deploy.sh <kindle-ip>` to
-   bring it to `main` (it installs, verifies, and restarts KOReader). Do not
+   bring it to 0.2.0 (it installs, verifies, and restarts KOReader). Do not
    ask for USB; use `--crash-log` for crashes.
 3. The owner is walking the first-run flows (import a pack, set up AI). Fix
    what they report.

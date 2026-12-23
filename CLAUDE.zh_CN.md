@@ -10,8 +10,8 @@
 
 ## 当前状态
 
-- `main` 上是 0.2.0（标签 `v0.2.0`），尚未推送；`origin/main` 停在 2026-10-09，当时 CI 在装了 Lua 和 node 的环境下全绿。
-- 维护者的 Kindle 比 `main` 落后好几个提交；维护者正在上面走首次使用流程。
+- 0.2.0（标签 `v0.2.0`）已于 2026-10-21 在 GitHub 发布，CI 全绿。`origin` 是维护者私有的 Gitea，不是 GitHub。
+- 维护者的 Kindle 在 2026 年 10 月最后一次确认时还是 0.2.0 之前的版本；维护者正在上面走首次使用流程。
 - 详情与下一步见 [`docs/HANDOFF.md`](docs/HANDOFF.md)（英文），历程见 [`docs/PROJECT_HISTORY.md`](docs/PROJECT_HISTORY.md)。
 
 ## 命令
