@@ -6,7 +6,7 @@
 
 Kindle 是和你自己的 Anki 同步，所以家里得有一个 Anki 开着。电脑经常关机的话，可以交给
 NAS 或别的常开机器。`anki-server/` 会做出一个容器，里面是官方 Anki 加我们的同步插件。
-需要带 Compose 的 Docker、约 2 GB 硬盘和 600 MB 内存。只在 x86-64 上测试过。
+需要带 Compose 的 Docker、约 2 GB 硬盘和 600 MB 内存。Intel、AMD 和 64 位 ARM 处理器都行。
 
 电脑和手机上的 Anki 照旧用，大家在 AnkiWeb 上会合：
 

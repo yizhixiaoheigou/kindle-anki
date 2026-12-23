@@ -152,3 +152,24 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   deck exported both ways by Anki 23.10 to 26.11 gives identical packs.
 - `anki-server/` runs the official desktop Anki on a VNC screen in a container.
   The screen is there because only Anki itself may ask for the AnkiWeb login.
+
+## 2026-12-23 — a finished way to sync for everybody
+
+- The owner wants ready-made parts for every platform, open source. Decision:
+  the add-on covers Mac, Windows and Linux inside the official Anki, the
+  container covers a NAS, and a small Android app covers people whose cards
+  are in AnkiDroid. Anki on the iPhone lets no other app in, so there it takes
+  a computer or a NAS. One Kindle plugin and one protocol for all.
+- `android/` (`0f33d43`): Java without libraries. Cards are converted by the
+  browser converter's own `convert.js` in a hidden WebView, so there is no
+  third copy of the rules. AnkiDroid's quirks are listed in
+  `android/README.md`.
+- An independent review of the app, then tests on emulated Android 7, 14 and
+  16, led to `4e14283` and `1d8ef17`. The lesson: Anki and AnkiDroid hold a
+  prepared study queue and then take an answer only for the card at its top.
+  AnkiDroid hides that behind an error window; in the add-on it broke the
+  sync of anyone not logged in to AnkiWeb who answered out of order. Earlier
+  tests had answered in order or synced with AnkiWeb first, which clears the
+  queue.
+- Trying the container on ARM showed that it did not start there: Qt needs a
+  newer Debian and four more libraries on ARM.

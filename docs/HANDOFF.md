@@ -28,28 +28,41 @@ The one current hand-off. Rewrite it in place; history goes to
 - On branch `review-project-overview`, waiting for the owner's go-ahead to
   merge:
   - safer pack imports and readable errors; a new Anki address without
-    pairing again; one review Anki fails on no longer blocks the rest;
-  - **Undo rating**;
-  - updating a pack keeps the progress of its cards;
-  - both converters read Anki's default export (own zstd decoders);
+    pairing again;
+  - **Undo rating**; updating a pack keeps the progress of its cards; both
+    converters read Anki's default export (own zstd decoders);
+  - the add-on takes reviews in any order, and refuses them when the
+    collection was emptied;
   - `anki-server/`: the official Anki with the add-on in a container, for a
-    NAS ([ANKI_ON_NAS.md](ANKI_ON_NAS.md)).
+    NAS ([ANKI_ON_NAS.md](ANKI_ON_NAS.md));
+  - `android/`: the app that syncs the Kindle with AnkiDroid
+    ([ANDROID.md](ANDROID.md)).
 - Checked, with made-up decks only:
-  - full suite on the Mac with `KINDLE_ANKI_REQUIRE_TOOLS=1`: 137 tests, OK
-    (the 24 add-on tests skip there and passed on the Linux VM);
+  - full suite on the Mac with `KINDLE_ANKI_REQUIRE_TOOLS=1`: 142 tests, OK
+    (the 29 add-on tests skip there and passed on the Linux VM);
   - add-on tests on Anki 23.10.1, 24.11, 25.02.7 and 26.11;
   - default and older exports of one deck from the same four Anki versions:
     identical packs from both converters;
   - real KOReader v2026.07.1 on Linux with real Chrome: import, study, undo,
     then a new version of the pack with the confirm question;
-  - the container on the Linux VM against a local sync server: login,
-    download, pairing, a review that a second client then sees, clean stop,
-    update without pairing again. It used the host's network, because
-    published ports do not work for any container on that VM.
-- Not checked: a real Kindle, the owner's AnkiWeb account, the container on
-  the NAS itself or on ARM, the add-on's window in any Anki but 26.11, sync
-  screens on KOReader before v2026.07. CI skips the add-on tests, because it
-  does not install `anki`.
+  - the Android app with AnkiDroid 2.25.3 on emulated Android 7, 14 and 16:
+    first run, pairing, sync, pictures (14 and 16), answers while someone
+    studies in AnkiDroid, after a restart and in deep sleep (14 or 16),
+    20,000 cards (14), and the plugin's own `ankisync.lua` as the client (14);
+  - the container on the Linux VM: login, download, pairing and a review that
+    a second client then sees, against a local sync server (Debian 12 base);
+    first start, sync out of order, clean stop on the Debian 13 base, on
+    Intel and in an ARM virtual machine on the Mac. It used
+    the host's network, because published ports do not work for any container
+    on that VM.
+- Known limit: with every card in the deck Default and AnkiDroid's study
+  screen open during a sync, AnkiDroid can still refuse. The app stops after
+  two cards; the reviews stay on the Kindle until the next sync.
+- Not checked: a real Kindle; a real Android phone, and AnkiDroid from Google
+  Play with its hidden folder; the owner's AnkiWeb account; the container on
+  the NAS itself; the add-on's window on Mac or Windows; sync screens on
+  KOReader before v2026.07. CI skips the add-on tests, because it does not
+  install `anki`, and does not build the app.
 - The computer converter is now the browser page as one offline HTML file
   (`packaging/build_standalone_html.py`). The release ships only the plugin
   zip and that HTML; the PyInstaller `.app`/Windows builds and the Python
@@ -57,22 +70,27 @@ The one current hand-off. Rewrite it in place; history goes to
 
 ## Next
 
-1. Anki sync, in this order, each step with the owner's go-ahead: merge the
-   branch; install the plugin on the Kindle; back up the owner's Anki
-   (`.colpkg`) and start `anki-server/` on the NAS (fnOS, x86-64; the owner
-   logs in to AnkiWeb themselves); add `anki` to CI. ESP32 comes after that,
-   on the same protocol.
-2. Later ideas, in the order given to the owner: formulas; find the computer
+1. Each step needs the owner's go-ahead: merge the branch; install the plugin
+   on the Kindle; try one way to sync on real devices (the phone app, or the
+   owner's Anki backed up as `.colpkg` and `anki-server/` on the NAS: fnOS,
+   x86-64; the owner logs in to AnkiWeb themselves).
+2. For a release, also with the owner's go-ahead: create the Android signing
+   key and keep it in two places outside the repository (every later version
+   needs the same key); publish the container image (`packaging/README.md`),
+   then drop `--build` from ANKI_ON_NAS; upload the add-on to AnkiWeb with
+   `anki-addon/README.md` as its text; raise the plugin's version. In CI, add
+   `anki` and the app's build. ESP32 comes after that, on the same protocol.
+3. Later ideas, in the order given to the owner: formulas; find the computer
    without typing its address; bold text and tables; page-turn buttons. Design
    and write them here; other projects are reference only (owner's rule).
-3. When the Kindle is awake, run `scripts/kindle-deploy.sh <kindle-ip>` to
+4. When the Kindle is awake, run `scripts/kindle-deploy.sh <kindle-ip>` to
    bring it to the current code (it installs, verifies, and restarts KOReader). Do not
    ask for USB; use `--crash-log` for crashes.
-4. The owner is walking the first-run flows (import a pack, set up AI). Fix
+5. The owner is walking the first-run flows (import a pack, set up AI). Fix
    what they report.
-5. A friend on old KOReader needs the new plugin; confirm the plain-text cards
+6. A friend on old KOReader needs the new plugin; confirm the plain-text cards
    and the View images button there.
-6. Decide whether to retire the Tk app: the plugin's **Computer converter over
+7. Decide whether to retire the Tk app: the plugin's **Computer converter over
    Wi-Fi** import and AI pairing (`:8766`) only work with the Python app run
    from source now. Removing them would drop `kindle_import_app.py`,
    `kindle_import_ui.py`, `kindle_pack_server.py`, the PyInstaller files, and
@@ -116,6 +134,8 @@ The one current hand-off. Rewrite it in place; history goes to
   `web/`, Anki sync in `ankisync.lua`).
 - Anki add-on: `anki-addon/kindle_anki_sync/`; its converter copy (`vendor/`)
   is made at build time from `tools/`.
+- Android app: `android/` (`Sync.java`, `AnkiDroid.java`); its converter copy
+  is made at build time from `plugin/kindleanki.koplugin/web/convert.js`.
 - Anki container: `anki-server/` (`compose.yaml`, `Dockerfile`, `start.sh`);
   the root `.dockerignore` belongs to it.
 - Real exports used as test files: `tests/fixtures/`.

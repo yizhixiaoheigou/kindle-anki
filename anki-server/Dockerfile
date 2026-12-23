@@ -4,13 +4,15 @@
 FROM python:3.13-slim-trixie
 
 # TigerVNC is the screen (it needs no monitor), openbox gives Anki's windows
-# a frame, and the rest is what Anki's window toolkit (Qt) loads.
+# a frame, and the rest is what Anki's window toolkit (Qt) loads. The last
+# line is needed on ARM only.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         tigervnc-standalone-server tigervnc-tools openbox fonts-noto-cjk tzdata locales \
         libasound2t64 libdbus-1-3 libegl1 libfontconfig1 libgl1 libglib2.0-0t64 libnss3 \
         libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
         libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
         libxcomposite1 libxdamage1 libxkbcommon-x11-0 libxkbfile1 libxrandr2 libxtst6 \
+        libminizip1t64 libopus0 libsnappy1v5 libwebpmux3 \
     && localedef -i zh_CN -f UTF-8 zh_CN.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 

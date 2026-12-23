@@ -7,8 +7,8 @@
 The Kindle syncs with your own Anki, so an Anki has to be running at home.
 If your computer is often off, let a NAS or another always-on machine do it.
 `anki-server/` builds a container with the official Anki and our sync add-on.
-It needs Docker with Compose, about 2 GB of disk and 600 MB of memory. Tested
-on x86-64 only.
+It needs Docker with Compose, about 2 GB of disk and 600 MB of memory, on an
+Intel, AMD or 64-bit ARM processor.
 
 Your computer and phone keep their own Anki as before. All of them meet on
 AnkiWeb:
