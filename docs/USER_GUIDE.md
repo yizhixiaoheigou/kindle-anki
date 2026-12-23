@@ -202,8 +202,9 @@ packs, which keep working as before.
 6. Choose decks (a deck includes its subdecks) and tap **Done: get these decks
    now**.
 
-If your computer is often off, a NAS can keep an Anki running for the Kindle:
-[ANKI_ON_NAS.md](ANKI_ON_NAS.md).
+If your computer is often off, the Kindle can sync with AnkiDroid on your
+phone instead ([ANDROID.md](ANDROID.md)), or a NAS can keep an Anki running for it
+([ANKI_ON_NAS.md](ANKI_ON_NAS.md)).
 
 If the computer's address changes later: **Sync with Anki → Change address or
 connect again**, enter the new address, and leave the code empty.

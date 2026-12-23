@@ -34,6 +34,9 @@ python3 packaging/build_standalone_html.py dist/release/Kindle-Anki-converter.ht
 ./packaging/make_release_zips.sh 0.2.0          # plugin zip, that HTML, and the Anki add-on into dist/release/
 python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon   # the add-on alone
 
+# The Android app (JDK 17+, ANDROID_HOME with platform 36)
+cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug
+
 # Install the plugin on a Kindle over Wi-Fi (KOReader's SSH server, key login)
 scripts/kindle-deploy.sh <kindle-ip>              # then Exit → Restart KOReader
 scripts/kindle-deploy.sh <kindle-ip> --crash-log  # tail of koreader/crash.log
@@ -51,7 +54,7 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # once per Kindle: instal
 
 ## Architecture
 
-There are four parts. The first three share one contract, the **pack format** (`docs/PACK_FORMAT.md`): `name.kindle-anki.json` + sibling `name.kindle-anki.media/`, zipped as `name.kindle-anki.zip`.
+There are five parts. The first three share one contract, the **pack format** (`docs/PACK_FORMAT.md`): `name.kindle-anki.json` + sibling `name.kindle-anki.media/`, zipped as `name.kindle-anki.zip`.
 
 1. **Python converter (`tools/`, Python stdlib).** `kindle_apkg.py` reads the `.apkg` SQLite collection, in both the older and Anki's default export format (zstd, decoded by our own `kindle_zstd.py`). `kindle_anki_importer.py` maps notes to cards: Basic-style notes become `short_answer`, notes with `||` option fields become `choice`, and cloze notes (model `type` 1) become one `short_answer` per cloze number. It also has `inspect_apkg`, which drives field mapping. `kindle_cards.py` defines the canonical pack schema (`FORMAT_NAME = "kindle-anki"`). `kindle_bundle.py` writes the JSON, media, and zip, and strips `ai.api_key`. `kindle_import_app.py` is the Tk window, with visual tokens in `kindle_import_ui.py`. It also runs `kindle_pack_server.py`, the LAN server on `:8766` that the plugin pulls from, and handles AI-settings pairing with a 4-digit code. Test modules add `tools/` to `sys.path` and import modules by bare name.
 
@@ -72,5 +75,10 @@ There are four parts. The first three share one contract, the **pack format** (`
    - `service.py` sets the order of a sync, `server.py` is the `:8768` HTTP server with pairing, and `gui.py` is the Anki menu and dialog. Only `gui.py` imports `aqt`.
    - `anki-server/` is a container with the official desktop Anki and the add-on, for a NAS. The root `.dockerignore` lists the files its build may see: a new file the add-on needs from `tools/` is covered, one from elsewhere is not.
    - `ankisync.lua` keeps `deck-<id>.json` and `outbox.jsonl` under `/mnt/us/kindle-anki/sync`. A review leaves the outbox only after Anki has answered for it. It never schedules.
+
+5. **Android app (`android/`, Java without libraries, AGPL).** The same protocol served from AnkiDroid on the phone, through its public interface.
+   - `Sync.java` is the counterpart of `engine.py`, `AnkiDroid.java` the only file that knows AnkiDroid's interface. `android/README.md` lists AnkiDroid's quirks.
+   - It has no conversion rules of its own: the build copies `web/apkg.js` and `web/convert.js` from the plugin and runs them in a hidden WebView. `AndroidCardsTests` in `test_kindle_anki_addon.py` requires the same cards as the add-on.
+   - **A change to the protocol or to the review rules must be made in the add-on and in the app.**
 
 Plugin tests are mostly **static contract checks**: `test_kindle_plugin.py` asserts that specific strings and tokens appear in the Lua sources. When you rename a UI string, i18n key, or code idiom, update those assertions on purpose. Runtime Lua coverage comes from the harnesses in `tests/lua_harness/` (web server, card screens and navigation, pack validation and summaries, zip guards, study day, AI requests), which stub KOReader modules and are driven by the `test_kindle_*_lua.py` files.

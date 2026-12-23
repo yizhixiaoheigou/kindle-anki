@@ -11,6 +11,8 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   unchanged. The protocol is open to other devices
   ([docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md)).
 
+- Android app: the Kindle syncs with AnkiDroid on your phone, with no computer
+  and no AnkiWeb account ([docs/ANDROID.md](docs/ANDROID.md)).
 - Anki that is always on, for a NAS: `anki-server/` runs the official Anki with
   the add-on in a container ([docs/ANKI_ON_NAS.md](docs/ANKI_ON_NAS.md)).
 - Anki's default export works as it is: both converters read the new `.apkg`

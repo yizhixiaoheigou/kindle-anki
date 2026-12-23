@@ -35,7 +35,16 @@ project's `tools/anki_importer.py`, licensed under the MIT License:
 - The KOReader plugin (`plugin/kindleanki.koplugin/`) runs inside
   [KOReader](https://github.com/koreader/koreader) (AGPL-3.0-or-later). It
   contains no KOReader source code and is itself licensed AGPL-3.0-or-later
-  (see `plugin/kindleanki.koplugin/LICENSE`). All other project code is MIT.
+  (see `plugin/kindleanki.koplugin/LICENSE`).
+- The Anki add-on (`anki-addon/`) runs inside [Anki](https://github.com/ankitects/anki)
+  (AGPL-3.0-or-later) and is licensed AGPL-3.0-or-later. The container in
+  `anki-server/` installs Anki from its official packages.
+- The Android app (`android/`) uses the public interface of
+  [AnkiDroid](https://github.com/ankidroid/Anki-Android), contains none of its
+  code, and is licensed AGPL-3.0-or-later. `android/gradlew`,
+  `android/gradlew.bat` and `android/gradle/wrapper/` are the Gradle wrapper
+  (Apache-2.0).
+- All other project code is MIT.
 - `Anki` and `Kindle` are trademarks of their respective owners. This project
-  is not affiliated with, endorsed by, or sponsored by Anki (Ankitects), Amazon,
-  or the KOReader project.
+  is not affiliated with, endorsed by, or sponsored by Anki (Ankitects),
+  AnkiDroid, Amazon, or the KOReader project.

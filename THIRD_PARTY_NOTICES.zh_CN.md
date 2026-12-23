@@ -18,6 +18,12 @@
 - KOReader 插件（`plugin/kindleanki.koplugin/`）运行于
   [KOReader](https://github.com/koreader/koreader)（AGPL-3.0-or-later）之中。
   插件本身不包含 KOReader 的源代码，并同样采用 AGPL-3.0-or-later 许可
-  （见 `plugin/kindleanki.koplugin/LICENSE`）。项目其余代码为 MIT。
-- `Anki` 与 `Kindle` 是各自所有者的商标。本项目与 Anki（Ankitects）、亚马逊、
+  （见 `plugin/kindleanki.koplugin/LICENSE`）。
+- Anki 插件（`anki-addon/`）运行于 [Anki](https://github.com/ankitects/anki)
+  （AGPL-3.0-or-later）之中，采用 AGPL-3.0-or-later 许可。`anki-server/` 的容器从官方安装包安装 Anki。
+- 安卓应用（`android/`）使用 [AnkiDroid](https://github.com/ankidroid/Anki-Android) 公开的接口，不包含
+  它的代码，采用 AGPL-3.0-or-later 许可。`android/gradlew`、`android/gradlew.bat` 和
+  `android/gradle/wrapper/` 是 Gradle wrapper（Apache-2.0）。
+- 项目其余代码为 MIT。
+- `Anki` 与 `Kindle` 是各自所有者的商标。本项目与 Anki（Ankitects）、AnkiDroid、亚马逊、
   KOReader 项目均无关联、背书或赞助关系。

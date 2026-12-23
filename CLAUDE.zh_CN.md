@@ -34,6 +34,9 @@ python3 packaging/build_standalone_html.py dist/release/Kindle-Anki-converter.ht
 ./packaging/make_release_zips.sh 0.2.0          # 插件 zip、这个 HTML 和 Anki 插件写到 dist/release/
 python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon   # 只生成 Anki 插件
 
+# 安卓应用（JDK 17 或更新，ANDROID_HOME 里要有 platform 36）
+cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug
+
 # 通过 Wi-Fi 把插件装到 Kindle（走 KOReader 自带的 SSH 服务，密钥登录）
 scripts/kindle-deploy.sh <kindle-ip>              # 装完在 KOReader 里 退出 → 重启 KOReader
 scripts/kindle-deploy.sh <kindle-ip> --crash-log  # 查看 koreader/crash.log 末尾
@@ -51,7 +54,7 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
 
 ## 架构
 
-项目分四部分，前三部分共用同一份契约——**包格式**（`docs/PACK_FORMAT.md`）：`name.kindle-anki.json` 加同名 `name.kindle-anki.media/`，打包成 `name.kindle-anki.zip`。
+项目分五部分，前三部分共用同一份契约——**包格式**（`docs/PACK_FORMAT.md`）：`name.kindle-anki.json` 加同名 `name.kindle-anki.media/`，打包成 `name.kindle-anki.zip`。
 
 1. **Python 转换器（`tools/`，Python 标准库）。** `kindle_apkg.py` 读取 `.apkg` 里的 SQLite 集合，旧格式和 Anki 默认的新格式都能读（zstd 由自己写的 `kindle_zstd.py` 解压）。`kindle_anki_importer.py` 把笔记映射成卡片：Basic 类笔记变成 `short_answer`，带 `||` 选项字段的笔记变成 `choice`，填空笔记（模型 `type` 为 1）按填空编号各变成一张 `short_answer`；它还提供驱动字段映射的 `inspect_apkg`。`kindle_cards.py` 定义标准包结构（`FORMAT_NAME = "kindle-anki"`）。`kindle_bundle.py` 写出 JSON、媒体目录和 zip，并去掉 `ai.api_key`。`kindle_import_app.py` 是 Tk 窗口，视觉常量在 `kindle_import_ui.py`；它还运行 `kindle_pack_server.py`（插件拉取用的 `:8766` 局域网服务），并负责 4 位配对码的 AI 设置配对。测试模块把 `tools/` 加进 `sys.path`，直接按模块名导入。
 
@@ -72,5 +75,10 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
    - `service.py` 决定一次同步的先后顺序，`server.py` 是带配对的 `:8768` HTTP 服务，`gui.py` 是 Anki 里的菜单和窗口。只有 `gui.py` 引用 `aqt`。
    - `anki-server/` 是给 NAS 用的容器，里面是官方桌面版 Anki 加这个插件。根目录的 `.dockerignore` 列出构建时能看到的文件：插件要用 `tools/` 里的新文件不用改它，要用别处的文件就得加进去。
    - `ankisync.lua`：在 `/mnt/us/kindle-anki/sync` 下保存 `deck-<id>.json` 和 `outbox.jsonl`；Anki 答复过的成绩才会从 outbox 删除。它从不排期。
+
+5. **安卓应用（`android/`，Java，没有第三方库，AGPL）。** 用手机里的 AnkiDroid 提供同一套协议，走它公开的接口。
+   - `Sync.java` 对应 `engine.py`；只有 `AnkiDroid.java` 知道 AnkiDroid 的接口。AnkiDroid 的各种怪脾气记在 `android/README.zh_CN.md`。
+   - 它没有自己的转换规则：编译时从 KOReader 插件复制 `web/apkg.js` 和 `web/convert.js`，在不显示的 WebView 里运行。`test_kindle_anki_addon.py` 里的 `AndroidCardsTests` 要求卡片和 Anki 插件生成的一致。
+   - **改协议或登记成绩的规则时，Anki 插件和安卓应用必须一起改。**
 
 插件测试大多是**静态契约检查**：`test_kindle_plugin.py` 断言 Lua 源码里出现特定字符串和写法。改 UI 文案、i18n 键或代码写法时，要有意识地同步更新这些断言。Lua 运行时覆盖来自 `tests/lua_harness/` 下的测试脚本（Web 服务、卡片界面与导航、卡包校验与统计、zip 防护、学习日、AI 请求），它们打桩 KOReader 模块，由各个 `test_kindle_*_lua.py` 驱动。

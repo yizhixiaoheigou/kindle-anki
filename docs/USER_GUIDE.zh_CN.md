@@ -154,7 +154,8 @@ Kindle ⇄ 电脑或 NAS 上的 Anki ⇄ AnkiWeb ⇄ 手机。Anki 里的配套�
 5. 在 Kindle 上：**工具 → Kindle Anki → 与 Anki 同步 → 连接**，填地址和配对码。
 6. 选牌组（选了上级牌组，子牌组会一起取），点「选好了，现在取卡」。
 
-电脑经常关机的话，可以让 NAS 替 Kindle 开着一个 Anki：[ANKI_ON_NAS.zh_CN.md](ANKI_ON_NAS.zh_CN.md)。
+电脑经常关机的话，Kindle 可以改和安卓手机里的 AnkiDroid 同步（[ANDROID.zh_CN.md](ANDROID.zh_CN.md)），
+也可以让 NAS 替它开着一个 Anki（[ANKI_ON_NAS.zh_CN.md](ANKI_ON_NAS.zh_CN.md)）。
 
 以后电脑的地址变了：**与 Anki 同步 → 改地址或重新连接**，填新地址，配对码留空。
 

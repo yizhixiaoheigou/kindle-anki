@@ -4,17 +4,18 @@
 
 # Kindle Anki — agent 说明
 
-独立的 KOReader 插件、`.apkg` 转换器和 Anki 同步插件。不是 ESP32 固件。不是 AnkiWeb。
+独立的 KOReader 插件、`.apkg` 转换器、Anki 同步插件和安卓应用。不是 ESP32 固件。不是 AnkiWeb。
 
 ## 产品边界
 
 - 浏览器（手机/电脑）或桌面电脑转 `.apkg`。插件不解包 Anki 文件，只接收转换好的卡包。
 - 导入的卡包，进度只留在 Kindle。
-- 和 Anki 同步一律经过官方 Anki：我们的插件（`anki-addon/`）装在官方 Anki 里，在局域网
-  （`:8768`）给配对过的设备发卡，并用 Anki 自己的调度算法登记成绩。与 AnkiWeb 的通信由 Anki 自己完成。
+- 和 Anki 同步一律经过官方 Anki 或 AnkiDroid：我们的插件（`anki-addon/`）装在 Anki 里，我们的应用
+  （`android/`）走 AnkiDroid 公开的接口。两者都在局域网（`:8768`）给配对过的设备发卡，并用 Anki 自己的
+  调度算法登记成绩。与 AnkiWeb 的通信由 Anki 和 AnkiDroid 自己完成。
 - KOReader 插件、固件或我们的任何程序都不直连 AnkiWeb，也不索要 AnkiWeb 账号密码：它的条款只允许
   Anki、AnkiMobile、AnkiDroid、AnkiUniversal。
-- 设备协议（`docs/SYNC_PROTOCOL.md`）不限于 Kindle；调度和卡片渲染都放在 Anki 插件里，小设备才能接入。
+- 设备协议（`docs/SYNC_PROTOCOL.md`）不限于 Kindle；调度和卡片渲染都放在 Anki 这一侧，小设备才能接入。
 - 不要把 API key 写进卡包 JSON。密钥只放 KOReader 插件设置。
 - 局域网卡包服务器（`:8766`）和 Kindle 端浏览器导入页（`:8767`）无认证，只建议家里 Wi-Fi。
 - 双读旧路径 `/mnt/us/folo-anki/` 和 `foloanki.koplugin`。不要自动删除。不要回写已有卡包 JSON。

@@ -4,11 +4,13 @@
 
 # Kindle Anki 同步协议
 
-设备怎样从用户自己的 Anki 取卡、再把成绩交回去。`anki-addon/` 里的插件是服务端，KOReader 插件的
-`ankisync.lua` 是其中一个客户端。协议不限于 Kindle：能发 HTTP 请求、能解析 JSON 的设备都能用。
+设备怎样从用户自己的 Anki 取卡、再把成绩交回去。服务端有两种：
+`anki-addon/` 里的插件，装在电脑或 NAS 的 Anki 里；`android/` 里的应用，在手机上和 AnkiDroid 配合。KOReader
+插件的 `ankisync.lua` 是其中一个客户端，不需要知道对面是哪一种。协议不限于 Kindle：能发 HTTP 请求、能解析 JSON 的设备都能用。
 
 ```
 设备  ⇄  官方 Anki 里的插件  ⇄  AnkiWeb  ⇄  手机
+设备  ⇄  安卓应用 ⇄ AnkiDroid ⇄  AnkiWeb  ⇄  电脑
    本协议              Anki 自己的同步
 ```
 
@@ -31,6 +33,7 @@
 | `wrong_code` | 403 | 配对码不对 |
 | `other_profile` | 409 | Anki 打开的是另一个用户，成绩要留着 |
 | `anki_busy` | 503 | 没有打开用户，或 Anki 没有及时回应 |
+| `phone_not_ready` | 503 | 手机：没装 AnkiDroid，或没有允许访问；应用里会说明是哪一种 |
 | `protocol` | 400 | 需要更新设备或插件 |
 | `bad_request`、`too_large` | 4xx | 请求无法使用 |
 | `not_found` | 404 | 没有这个地址或图片 |
@@ -97,7 +100,8 @@
 ```
 
 `ankiweb`：`ok`；`off`（Anki 没有登录）；`failed`（没联网或被 AnkiWeb 拒绝）；`full_sync_needed`
-（需要用户在 Anki 里点「同步」并选择保留哪一边）。四种情况下成绩都已进入 Anki，只是手机要晚一点才看到。
+（需要用户在 Anki 里点「同步」并选择保留哪一边）；`later`（手机：成绩已在 AnkiDroid 里，等它下次自己同步时
+再传出去）。五种情况下成绩都已进入 Anki，只是其他设备要晚一点才看到。
 
 `results` 对每条成绩给出一个结果：
 
@@ -138,4 +142,5 @@ Anki 重启后，要先同步一次再取图片。
 - 用 Anki 自己的排期（SM-2 或 FSRS，看用户用哪个）登记，并保留实际作答时间。
 - 前几天的成绩从那一天起算，不占用今天的额度。
 - 时间在未来，或早于该卡上次复习的，改用同步时的时间。
-- 插件把每条成绩的 `uid` 记在自己的 `user_files` 里，更新插件时 Anki 会保留这个文件夹。
+- 手机上的 AnkiDroid 只接受当前时间，所以成绩都按同步那一刻登记；并且把凌晨 4 点当作一天的结束。
+- 插件把每条成绩的 `uid` 记在自己的 `user_files` 里，更新插件时 Anki 会保留这个文件夹。手机应用记在自己的存储里。

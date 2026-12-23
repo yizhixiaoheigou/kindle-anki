@@ -11,8 +11,8 @@ choice, and cloze, with images) on a jailbroken Kindle. Scan a QR code on the Ki
 with your phone, pick the `.apkg` in the page that opens, and the converted
 pack lands on the Kindle. Progress on imported packs stays on the Kindle.
 
-Already using Anki? Install the add-on in Anki, and the Kindle studies your own
-decks and hands the reviews back ([Sync with your own Anki](#sync-with-your-own-anki)).
+Already using Anki or AnkiDroid? The Kindle can study your own decks and hand
+the reviews back ([Sync with your own Anki](#sync-with-your-own-anki)).
 
 **Not official Anki. Never connects to AnkiWeb itself. Not an Amazon product. Not an
 official KOReader plugin.**
@@ -101,13 +101,23 @@ Developers can still run the Python converter from source:
 
 ## Sync with your own Anki
 
-New and not released yet; build the add-on with
-`python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon`.
+New and not released yet.
 
-You need Anki 23.10 or newer open on a computer or NAS on the same home Wi-Fi.
+Something on your home Wi-Fi has to hold your cards. Pick one; the Kindle side
+is the same for all:
 
-1. Double-click the `.ankiaddon` file and restart Anki. Back up first:
-   **File → Export**, format `.colpkg`.
+| You have | Use |
+|---|---|
+| An Android phone with AnkiDroid | The Kindle Anki app on the phone: [docs/ANDROID.md](docs/ANDROID.md). No computer needed. |
+| A Mac, Windows or Linux computer | The add-on in Anki, below |
+| A NAS or another machine that is always on | Anki in a container: [docs/ANKI_ON_NAS.md](docs/ANKI_ON_NAS.md) |
+| Only an iPhone | A computer or NAS, with AnkiWeb in between: Anki on the iPhone lets no other app in |
+
+On a computer, with Anki 23.10 or newer:
+
+1. Back up: **File → Export**, format `.colpkg`. Then double-click the
+   `.ankiaddon` file (`python3 packaging/build_anki_addon.py
+   kindle-anki-sync.ankiaddon` makes it) and restart Anki.
 2. In Anki: **Tools → Kindle Anki Sync… → Pair a new device**.
 3. On the Kindle: **Tools → Kindle Anki → Sync with Anki**. Enter the address
    and code Anki shows, then choose decks.
@@ -169,6 +179,6 @@ Sync protocol, for other devices too: [docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL
 ## License
 
 MIT. Copyright (c) 2026 yizhixiaoheigou. The KOReader plugin
-(`plugin/kindleanki.koplugin/`) is licensed AGPL-3.0-or-later, like KOReader
-itself. Third-party code and trademark notes:
+(`plugin/kindleanki.koplugin/`), the Anki add-on (`anki-addon/`) and the Android
+app (`android/`) are licensed AGPL-3.0-or-later. Third-party code and trademark notes:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

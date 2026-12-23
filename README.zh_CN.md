@@ -9,7 +9,7 @@
 在越狱 Kindle 的 KOReader 里刷 Anki `.apkg`（简答、选择、填空，含图片）。用手机扫 Kindle 上的
 二维码，在打开的网页里选 `.apkg`，转换好的卡包直接落到 Kindle。导入的卡包进度只留在 Kindle。
 
-已经在用 Anki？在 Anki 里装上配套插件，Kindle 就能直接刷你自己的牌组，并把成绩交回 Anki
+已经在用 Anki 或 AnkiDroid？Kindle 可以直接刷你自己的牌组，并把成绩交回去
 （见[与自己的 Anki 同步](#与自己的-anki-同步)）。
 
 **不是官方 Anki。自己从不连接 AnkiWeb。不是亚马逊产品。不是 KOReader 官方插件。**
@@ -85,11 +85,21 @@ Python 3），或 `desktop/Kindle-Anki-Import.command` / `.bat`。它另外提�
 
 ## 与自己的 Anki 同步
 
-新功能，还没有发布；插件文件用 `python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon` 生成。
+新功能，还没有发布。
 
-需要一台和 Kindle 在同一个家里 Wi-Fi 的电脑或 NAS，上面开着 Anki 23.10 或更新版本。
+家里的 Wi-Fi 上要有一台设备放着你的卡片。选一种就行，Kindle 上的操作都一样：
 
-1. 先备份：Anki 里 **文件 → 导出**，格式选 `.colpkg`。再双击 `.ankiaddon` 文件安装，重启 Anki。
+| 你有 | 用什么 |
+|---|---|
+| 装了 AnkiDroid 的安卓手机 | 手机上装 Kindle Anki 应用：[docs/ANDROID.zh_CN.md](docs/ANDROID.zh_CN.md)。不用开电脑。 |
+| Mac、Windows 或 Linux 电脑 | 在 Anki 里装插件，见下 |
+| NAS 或其他一直开着的机器 | 用容器运行 Anki：[docs/ANKI_ON_NAS.zh_CN.md](docs/ANKI_ON_NAS.zh_CN.md) |
+| 只有 iPhone | 用电脑或 NAS，经 AnkiWeb 中转：iPhone 上的 Anki 不让别的应用接入 |
+
+用电脑时，需要 Anki 23.10 或更新版本：
+
+1. 先备份：Anki 里 **文件 → 导出**，格式选 `.colpkg`。再双击 `.ankiaddon` 文件安装，重启 Anki。插件文件用
+   `python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon` 生成。
 2. 在 Anki 里：**工具 → Kindle 同步… → 配对新设备**。
 3. 在 Kindle 上：**工具 → Kindle Anki → 与 Anki 同步**，填 Anki 显示的地址和配对码，再选牌组。
 
@@ -142,5 +152,5 @@ python3 -m unittest discover -s tests -p 'test_kindle_*.py'
 ## 许可证
 
 MIT。Copyright (c) 2026 yizhixiaoheigou。KOReader 插件
-（`plugin/kindleanki.koplugin/`）与 KOReader 本体一致，采用 AGPL-3.0-or-later。
+（`plugin/kindleanki.koplugin/`）、Anki 插件（`anki-addon/`）和安卓应用（`android/`）采用 AGPL-3.0-or-later。
 第三方代码与商标说明：[THIRD_PARTY_NOTICES.zh_CN.md](THIRD_PARTY_NOTICES.zh_CN.md)。

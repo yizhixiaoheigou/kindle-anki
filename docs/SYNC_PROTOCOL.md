@@ -5,12 +5,14 @@
 # Kindle Anki sync protocol
 
 How a device gets cards from, and returns reviews to, the owner's own Anki.
-The add-on in `anki-addon/` is the server; the KOReader plugin's
-`ankisync.lua` is one client. Nothing here is Kindle-specific: any device
+There are two servers: the add-on in `anki-addon/`, inside Anki on a computer
+or NAS, and the app in `android/`, next to AnkiDroid on a phone. The KOReader
+plugin's `ankisync.lua` is one client and need not know which it talks to. Nothing here is Kindle-specific: any device
 that can make an HTTP request and parse JSON can use it.
 
 ```
 device  ⇄  add-on inside official Anki  ⇄  AnkiWeb  ⇄  phone
+device  ⇄  Android app  ⇄  AnkiDroid    ⇄  AnkiWeb  ⇄  computer
      this protocol                 Anki's own sync
 ```
 
@@ -37,6 +39,7 @@ which button was pressed.
 | `wrong_code` | 403 | code does not match |
 | `other_profile` | 409 | Anki has a different profile open: keep the reviews |
 | `anki_busy` | 503 | no profile open, or Anki did not answer in time |
+| `phone_not_ready` | 503 | phone: AnkiDroid is missing, or access to it is not allowed; the app says which |
 | `protocol` | 400 | update the device or the add-on |
 | `bad_request`, `too_large` | 4xx | unusable request |
 | `not_found` | 404 | unknown address or image |
@@ -108,7 +111,9 @@ more: allow 180 seconds of silence.
 
 `ankiweb`: `ok`; `off` (Anki is not logged in); `failed` (offline, or AnkiWeb
 refused); `full_sync_needed` (the owner must click Sync in Anki and choose a
-side). The reviews are in Anki in all four cases; only the phone has to wait.
+side); `later` (phone: AnkiDroid holds the reviews and passes them on at its
+next own sync). The reviews are in Anki in all five cases; only the other
+devices have to wait.
 
 `results` has one entry per review:
 
@@ -158,5 +163,7 @@ long side. After Anki restarts, sync before asking for images.
   use up today's limits.
 - A time in the future, or before the card's last review, is replaced by the
   time of the sync.
+- On the phone, AnkiDroid takes no other time than now, so every review counts
+  for the moment of the sync, and the day is taken to end at 4:00.
 - The add-on keeps the `uid` of each review in its `user_files`, which Anki
-  preserves when the add-on is updated.
+  preserves when the add-on is updated. The app keeps them in its own storage.

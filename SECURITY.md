@@ -40,6 +40,12 @@
   who can listen on the Wi-Fi can read the cards and the token: home Wi-Fi
   only, and never forward port 8768 to the internet. Remove a lost device in
   **Tools → Kindle Anki Sync…**.
+- The Android app binds the same port on the phone while **Let the Kindle
+  sync** is on, on whatever Wi-Fi the phone has joined. Pairing, tokens and
+  what a paired device may do are the same as for the add-on. It can read your
+  whole AnkiDroid collection, and the shared `AnkiDroid` folder if you pick it;
+  Android asks you for both. It makes no connections of its own. Switch it off
+  on Wi-Fi you do not trust. Remove a lost device in the app.
 - AI requests to an `https://` endpoint are encrypted, but the server
   certificate is not verified: KOReader's TLS library defaults to no
   verification and ships no CA bundle. On a network you do not trust, a
