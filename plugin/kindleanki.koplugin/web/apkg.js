@@ -1,11 +1,12 @@
 /*
  * Low-level .apkg reading helpers for the browser converter: a zip reader,
- * a zip writer, a minimal read-only SQLite parser, and image size sniffing.
+ * a zip writer, a zstd decoder, a minimal read-only SQLite parser, and image
+ * size sniffing.
  *
  * No external dependencies. Zip decompression uses the standard
- * DecompressionStream; the SQLite side only decodes what the legacy Anki
- * collection contains (plain rowid tables), which mirrors what the desktop
- * Python importer reads through sqlite3.
+ * DecompressionStream; the SQLite side only decodes whole tables, with and
+ * without rowids, which mirrors what the desktop Python importer reads
+ * through sqlite3.
  *
  * Exposed as window.KindleApkg in the browser, module.exports under Node.
  */
@@ -90,6 +91,468 @@
             crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
         }
         return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    // ------------------------------------------------------------------
+    // Zstandard decompression, written from RFC 8878 (same decoder as
+    // tools/kindle_zstd.py). Anki's default export compresses the collection,
+    // the media list and every media file with it, and browsers cannot.
+    // Dictionaries are not supported, and an optional content checksum is
+    // skipped: the zip entry around the data already has a CRC.
+    // ------------------------------------------------------------------
+
+    var ZSTD_MAX_BLOCK = 128 * 1024;
+
+    function damaged(what) {
+        unsupported("damaged zstd " + what);
+    }
+
+    // [base, extra bits] per code. Codes below `first` stand for themselves.
+    function zstdLengths(first, base, longer) {
+        var list = [];
+        for (var i = 0; i < first; i++) list.push([base + i, 0]);
+        return list.concat(longer);
+    }
+    var ZSTD_LITERAL_LENGTHS = zstdLengths(16, 0, [
+        [16, 1], [18, 1], [20, 1], [22, 1], [24, 2], [28, 2], [32, 3], [40, 3], [48, 4],
+        [64, 6], [128, 7], [256, 8], [512, 9], [1024, 10], [2048, 11], [4096, 12],
+        [8192, 13], [16384, 14], [32768, 15], [65536, 16]]);
+    var ZSTD_MATCH_LENGTHS = zstdLengths(32, 3, [
+        [35, 1], [37, 1], [39, 1], [41, 1], [43, 2], [47, 2], [51, 3], [59, 3], [67, 4],
+        [83, 4], [99, 5], [131, 7], [259, 8], [515, 9], [1027, 10], [2051, 11], [4099, 12],
+        [8195, 13], [16387, 14], [32771, 15], [65539, 16]]);
+
+    function bitLength(value) {
+        return 32 - Math.clz32(value);
+    }
+
+    // `count` (up to 24) bits at bit `position`, lowest bit first; bytes past
+    // the end read as zero.
+    function bitsAt(bytes, position, count) {
+        var at = position >>> 3;
+        var word = (bytes[at] | (bytes[at + 1] << 8) |
+            (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> (position & 7);
+        return word & ((1 << count) - 1);
+    }
+
+    function fseTable(counts, accuracy) {
+        var size = 1 << accuracy;
+        var symbols = new Uint8Array(size);
+        var upcoming = [];
+        var high = size;
+        var symbol;
+        for (symbol = 0; symbol < counts.length; symbol++) {
+            if (counts[symbol] === -1) {
+                symbols[--high] = symbol;
+                upcoming.push(1);
+            } else {
+                upcoming.push(counts[symbol]);
+            }
+        }
+        var step = (size >> 1) + (size >> 3) + 3;
+        var position = 0;
+        for (symbol = 0; symbol < counts.length; symbol++) {
+            for (var i = 0; i < counts[symbol]; i++) {
+                symbols[position] = symbol;
+                do {
+                    position = (position + step) & (size - 1);
+                } while (position >= high);
+            }
+        }
+        if (position !== 0) damaged("table");
+        var bits = new Uint8Array(size);
+        var next = new Uint16Array(size);
+        for (var state = 0; state < size; state++) {
+            var number = upcoming[symbols[state]]++;
+            bits[state] = accuracy + 1 - bitLength(number);
+            next[state] = (number << bits[state]) - size;
+        }
+        return { symbols: symbols, bits: bits, next: next, accuracy: accuracy };
+    }
+
+    function repeated(pairs) {
+        var list = [];
+        pairs.forEach(function (pair) {
+            for (var i = 0; i < pair[1]; i++) list.push(pair[0]);
+        });
+        return list;
+    }
+    var ZSTD_PREDEFINED = {
+        literals: fseTable(repeated([[4, 1], [3, 1], [2, 11], [1, 3], [2, 9], [3, 1], [2, 1], [1, 5], [-1, 4]]), 6),
+        offsets: fseTable(repeated([[1, 6], [2, 3], [1, 15], [-1, 5]]), 5),
+        matches: fseTable(repeated([[1, 1], [4, 1], [3, 1], [2, 6], [1, 37], [-1, 7]]), 6),
+    };
+
+    function readFseTable(data, start, end, maxAccuracy, maxSymbol) {
+        var bytes = data.subarray(start, end);
+        var accuracy = bitsAt(bytes, 0, 4) + 5;
+        if (accuracy > maxAccuracy) damaged("table");
+        var position = 4;
+        var remaining = 1 << accuracy;
+        var counts = [];
+        while (remaining > 0) {
+            if (counts.length > maxSymbol) damaged("table");
+            // The value is 0..remaining+1; the smallest ones take one bit less.
+            var bits = bitLength(remaining + 1);
+            var value = bitsAt(bytes, position, bits);
+            var low = value & ((1 << (bits - 1)) - 1);
+            var spare = (1 << bits) - 2 - remaining;
+            if (low < spare) {
+                value = low;
+                position += bits - 1;
+            } else {
+                if (value !== low) value -= spare;
+                position += bits;
+            }
+            var count = value - 1;
+            counts.push(count);
+            remaining -= Math.abs(count);
+            if (count === 0) {
+                var repeat;
+                do {
+                    repeat = bitsAt(bytes, position, 2);
+                    position += 2;
+                    for (var i = 0; i < repeat; i++) counts.push(0);
+                } while (repeat === 3);
+            }
+        }
+        var offset = start + ((position + 7) >>> 3);
+        if (remaining < 0 || counts.length > maxSymbol + 1 || offset > end) damaged("table");
+        return { table: fseTable(counts, accuracy), offset: offset };
+    }
+
+    // A bit stream read from its last bit to its first. Bits before the
+    // start read as zero and leave `left` negative.
+    function BackwardBits(bytes) {
+        var last = bytes.length ? bytes[bytes.length - 1] : 0;
+        if (!last) damaged("bit stream");
+        this.bytes = bytes;
+        this.left = bytes.length * 8 - 9 + bitLength(last);
+    }
+    BackwardBits.prototype.peek = function (count) {
+        var position = this.left - count;
+        if (position >= 0) return bitsAt(this.bytes, position, count);
+        return this.left > 0 ? bitsAt(this.bytes, 0, this.left) << -position : 0;
+    };
+    BackwardBits.prototype.take = function (count) {
+        var value;
+        if (count > 24) {
+            value = this.take(count - 16) * 65536;
+            return value + this.take(16);
+        }
+        value = this.peek(count);
+        this.left -= count;
+        return value;
+    };
+
+    function huffmanWeights(data) {
+        // Weights written as an FSE stream read by two alternating states.
+        var read = readFseTable(data, 0, data.length, 6, 255);
+        var table = read.table;
+        var stream = new BackwardBits(data.subarray(read.offset));
+        var states = [stream.take(table.accuracy), stream.take(table.accuracy)];
+        if (stream.left < 0) damaged("weights");
+        var weights = [];
+        for (var turn = 0; ; turn = 1 - turn) {
+            var state = states[turn];
+            weights.push(table.symbols[state]);
+            if (weights.length > 254) damaged("weights");
+            if (stream.left < table.bits[state]) {
+                weights.push(table.symbols[states[1 - turn]]);
+                return weights;
+            }
+            states[turn] = table.next[state] + stream.take(table.bits[state]);
+        }
+    }
+
+    function readHuffmanTable(data, start, end) {
+        if (start >= end) damaged("literals");
+        var header = data[start];
+        var offset = start + 1;
+        var weights = [];
+        var i;
+        if (header < 128) {
+            if (offset + header > end) damaged("literals");
+            weights = huffmanWeights(data.subarray(offset, offset + header));
+            offset += header;
+        } else {
+            var count = header - 127;
+            if (offset + ((count + 1) >> 1) > end) damaged("literals");
+            for (i = 0; i < count; i++) {
+                var pair = data[offset + (i >> 1)];
+                weights.push(i & 1 ? pair & 15 : pair >> 4);
+            }
+            offset += (count + 1) >> 1;
+        }
+        var total = 0;
+        weights.forEach(function (weight) {
+            if (weight) total += 1 << (weight - 1);
+        });
+        var width = bitLength(total);
+        // The last weight is not written: it fills the table up to a power of two.
+        var missing = (1 << width) - total;
+        if (!total || width > 11 || (missing & (missing - 1))) damaged("weights");
+        weights.push(bitLength(missing));
+        var symbols = new Uint8Array(1 << width);
+        var lengths = new Uint8Array(1 << width);
+        var filled = 0;
+        for (var weight = 1; weight <= width; weight++) {
+            for (i = 0; i < weights.length; i++) {
+                if (weights[i] === weight) {
+                    var stop = filled + (1 << (weight - 1));
+                    symbols.fill(i, filled, stop);
+                    lengths.fill(width + 1 - weight, filled, stop);
+                    filled = stop;
+                }
+            }
+        }
+        if (filled !== 1 << width) damaged("weights");
+        return { symbols: symbols, lengths: lengths, width: width, offset: offset };
+    }
+
+    function huffmanStream(table, data, out, start, end) {
+        var stream = new BackwardBits(data);
+        for (var i = start; i < end; i++) {
+            var index = stream.peek(table.width);
+            out[i] = table.symbols[index];
+            stream.left -= table.lengths[index];
+        }
+        if (stream.left !== 0) damaged("literals");
+    }
+
+    function ZstdOutput(maxSize, expected) {
+        this.maxSize = maxSize;
+        this.bytes = new Uint8Array(Math.min(maxSize, Math.max(expected, 4096)));
+        this.length = 0;
+    }
+    ZstdOutput.prototype.reserve = function (extra) {
+        var needed = this.length + extra;
+        if (needed > this.maxSize) unsupported("too large to read");
+        if (needed > this.bytes.length) {
+            var larger = new Uint8Array(Math.min(this.maxSize, Math.max(needed, this.bytes.length * 2)));
+            larger.set(this.bytes.subarray(0, this.length));
+            this.bytes = larger;
+        }
+    };
+    ZstdOutput.prototype.append = function (bytes) {
+        this.reserve(bytes.length);
+        this.bytes.set(bytes, this.length);
+        this.length += bytes.length;
+    };
+    ZstdOutput.prototype.repeat = function (value, count) {
+        this.reserve(count);
+        this.bytes.fill(value, this.length, this.length + count);
+        this.length += count;
+    };
+
+    // What one block hands to the next inside a frame.
+    function ZstdFrame(out) {
+        this.out = out;
+        this.start = out.length;
+        this.huffman = null;
+        this.tables = {};
+        this.repeats = [1, 4, 8];
+    }
+
+    ZstdFrame.prototype.literals = function (data, start, end) {
+        var kind = data[start] & 3;
+        var format = (data[start] >> 2) & 3;
+        var size, offset, stop, literals;
+        if (kind < 2) { // raw, or one byte repeated
+            if (format === 1) {
+                size = (data[start] >> 4) | (data[start + 1] << 4);
+                offset = start + 2;
+            } else if (format === 3) {
+                size = (data[start] >> 4) | (data[start + 1] << 4) | (data[start + 2] << 12);
+                offset = start + 3;
+            } else {
+                size = data[start] >> 3;
+                offset = start + 1;
+            }
+            stop = offset + (kind === 0 ? size : 1);
+            if (!(stop <= end) || size > ZSTD_MAX_BLOCK) damaged("literals");
+            literals = kind === 0 ? data.subarray(offset, stop) : new Uint8Array(size).fill(data[offset]);
+            return { bytes: literals, offset: stop };
+        }
+        var header = Math.max(3, format + 2);
+        var bits = [10, 10, 14, 18][format];
+        if (start + header > end) damaged("literals");
+        var head = data.subarray(start, start + header);
+        size = bitsAt(head, 4, bits);
+        offset = start + header;
+        stop = offset + bitsAt(head, 4 + bits, bits);
+        if (stop > end || size > ZSTD_MAX_BLOCK) damaged("literals");
+        if (kind === 2) {
+            this.huffman = readHuffmanTable(data, offset, stop);
+            offset = this.huffman.offset;
+        }
+        if (!this.huffman) damaged("literals");
+        literals = new Uint8Array(size);
+        if (format === 0) {
+            huffmanStream(this.huffman, data.subarray(offset, stop), literals, 0, size);
+            return { bytes: literals, offset: stop };
+        }
+        var share = (size + 3) >> 2;
+        if (offset + 6 > stop || share * 3 > size) damaged("literals");
+        var cursor = offset + 6;
+        for (var i = 0; i < 4; i++) {
+            var following = i < 3 ? cursor + u16le(data, offset + i * 2) : stop;
+            if (following > stop) damaged("literals");
+            huffmanStream(this.huffman, data.subarray(cursor, following), literals,
+                share * i, i < 3 ? share * (i + 1) : size);
+            cursor = following;
+        }
+        return { bytes: literals, offset: stop };
+    };
+
+    ZstdFrame.prototype.table = function (name, mode, data, start, end, maxAccuracy, maxSymbol) {
+        if (mode === 0) {
+            this.tables[name] = ZSTD_PREDEFINED[name];
+        } else if (mode === 1) {
+            if (start >= end || data[start] > maxSymbol) damaged("sequences");
+            this.tables[name] = { symbols: [data[start]], bits: [0], next: [0], accuracy: 0 };
+            return start + 1;
+        } else if (mode === 2) {
+            var read = readFseTable(data, start, end, maxAccuracy, maxSymbol);
+            this.tables[name] = read.table;
+            return read.offset;
+        } else if (!this.tables[name]) {
+            damaged("sequences");
+        }
+        return start;
+    };
+
+    ZstdFrame.prototype.block = function (data, start, end) {
+        if (start >= end) damaged("block");
+        var literals = this.literals(data, start, end);
+        var offset = literals.offset;
+        if (offset >= end) damaged("block");
+        var count = data[offset++];
+        if (count === 255) {
+            count = u16le(data, offset) + 0x7F00;
+            offset += 2;
+        } else if (count >= 128) {
+            count = ((count - 128) << 8) + data[offset];
+            offset += 1;
+        }
+        if (count === 0) {
+            this.out.append(literals.bytes);
+            return;
+        }
+        if (offset >= end) damaged("sequences");
+        var modes = data[offset];
+        offset = this.table("literals", modes >> 6, data, offset + 1, end, 9, 35);
+        offset = this.table("offsets", (modes >> 4) & 3, data, offset, end, 8, 31);
+        offset = this.table("matches", (modes >> 2) & 3, data, offset, end, 9, 52);
+        this.sequences(data.subarray(offset, end), count, literals.bytes);
+    };
+
+    ZstdFrame.prototype.sequences = function (data, count, literals) {
+        var literalTable = this.tables.literals;
+        var offsetTable = this.tables.offsets;
+        var matchTable = this.tables.matches;
+        var stream = new BackwardBits(data);
+        var literalState = stream.take(literalTable.accuracy);
+        var offsetState = stream.take(offsetTable.accuracy);
+        var matchState = stream.take(matchTable.accuracy);
+        var repeats = this.repeats;
+        var out = this.out;
+        var used = 0;
+        // A block never holds more than this, so there is room for all of it.
+        var limit = out.length + ZSTD_MAX_BLOCK;
+        out.reserve(Math.min(ZSTD_MAX_BLOCK, out.maxSize - out.length));
+        for (;;) {
+            var code = offsetTable.symbols[offsetState];
+            var value = Math.pow(2, code) + stream.take(code);
+            var length = ZSTD_MATCH_LENGTHS[matchTable.symbols[matchState]];
+            var matchLength = length[0] + stream.take(length[1]);
+            length = ZSTD_LITERAL_LENGTHS[literalTable.symbols[literalState]];
+            var literalLength = length[0] + stream.take(length[1]);
+
+            var distance;
+            if (value > 3) {
+                distance = value - 3;
+                repeats[2] = repeats[1];
+                repeats[1] = repeats[0];
+                repeats[0] = distance;
+            } else {
+                if (literalLength === 0) value += 1;
+                distance = value === 4 ? repeats[0] - 1 : repeats[value - 1];
+                if (value > 2) repeats[2] = repeats[1];
+                if (value > 1) repeats[1] = repeats[0];
+                repeats[0] = distance;
+            }
+
+            var source = out.length + literalLength - distance;
+            var end = out.length + literalLength + matchLength;
+            if (distance < 1 || source < this.start || used + literalLength > literals.length ||
+                stream.left < 0 || end > limit) {
+                damaged("sequences");
+            }
+            if (end > out.maxSize) unsupported("too large to read");
+            var bytes = out.bytes;
+            var position = out.length;
+            for (var i = 0; i < literalLength; i++) bytes[position++] = literals[used++];
+            while (position < end) bytes[position++] = bytes[source++];
+            out.length = end;
+
+            if (--count === 0) break;
+            literalState = literalTable.next[literalState] + stream.take(literalTable.bits[literalState]);
+            matchState = matchTable.next[matchState] + stream.take(matchTable.bits[matchState]);
+            offsetState = offsetTable.next[offsetState] + stream.take(offsetTable.bits[offsetState]);
+        }
+        if (stream.left !== 0 || out.length + literals.length - used > limit) damaged("sequences");
+        out.append(literals.subarray(used));
+    };
+
+    // Decompress every frame in `data`; refuse to grow past `maxSize`.
+    function unzstd(data, maxSize) {
+        var out = new ZstdOutput(maxSize, data.length * 2);
+        var offset = 0;
+        var seen = false;
+        while (offset < data.length) {
+            var magic = data.length - offset >= 4 ? u32le(data, offset) : 0;
+            if (magic >>> 4 === 0x184D2A5 && data.length - offset >= 8) { // skippable frame
+                offset += 8 + u32le(data, offset + 4);
+                continue;
+            }
+            if (magic !== 0xFD2FB528 || data.length - offset < 6) unsupported("not zstd data");
+            seen = true;
+            var descriptor = data[offset + 4];
+            offset += 5;
+            var singleSegment = descriptor & 0x20;
+            if (descriptor & 0x08) unsupported("unknown zstd frame");
+            if (!singleSegment) offset += 1; // window size; the output stays in memory anyway
+            for (var d = [0, 1, 2, 4][descriptor & 3]; d > 0; d--) {
+                if (data[offset++]) unsupported("zstd dictionaries are not supported");
+            }
+            var sizeBytes = [singleSegment ? 1 : 0, 2, 4, 8][descriptor >> 6];
+            var declared = sizeBytes === 2 ? 256 : 0;
+            for (var s = 0; s < sizeBytes; s++) declared += data[offset++] * Math.pow(2, 8 * s);
+            var frame = new ZstdFrame(out);
+            for (var last = false; !last;) {
+                if (offset + 3 > data.length) unsupported("zstd data ends too early");
+                last = !!(data[offset] & 1);
+                var kind = (data[offset] >> 1) & 3;
+                var size = (data[offset] >> 3) | (data[offset + 1] << 5) | (data[offset + 2] << 13);
+                offset += 3;
+                var stop = offset + (kind === 1 ? 1 : size);
+                if (stop > data.length) unsupported("zstd data ends too early");
+                if (kind === 3 || size > ZSTD_MAX_BLOCK) damaged("block");
+                if (kind === 0) out.append(data.subarray(offset, stop));
+                else if (kind === 1) out.repeat(data[offset], size);
+                else frame.block(data, offset, stop);
+                offset = stop;
+            }
+            if (sizeBytes && out.length - frame.start !== declared) damaged("frame");
+            if (descriptor & 0x04) {
+                offset += 4;
+                if (offset > data.length) unsupported("zstd data ends too early");
+            }
+        }
+        if (!seen) unsupported("not zstd data");
+        // A copy when there is spare room, so that it is not kept in memory.
+        return out.length < out.bytes.length ? out.bytes.slice(0, out.length) : out.bytes;
     }
 
     // ------------------------------------------------------------------
@@ -423,12 +886,49 @@
         return row;
     }
 
-    function walkTableBtree(bytes, pageSize, reserved, pageNumber, visit) {
+    // One cell's record. Its start is in the page; a long one continues in a
+    // chain of overflow pages.
+    function readPayload(bytes, pageSize, usable, start, length, maxLocal) {
+        var localLength = length;
+        if (length > maxLocal) {
+            var minLocal = Math.floor((usable - 12) * 32 / 255) - 23;
+            var candidate = minLocal + ((length - minLocal) % (usable - 4));
+            localLength = candidate <= maxLocal ? candidate : minLocal;
+        }
+        if (localLength === length) {
+            return bytes.subarray(start, start + length);
+        }
+        var overflowPage = u32be(bytes, start + localLength);
+        var payload = new Uint8Array(length);
+        payload.set(bytes.subarray(start, start + localLength), 0);
+        var filled = localLength;
+        var hopGuard = 0;
+        while (filled < length) {
+            if (++hopGuard > 10000000 || overflowPage === 0) {
+                unsupported("corrupted sqlite overflow chain");
+            }
+            var overflowBase = (overflowPage - 1) * pageSize;
+            overflowPage = u32be(bytes, overflowBase);
+            var chunk = Math.min(usable - 4, length - filled);
+            payload.set(bytes.subarray(overflowBase + 4, overflowBase + 4 + chunk), filled);
+            filled += chunk;
+        }
+        return payload;
+    }
+
+    // Visit every record of a table: visit(rowid, payload), with a null rowid
+    // for a WITHOUT ROWID table, whose records sit in an index b-tree.
+    function walkBtree(bytes, pageSize, reserved, pageNumber, visit) {
         // Iterative walk with an explicit stack so hundred-thousand-row
         // collections cannot overflow the call stack.
         var usable = pageSize - reserved;
+        var maxIndexLocal = Math.floor((usable - 12) * 64 / 255) - 23;
         var stack = [pageNumber];
         var guard = 0;
+        function visitIndexCell(cell) {
+            var length = readVarint(bytes, cell);
+            visit(null, readPayload(bytes, pageSize, usable, length.next, Number(length.value), maxIndexLocal));
+        }
         while (stack.length) {
             if (++guard > 10000000) {
                 unsupported("sqlite table walk exceeded a sane page budget");
@@ -438,53 +938,32 @@
             var header = base + (page === 1 ? 100 : 0);
             var type = bytes[header];
             var cellCount = u16be(bytes, header + 3);
-            if (type === 0x05) { // interior table page
+            var c;
+            if (type === 0x05 || type === 0x02) { // interior page of a table or an index
                 var pointers = header + 12;
                 var children = [];
-                for (var c = 0; c < cellCount; c++) {
+                for (c = 0; c < cellCount; c++) {
                     var pointer = base + u16be(bytes, pointers + c * 2);
                     children.push(u32be(bytes, pointer));
+                    if (type === 0x02) {
+                        visitIndexCell(pointer + 4);
+                    }
                 }
                 children.push(u32be(bytes, header + 8));
                 for (var d = children.length - 1; d >= 0; d--) {
                     stack.push(children[d]);
                 }
-            } else if (type === 0x0D) { // leaf table page
-                var leafPointers = header + 8;
-                for (var l = 0; l < cellCount; l++) {
-                    var cell = base + u16be(bytes, leafPointers + l * 2);
-                    var payloadLength = Number(readVarint(bytes, cell).value);
-                    var afterLength = readVarint(bytes, cell).next;
-                    var rowid = readVarint(bytes, afterLength);
-                    var payloadStart = rowid.next;
-                    var maxLocal = usable - 35;
-                    var localLength = payloadLength;
-                    if (payloadLength > maxLocal) {
-                        var minLocal = Math.floor((usable - 12) * 32 / 255) - 23;
-                        var candidate = minLocal + ((payloadLength - minLocal) % (usable - 4));
-                        localLength = candidate <= maxLocal ? candidate : minLocal;
+            } else if (type === 0x0D || type === 0x0A) { // leaf page of a table or an index
+                for (c = 0; c < cellCount; c++) {
+                    var cell = base + u16be(bytes, header + 8 + c * 2);
+                    if (type === 0x0A) {
+                        visitIndexCell(cell);
+                        continue;
                     }
-                    var payload;
-                    if (localLength === payloadLength) {
-                        payload = bytes.subarray(payloadStart, payloadStart + payloadLength);
-                    } else {
-                        var overflowPage = u32be(bytes, payloadStart + localLength);
-                        payload = new Uint8Array(payloadLength);
-                        payload.set(bytes.subarray(payloadStart, payloadStart + localLength), 0);
-                        var filled = localLength;
-                        var hopGuard = 0;
-                        while (filled < payloadLength) {
-                            if (++hopGuard > 10000000 || overflowPage === 0) {
-                                unsupported("corrupted sqlite overflow chain");
-                            }
-                            var overflowBase = (overflowPage - 1) * pageSize;
-                            overflowPage = u32be(bytes, overflowBase);
-                            var chunk = Math.min(usable - 4, payloadLength - filled);
-                            payload.set(bytes.subarray(overflowBase + 4, overflowBase + 4 + chunk), filled);
-                            filled += chunk;
-                        }
-                    }
-                    visit(Number(rowid.value), payload);
+                    var length = readVarint(bytes, cell);
+                    var rowid = readVarint(bytes, length.next);
+                    visit(Number(rowid.value),
+                        readPayload(bytes, pageSize, usable, rowid.next, Number(length.value), usable - 35));
                 }
             } else {
                 unsupported("unexpected sqlite page type " + type);
@@ -536,7 +1015,7 @@
                 name: match[1] || match[2] || match[3] || match[4],
                 // A rowid-alias column stores NULL in the record; the real
                 // value lives in the b-tree cell's rowid.
-                isRowidAlias: /integer\s+primary\s+key/i.test(definition),
+                isRowidAlias: /\sinteger\s(?:.*\s)?primary\s+key/i.test(definition),
             });
         }
         return names;
@@ -569,7 +1048,7 @@
         }
         var self = this;
         var tables = {};
-        walkTableBtree(this.bytes, this.pageSize, this.reserved, 1, function (rowid, payload) {
+        walkBtree(this.bytes, this.pageSize, this.reserved, 1, function (rowid, payload) {
             var row = decodeRecord(payload);
             if (row.length >= 5 && row[0] === "table" && typeof row[4] === "string") {
                 tables[row[1]] = { rootPage: Number(row[3]), sql: row[4] };
@@ -586,7 +1065,7 @@
         }
         var columns = parseColumns(definition.sql);
         var rows = [];
-        walkTableBtree(this.bytes, this.pageSize, this.reserved, definition.rootPage, function (rowid, payload) {
+        walkBtree(this.bytes, this.pageSize, this.reserved, definition.rootPage, function (rowid, payload) {
             var values = decodeRecord(payload);
             var row = { rowid: rowid };
             for (var i = 0; i < columns.length; i++) {
@@ -596,9 +1075,13 @@
             }
             rows.push(row);
         });
-        // Without-rowid tables aside, cells arrive in rowid order already;
-        // the sort keeps the guarantee explicit for the col/notes/cards reads.
-        rows.sort(function (a, b) { return a.rowid - b.rowid; });
+        // Cells arrive in rowid order already; the sort keeps the guarantee
+        // explicit for the col/notes/cards reads. A WITHOUT ROWID table has no
+        // such order, and stores its key columns first: Anki declares them
+        // first too, so the names above still fit.
+        if (!/without\s+rowid\s*$/i.test(definition.sql)) {
+            rows.sort(function (a, b) { return a.rowid - b.rowid; });
+        }
         return { columns: columns.map(function (column) { return column.name; }), rows: rows };
     };
 
@@ -647,6 +1130,7 @@
         ZipWriter: ZipWriter,
         SQLite: SQLite,
         crc32: crc32,
+        unzstd: unzstd,
         imageDimensions: imageDimensions,
     };
 });

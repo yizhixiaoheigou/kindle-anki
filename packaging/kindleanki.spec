@@ -25,6 +25,7 @@ a = Analysis(
         "kindle_bundle",
         "kindle_cards",
         "kindle_pack_server",
+        "kindle_zstd",
         "kindle_import_ui",
     ],
     hookspath=[],

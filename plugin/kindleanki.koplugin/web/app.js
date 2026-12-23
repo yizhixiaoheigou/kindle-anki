@@ -49,13 +49,8 @@
         status.setAttribute("data-state", kind);
         status.textContent = message;
     }
-    // Same wording as new_format_* in tools/kindle_import_ui.py.
-    var NEW_FORMAT_TEXT = "这个 .apkg 是新版 Anki 格式，转换器读不了。在 Anki 里重新导出：" +
-        "选中牌组 → 导出 → 格式选 .apkg → 勾选「支持旧版本 Anki」" +
-        "（Support older Anki versions）→ 导出，再选新导出的文件。";
 
     function errorText(err) {
-        if (err && err.code === "new_format_export") return NEW_FORMAT_TEXT;
         if (err && err.report) return noCardsText(err.report);
         return (err && err.message) || String(err);
     }
@@ -337,11 +332,8 @@
                 $("step2").scrollIntoView({ block: "start", behavior: "smooth" });
             }).catch(function (err) {
                 $("file-name").textContent = "读不了这个文件。点这里换一个";
-                if (err && err.code === "new_format_export") {
-                    setError(NEW_FORMAT_TEXT);
-                } else {
-                    setError("读不了这个 .apkg：" + errorText(err) + "。导出时记得勾选「支持旧版本 Anki」。");
-                }
+                setError("读不了这个 .apkg：" + errorText(err) +
+                    "。在 Anki 里重新导出一次，勾上「支持旧版本 Anki」再试。");
             });
         };
         reader.onerror = function () {

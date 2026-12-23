@@ -30,18 +30,10 @@
     var MAX_OPTIONS = 64;
     var MAX_CARDS = 100000;
     var MAX_IMAGES_PER_CARD = 8;
-    var LEGACY_EXPORT_HINT =
-        'Re-export from Anki with "Support older Anki versions" enabled.';
 
     function AnkiError(message) {
         var error = new Error(message);
         error.name = "AnkiError";
-        return error;
-    }
-    // An .apkg exported without "Support older Anki versions".
-    function NewFormatError(message) {
-        var error = AnkiError(message);
-        error.code = "new_format_export";
         return error;
     }
     function PackageError(message) {
@@ -564,10 +556,7 @@
 
     function detectModels(rawModels, fieldMapping) {
         if (!rawModels || rawModels.trim() === "" || rawModels.trim() === "{}") {
-            throw NewFormatError(
-                "this export uses the newer Anki format (schema 18+), which is not " +
-                "supported by this first importer yet. Re-export with Anki's older " +
-                "format compatibility option.");
+            throw AnkiError("collection has no note types");
         }
         var raw;
         try {
@@ -792,17 +781,34 @@
         }
     }
 
+    // Anki's default export: everything zstd-compressed, the cards in
+    // collection.anki21b, and collection.anki2 only a placeholder note asking
+    // to update Anki. With "Support older Anki versions" none of this applies.
+    ApkgArchive.prototype.isCompressedExport = function () {
+        return this.zip.has("collection.anki21b") && !this.zip.has("collection.anki21");
+    };
+
+    // Read the collection, the media list or a media file, uncompressed.
+    ApkgArchive.prototype.readFile = function (name) {
+        var compressed = this.isCompressedExport();
+        return this.zip.read(name).then(function (bytes) {
+            if (!compressed) {
+                return bytes;
+            }
+            try {
+                return K.unzstd(bytes, K.MAX_ZIP_ENTRY_BYTES);
+            } catch (error) {
+                throw AnkiError("cannot decompress " + name + ": " + error.message);
+            }
+        });
+    };
+
     ApkgArchive.prototype.collectionName = function () {
-        // A new-format export keeps the real cards in the zstd-compressed
-        // collection.anki21b; its collection.anki2 is only a placeholder note
-        // asking to update Anki, so never fall back to it.
+        if (this.isCompressedExport()) {
+            return "collection.anki21b";
+        }
         if (this.zip.has("collection.anki21")) {
             return "collection.anki21";
-        }
-        if (this.zip.has("collection.anki21b")) {
-            throw NewFormatError(
-                "this .apkg uses the newer Anki export format (collection.anki21b), " +
-                "which the converter cannot read. " + LEGACY_EXPORT_HINT);
         }
         if (this.zip.has("collection.anki2")) {
             return "collection.anki2";
@@ -811,8 +817,7 @@
     };
 
     ApkgArchive.prototype.readCollection = function () {
-        var self = this;
-        return this.zip.read(this.collectionName()).then(function (bytes) {
+        return this.readFile(this.collectionName()).then(function (bytes) {
             try {
                 return new K.SQLite(bytes);
             } catch (error) {
@@ -821,29 +826,78 @@
         });
     };
 
+    // [number, value] of each field in a protobuf message: a number for a
+    // varint, bytes for text and nested messages.
+    function messageFields(data) {
+        var offset = 0;
+        var fields = [];
+        function varint() {
+            var value = 0;
+            for (var scale = 1, count = 0; count < 10; scale *= 128, count++) {
+                if (offset >= data.length) break;
+                var byte = data[offset++];
+                value += (byte & 0x7F) * scale;
+                if (byte < 0x80) return value;
+            }
+            throw AnkiError("damaged message in the Anki export");
+        }
+        while (offset < data.length) {
+            var tag = varint();
+            var kind = tag % 8;
+            var number = Math.floor(tag / 8);
+            if (kind === 0) {
+                fields.push([number, varint()]);
+                continue;
+            }
+            var size = kind === 2 ? varint() : kind === 1 ? 8 : kind === 5 ? 4 : Infinity;
+            if (offset + size > data.length) {
+                throw AnkiError("damaged message in the Anki export");
+            }
+            fields.push([number, data.subarray(offset, offset + size)]);
+            offset += size;
+        }
+        return fields;
+    }
+
+    function messageNumber(data, number, fallback) {
+        return messageFields(data).reduce(function (found, field) {
+            return field[0] === number && typeof field[1] === "number" ? field[1] : found;
+        }, fallback);
+    }
+
+    function messageText(data, number) {
+        return messageFields(data).reduce(function (found, field) {
+            return field[0] === number && typeof field[1] !== "number"
+                ? new TextDecoder("utf-8").decode(field[1]) : found;
+        }, "");
+    }
+
     ApkgArchive.prototype.mediaCatalog = function () {
         if (this._mediaCatalog) {
             return this._mediaCatalog;
         }
-        this._mediaCatalog = this.zip.read("media").then(function (bytes) {
-            var raw;
-            try {
-                raw = JSON.parse(new TextDecoder("utf-8").decode(bytes));
-            } catch (error) {
-                return {};
+        var compressed = this.isCompressedExport();
+        this._mediaCatalog = this.readFile("media").then(function (bytes) {
+            if (compressed) {
+                return messageFields(bytes).filter(function (field) {
+                    return field[0] === 1 && typeof field[1] !== "number";
+                }).map(function (field, index) {
+                    return [String(messageNumber(field[1], 255, index)), messageText(field[1], 1)];
+                });
             }
+            var raw = JSON.parse(new TextDecoder("utf-8").decode(bytes));
             if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
-                return {};
+                return [];
             }
-            return raw;
-        }).catch(function () {
-            return {};
-        }).then(function (raw) {
-            var entries = [];
-            Object.keys(raw).forEach(function (archiveName) {
-                entries.push([archiveName, decodeEntities(String(raw[archiveName]))]);
+            return Object.keys(raw).map(function (archiveName) {
+                return [archiveName, String(raw[archiveName])];
             });
-            return entries;
+        }).catch(function () {
+            return [];
+        }).then(function (entries) {
+            return entries.map(function (entry) {
+                return [entry[0], decodeEntities(entry[1])];
+            });
         });
         // Filter to entries that really exist in the archive, then allocate
         // unique output names against the full set up front so a deduplicated
@@ -902,7 +956,7 @@
         });
         return Object.keys(refsByName).sort().reduce(function (previous, name) {
             return previous.then(function () {
-                return archive.zip.read(archiveNames[name]).then(sniffDimensions, function () {
+                return archive.readFile(archiveNames[name]).then(sniffDimensions, function () {
                     return sniffDimensions(new Uint8Array(0));
                 }).then(function (dimensions) {
                     refsByName[name].forEach(function (ref) {
@@ -1196,7 +1250,40 @@
     // inspect / import
     // ------------------------------------------------------------------
 
+    // The note types and decks as the JSON that older collections keep in
+    // col. Newer collections have tables for them; only what the converter
+    // uses is translated.
+    function readNewTables(database) {
+        var models = {};
+        function byOrd(name) {
+            var table = database.table(name);
+            return table ? table.rows.sort(function (a, b) { return a.ord - b.ord; }) : [];
+        }
+        database.table("notetypes").rows.forEach(function (row) {
+            models[row.id] = {
+                id: row.id, name: row.name, type: messageNumber(row.config, 1, 0), flds: [], tmpls: [],
+            };
+        });
+        byOrd("fields").forEach(function (row) {
+            if (models[row.ntid]) models[row.ntid].flds.push({ name: row.name });
+        });
+        byOrd("templates").forEach(function (row) {
+            if (models[row.ntid]) {
+                models[row.ntid].tmpls.push({ ord: row.ord, qfmt: messageText(row.config, 1) });
+            }
+        });
+        var decks = {};
+        var deckTable = database.table("decks");
+        (deckTable ? deckTable.rows : []).forEach(function (row) {
+            decks[row.id] = { id: row.id, name: String(row.name).replace(/\x1f/g, "::") };
+        });
+        return { modelsText: JSON.stringify(models), decks: decks, decksError: false };
+    }
+
     function readCollectionJson(database) {
+        if (database.master().notetypes) {
+            return readNewTables(database);
+        }
         var col = database.table("col");
         if (!col) {
             throw AnkiError("collection database is missing the col table: missing col table");
@@ -2031,7 +2118,7 @@
             names.forEach(function (name) {
                 var asset = byOutputName[name];
                 if (asset) {
-                    reads.push(archive.zip.read(asset.archiveName).then(function (data) {
+                    reads.push(archive.readFile(asset.archiveName).then(function (data) {
                         return { name: name, data: data };
                     }));
                 }

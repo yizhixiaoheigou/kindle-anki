@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert legacy Anki ``.apkg`` exports into a Kindle/KOReader pack.
+"""Convert Anki ``.apkg`` exports into a Kindle/KOReader pack.
 
 This importer intentionally handles the two first Kindle card families:
 Basic-style front/back notes become short-answer cards, while note types with
@@ -20,20 +20,22 @@ from pathlib import Path
 import re
 import sqlite3
 import zipfile
+import zlib
 from typing import Any, Iterable
 from urllib.parse import unquote
 
 from kindle_apkg import (
     AnkiImportError,
     MAX_ZIP_ENTRY_BYTES,
-    NewFormatExportError,
     NoImportableCardsError,
     _card_text,
     _deck_name,
     _extract_field,
     _parse_tags,
     _read_collection,
-    read_checked,
+    read_export_file,
+    read_media_list,
+    read_models_and_decks,
 )
 from kindle_cards import (
     FORMAT_NAME,
@@ -287,11 +289,7 @@ def _models(
     field_mapping: dict[str, Any] | None = None,
 ) -> tuple[dict[int, KindleModel], list[str]]:
     if not raw_models or raw_models.strip() in {"", "{}"}:
-        raise NewFormatExportError(
-            "this export uses the newer Anki format (schema 18+), which is not "
-            "supported by this first importer yet. Re-export with Anki's older "
-            "format compatibility option."
-        )
+        raise AnkiImportError("collection has no note types")
     try:
         raw = json.loads(raw_models)
     except json.JSONDecodeError as exc:
@@ -510,16 +508,9 @@ def _image_dimensions(data: bytes) -> tuple[int, int] | None:
 def _media_catalog(apkg_path: Path) -> dict[str, dict[str, Any]]:
     try:
         with zipfile.ZipFile(apkg_path) as archive:
-            archive_names = set(archive.namelist())
-            if "media" not in archive_names:
-                return {}
-            raw = json.loads(read_checked(archive, "media").decode("utf-8"))
-            if not isinstance(raw, dict):
-                return {}
             raw_items = [
-                (str(archive_name), html.unescape(str(source_name)))
-                for archive_name, source_name in raw.items()
-                if str(archive_name) in archive_names
+                (archive_name, html.unescape(source_name))
+                for archive_name, source_name in read_media_list(archive)
             ]
             # Allocate unique output names against the full name set up front so
             # a deduplicated name can never collide with a later real name.
@@ -533,20 +524,37 @@ def _media_catalog(apkg_path: Path) -> dict[str, dict[str, Any]]:
                     candidate = f"{Path(base).stem}_{counter}{Path(base).suffix}"
                 taken.add(candidate)
                 final_names.append(candidate)
-            catalog: dict[str, dict[str, Any]] = {}
-            for (archive_name, source_name), safe_name in zip(raw_items, final_names):
-                dimensions = _image_dimensions(read_checked(archive, archive_name))
-                if dimensions is None:
-                    dimensions = (600, 400)
-                catalog[source_name] = {
-                    "archive_name": archive_name,
-                    "name": safe_name,
-                    "width": dimensions[0],
-                    "height": dimensions[1],
-                }
-            return catalog
-    except (OSError, KeyError, json.JSONDecodeError, UnicodeDecodeError, zipfile.BadZipFile):
+            # Sizes come later, for the images cards use: unpacking every
+            # file (audio too) is slow for a compressed export.
+            return {
+                source_name: {"archive_name": archive_name, "name": safe_name, "width": None, "height": None}
+                for (archive_name, source_name), safe_name in zip(raw_items, final_names)
+            }
+    except (OSError, KeyError, AnkiImportError, json.JSONDecodeError, UnicodeDecodeError, zipfile.BadZipFile):
         return {}
+
+
+def _fill_image_sizes(
+    apkg_path: Path, catalog: dict[str, dict[str, Any]], cards: list[dict[str, Any]]
+) -> None:
+    """Set width and height on every image the cards use."""
+
+    refs: dict[str, list[dict[str, Any]]] = {}
+    for card in cards:
+        for side in ("front_images", "back_images"):
+            for image in card.get(side, []):
+                refs.setdefault(image["name"], []).append(image)
+    if not refs:
+        return
+    archive_names = {asset["name"]: asset["archive_name"] for asset in catalog.values()}
+    with zipfile.ZipFile(apkg_path) as archive:
+        for name, images in refs.items():
+            try:
+                dimensions = _image_dimensions(read_export_file(archive, archive_names[name]))
+            except (OSError, AnkiImportError, zipfile.BadZipFile, zlib.error):
+                dimensions = None
+            for image in images:
+                image["width"], image["height"] = dimensions or (600, 400)
 
 
 def _image_refs(value: str, catalog: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
@@ -758,16 +766,14 @@ def inspect_apkg(apkg_path: Path) -> dict[str, Any]:
     connection, temp_dir = _read_collection(apkg_path)
     try:
         connection.row_factory = sqlite3.Row
-        collection = connection.execute("SELECT models, decks FROM col").fetchone()
-        if collection is None:
-            raise AnkiImportError("collection database has no col row")
-        supported, unsupported = _models(collection["models"])
+        raw_models, raw_decks = read_models_and_decks(connection)
+        supported, unsupported = _models(raw_models)
         try:
-            raw = json.loads(collection["models"])
+            raw = json.loads(raw_models)
         except json.JSONDecodeError as exc:
             raise AnkiImportError(f"collection models JSON is invalid: {exc}") from exc
         try:
-            decks = json.loads(collection["decks"])
+            decks = json.loads(raw_decks)
         except (TypeError, json.JSONDecodeError):
             decks = {}
         samples: dict[int, list[str]] = {}
@@ -1006,15 +1012,10 @@ def import_apkg(
     connection, temp_dir = _read_collection(apkg_path)
     try:
         connection.row_factory = sqlite3.Row
+        raw_models, raw_decks = read_models_and_decks(connection)
+        supported, unsupported = _models(raw_models, field_mapping)
         try:
-            collection = connection.execute("SELECT models, decks FROM col").fetchone()
-        except sqlite3.Error as exc:
-            raise AnkiImportError(f"collection database is missing the col table: {exc}") from exc
-        if collection is None:
-            raise AnkiImportError("collection database has no col row")
-        supported, unsupported = _models(collection["models"], field_mapping)
-        try:
-            decks = json.loads(collection["decks"])
+            decks = json.loads(raw_decks)
         except (TypeError, json.JSONDecodeError) as exc:
             raise AnkiImportError(f"collection decks JSON is invalid: {exc}") from exc
         if not isinstance(decks, dict):
@@ -1093,6 +1094,7 @@ def import_apkg(
                     "unsupported_models": sorted(unsupported),
                 },
             )
+        _fill_image_sizes(apkg_path, media_catalog, cards)
         normalized_decks = [
             {"id": deck_id, "name": deck_names[deck_id], "card_ids": deck_cards[deck_id]}
             for deck_id in sorted(deck_names, key=lambda item: _deck_order(deck_names[item], item))
@@ -1152,7 +1154,7 @@ def extract_media(apkg_path: Path, package: dict[str, Any], target_dir: Path) ->
             asset = by_output_name.get(name)
             if asset is None:
                 continue
-            payload = read_checked(archive, asset["archive_name"])
+            payload = read_export_file(archive, asset["archive_name"])
             total_bytes += len(payload)
             if total_bytes > MAX_ZIP_ENTRY_BYTES * 4:
                 raise AnkiImportError("extracted media exceeds the total size limit")

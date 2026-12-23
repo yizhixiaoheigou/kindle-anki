@@ -40,7 +40,7 @@ ROOT = repo_root()
 sys.path.insert(0, str(ROOT / "tools"))
 
 from kindle_anki_importer import import_apkg, inspect_apkg  # noqa: E402
-from kindle_apkg import NewFormatExportError, NoImportableCardsError  # noqa: E402
+from kindle_apkg import NoImportableCardsError  # noqa: E402
 from kindle_bundle import write_kindle_bundle  # noqa: E402
 from kindle_pack_server import (  # noqa: E402
     PACK_PORT,
@@ -452,12 +452,8 @@ class ConverterApp(tk.Tk):
         self.name_var.set("")
         self._last_traceback = tb
         self._set_convert_enabled(False)
-        if isinstance(exc, NewFormatExportError):
-            self._show_inspect_error("", COPY["new_format_title"], COPY["new_format_body"])
-            self._set_status(COPY["new_format_title"])
-        else:
-            self._show_inspect_error(str(exc))
-            self._set_status(COPY["inspect_fail_title"])
+        self._show_inspect_error(str(exc))
+        self._set_status(COPY["inspect_fail_title"])
 
     def pick_output(self) -> None:
         if self._busy or not self._alive:

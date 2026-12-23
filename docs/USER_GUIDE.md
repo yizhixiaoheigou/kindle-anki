@@ -35,9 +35,8 @@ from the release. It is the same page as the Kindle's, in one file. Double-click
 it on macOS, Windows, or Linux; it opens in the browser, installs nothing, and
 sends nothing anywhere.
 
-1. Choose an Anki `.apkg`, exported with *Support older Anki versions*
-   checked. Without it, Anki's default export keeps the cards in a newer
-   format the converter cannot read; the page says so and how to re-export.
+1. Choose an Anki `.apkg`. Anki's default export settings are fine; *Support
+   older Anki versions* may be checked or not.
 2. Type a **pack name** if you want one. Left empty, the pack is named after
    the deck read from the file; this name labels the pack on the Kindle and
    names the zip.
@@ -70,9 +69,8 @@ below.
    If you scan with WeChat (or QQ, DingTalk, Alipay…), the page opens inside
    that app and says so: tap **···** at the top right and choose to open it
    in the browser (Safari on iPhone), where picking the file works better.
-4. Pick the Anki `.apkg` in the page (export it with *Support older Anki
-   versions* checked). The page lists every note type with **all** its
-   fields; each field shows an "例如 …" snippet of its real content. Tap
+4. Pick the Anki `.apkg` in the page. The page lists every note type with
+   **all** its fields; each field shows an "例如 …" snippet of its real content. Tap
    **正面** (front) or **背面** (back) on each field you want — nothing is
    pre-selected. A Kindle-shaped preview under each note type shows the
    first note as it will appear, so a wrong field is easy to spot.
@@ -92,9 +90,7 @@ choice options join the question's images and the option names its image
 ("（图2）"). Audio is dropped, so a back
 that is only audio is skipped, and Anki's image occlusion notes are not
 supported. If nothing in the file can be converted, the page lists why each
-card was skipped and what to change. A file exported without *Support older
-Anki versions* is refused as soon as you pick it, with the steps to
-re-export.
+card was skipped and what to change.
 
 The **卡包** (Packs) tab lists what is already on the Kindle. **删除**
 (Delete) asks once more, then removes the pack together with its study

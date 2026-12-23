@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from kindle_anki_importer import AnkiImportError, extract_media, import_apkg, inspect_apkg  # noqa: E402
-from kindle_apkg import NewFormatExportError, NoImportableCardsError  # noqa: E402
+from kindle_apkg import NoImportableCardsError  # noqa: E402
 from kindle_bundle import safe_stem, write_kindle_bundle  # noqa: E402
 from kindle_cards import KindlePackageError, load_package, save_package, validate_package  # noqa: E402
 
@@ -195,21 +195,6 @@ def _make_quirks_apkg(path: Path) -> None:
     media = {"q.png": _png(123, 45), "a.png": b"a", "b.png": b"b", "my pic.png": _png(7, 9)}
     media.update({f"p{index}.png": b"p" for index in range(9)})
     _write_collection(path, models, notes, cards, media, decks)
-
-
-def _make_new_format_apkg(path: Path) -> None:
-    """Like Anki's default export: the cards sit in collection.anki21b and
-    collection.anki2 holds only a placeholder note with an empty back."""
-
-    _write_collection(
-        path,
-        {"1": _model(1, "Basic", ["Front", "Back"])},
-        [(100, 1, "请更新至 Anki 的最新版本，然后再次导入 .colpkg/.apkg 文件。\x1f")],
-        [(200, 100, 0)],
-    )
-    with zipfile.ZipFile(path, "a") as archive:
-        archive.writestr("collection.anki21b", b"(\xb5/\xfd compressed collection")
-        archive.writestr("meta", b"\x08\x03")
 
 
 def _make_unrecognised_apkg(path: Path) -> None:
@@ -502,16 +487,6 @@ class KindlePackTests(unittest.TestCase):
         card = next(card for card in package["cards"] if card["source_card_id"] == 202)
         self.assertEqual(card["front"], "[...]")
         self.assertEqual(card["back"], "[Paris is in France]")
-
-    def test_new_format_export_is_named_not_read_as_a_placeholder(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="kindle-new-format-") as temp:
-            apkg = Path(temp) / "10.apkg"
-            _make_new_format_apkg(apkg)
-            with self.assertRaises(NewFormatExportError) as inspect_error:
-                inspect_apkg(apkg)
-            with self.assertRaises(NewFormatExportError):
-                import_apkg(apkg)
-        self.assertIn("Support older Anki versions", str(inspect_error.exception))
 
     def test_unrecognised_note_types_suggest_a_back_with_text(self) -> None:
         with tempfile.TemporaryDirectory(prefix="kindle-suggest-") as temp:

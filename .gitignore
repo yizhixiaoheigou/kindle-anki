@@ -13,6 +13,7 @@ build/
 .env.*
 .kindle-anki/
 *.apkg
+!tests/fixtures/*.apkg
 *.kindle-anki.json
 *.kindle-anki.zip
 *.kindle-anki.media/
