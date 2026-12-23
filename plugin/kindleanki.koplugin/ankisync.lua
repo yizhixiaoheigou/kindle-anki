@@ -189,6 +189,21 @@ function AnkiSync:pair(host, code)
     return listing.decks
 end
 
+-- The same Anki at a new address: routers hand out new ones now and then.
+-- The address is kept only when that Anki knows this Kindle's token.
+function AnkiSync:change_address(host)
+    local url, address = base_url(host)
+    if not url then return nil, "bad_address" end
+    local config = self:config()
+    local reply, err = request(address, "GET", "/v1/decks", config.token)
+    if not reply then return nil, err end
+    if type(reply.decks) ~= "table" then return nil, "bad_reply" end
+    if reply.collection ~= config.collection then return nil, "other_profile" end
+    config.host = address
+    self:save_config(config)
+    return reply.decks
+end
+
 function AnkiSync:list_decks()
     local config = self:config()
     local reply, err = request(config.host, "GET", "/v1/decks", config.token)

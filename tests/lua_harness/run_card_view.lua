@@ -30,6 +30,7 @@ package.preload["ui/uimanager"] = function()
         close = function() end,
         scheduleIn = function(_, _, fn) table.insert(scheduled, fn) end,
         flushSettings = function() end,
+        forceRePaint = function() end,
         restartKOReader = function() restarts = restarts + 1 end,
     }
 end
@@ -797,6 +798,10 @@ do
             log.paired, log.host = true, host
             return { { id = "7", name = "Exam", total = 3 }, { id = "8", name = "Other", total = 1 } }
         end,
+        change_address = function(_, host)
+            log.moved_to = host
+            return { { id = "7", name = "Exam", total = 3 } }
+        end,
         chosen_decks = function() return log.chosen end,
         set_chosen_decks = function(_, ids) log.chosen = ids end,
         pending_count = function() return log.pending end,
@@ -827,6 +832,11 @@ do
     plugin:open_anki_sync()
     button(last(), "Connect").callback()
     check("sync: pairing leads to the deck list", last().title == "Choose decks" and #last().item_table == 3)
+    MultiInputDialog.fields_typed = { "192.168.1.20", "" }
+    plugin:ask_anki_pairing()
+    button(last(), "Connect").callback()
+    check("sync: a new address without a code keeps the pairing", log.moved_to == "192.168.1.20"
+        and log.host == "192.168.1.9" and last().title == "Choose decks")
     item(last(), "Done").callback()
     check("sync: no deck chosen is explained", last().text:find("at least one deck", 1, true) ~= nil and log.synced == 0)
     plugin:show_anki_decks({ { id = "7", name = "Exam", total = 3 }, { id = "8", name = "Other", total = 1 } })

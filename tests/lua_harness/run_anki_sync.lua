@@ -133,6 +133,13 @@ local _, wrong = sync:pair(host, "000000x")
 check("a wrong code is named as such", wrong == "wrong_code")
 local decks = sync:pair("http://" .. host .. "/", code)
 check("paired and got the deck list", type(decks) == "table" and decks[1].name == "Exam" and sync:is_paired())
+local port = host:match(":(%d+)$")
+local token = sync:config().token
+local _, unreachable = sync:change_address("127.0.0.1:9")
+check("a wrong new address changes nothing", unreachable == "unreachable" and sync:config().host == host)
+check("a new address needs no new code", type(sync:change_address("localhost:" .. port)) == "table"
+    and sync:config().host == "localhost:" .. port and sync:config().token == token)
+sync:change_address(host)
 sync:set_chosen_decks({ deck_id })
 local first = sync:sync()
 check("first sync brings the cards", first.ok and first.cards == 4 and first.images_failed == 0 and first.ankiweb == "ok")

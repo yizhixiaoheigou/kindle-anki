@@ -204,6 +204,9 @@ packs, which keep working as before.
 If Anki runs in a container, the address it shows may be the container's.
 Use the NAS's own address and publish port 8768.
 
+If the computer's address changes later: **Sync with Anki → Change address or
+connect again**, enter the new address, and leave the code empty.
+
 **Every day**
 
 - Synced decks are listed under **Open packs** as "Anki · name". A sync brings

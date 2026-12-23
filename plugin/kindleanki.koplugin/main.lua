@@ -1648,7 +1648,7 @@ function KindleAnki:open_anki_sync()
         buttons = {
             {{ text = _("Sync now"), callback = run(function() self:run_anki_sync() end) }},
             {{ text = _("Choose decks"), callback = run(function() self:choose_anki_decks() end) }},
-            {{ text = _("Connect again"), callback = run(function() self:ask_anki_pairing() end) }},
+            {{ text = _("Change address or connect again"), callback = run(function() self:ask_anki_pairing() end) }},
             {{ text = _("Disconnect"), callback = run(function() self:confirm_anki_disconnect() end) }},
             {{ text = _("Back"), callback = run(function() end) }},
         },
@@ -1663,7 +1663,9 @@ function KindleAnki:ask_anki_pairing()
         fields = {
             { text = self.anki_sync:config().host or "", hint = "192.168.x.x",
               description = _("Address shown in Anki: Tools → Kindle Anki Sync") },
-            { text = "", hint = "123456", description = _("Pairing code: click Pair a new device there") },
+            { text = "", hint = "123456", description = self.anki_sync:is_paired()
+                and _("Pairing code. Leave empty if only the address changed.")
+                or _("Pairing code: click Pair a new device there") },
         },
         buttons = {{
             { text = _("Cancel"), id = "close", callback = function() close_widget(dialog) end },
@@ -1679,7 +1681,14 @@ function KindleAnki:ask_anki_pairing()
 end
 
 function KindleAnki:pair_with_anki(host, code)
-    local decks, err = self.anki_sync:pair(host, code)
+    local busy = show_busy(_("Connecting to Anki…"))
+    local decks, err
+    if self.anki_sync:is_paired() and not tostring(code or ""):find("%S") then
+        decks, err = self.anki_sync:change_address(host)
+    else
+        decks, err = self.anki_sync:pair(host, code)
+    end
+    close_widget(busy)
     if not decks then
         UIManager:show(InfoMessage:new{text = self:sync_error_text(err)})
         return
@@ -1689,7 +1698,9 @@ end
 
 function KindleAnki:choose_anki_decks()
     self:when_connected(function()
+        local busy = show_busy(_("Connecting to Anki…"))
         local decks, err = self.anki_sync:list_decks()
+        close_widget(busy)
         if not decks then
             UIManager:show(InfoMessage:new{text = self:sync_error_text(err)})
             return
