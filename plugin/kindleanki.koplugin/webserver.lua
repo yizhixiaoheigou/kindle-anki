@@ -759,8 +759,9 @@ function WebServer:upload_name(request)
     return name
 end
 
-function WebServer:handle_upload(client, name)
-    local pack, err, existing = self.store:import_from_path(self.upload_path)
+function WebServer:handle_upload(client, name, allow_removal)
+    local pack, err, existing, update = self.store:import_from_path(self.upload_path,
+        { allow_removal = allow_removal })
     self:remove_upload()
     if not pack then
         local result = { ok = false, name = name, error = tostring(err or "import failed") }
@@ -775,7 +776,14 @@ function WebServer:handle_upload(client, name)
         -- A pack with this name or title was already there and was kept.
         existing = existing == true,
     }
-    if self.on_result then pcall(self.on_result, result) end
+    if update then
+        -- With `confirm`, nothing has changed yet: the page asks, then sends
+        -- the pack again with replace=1.
+        result.confirm = update.confirm == true
+        result.kept, result.added, result.removed = update.kept, update.added, update.removed
+    end
+    if result.confirm then return self:send_json(client, 200, result) end
+    if self.on_result then pcall(self.on_result, result, update) end
     return self:send_json(client, 200, result)
 end
 
@@ -840,7 +848,7 @@ function WebServer:dispatch(client, request)
             return self:send_json(client, 415, { ok = false, error = "send the pack as application/zip" })
         end
         if not self:receive_body(client, request) then return end
-        return self:handle_upload(client, name)
+        return self:handle_upload(client, name, self:query_param(request, "replace") == "1")
     elseif method == "POST" and request.path == "/api/ai-settings" then
         return self:handle_ai_settings(client, request)
     elseif method == "DELETE" and request.path == "/api/packs" then

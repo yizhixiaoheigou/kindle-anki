@@ -9,6 +9,12 @@ Kindle Anki 的显著变化记录。格式参照 Keep a Changelog。
   入口：**工具 → Kindle Anki → 与 Anki 同步**。导入的卡包不受影响。协议对其他设备开放
   （[docs/SYNC_PROTOCOL.zh_CN.md](docs/SYNC_PROTOCOL.zh_CN.md)）。
 
+- 重新导入新版卡包不再丢进度：每张卡的进度、收藏和 AI 对话都保留；会少卡时先问你。
+- **撤销评分**：卡包和同步的牌组都能用，可以一直退到这一轮的开头。
+- 导入失败不再留下残缺的卡包，并用中文说明原因。
+- 正在刷的卡包被删掉后，进度不会再冒出来。
+- 没刷过的卡不再写进设置文件。
+
 ## 0.2.0 — 2026-10-20
 
 - 电脑转换器改成一个离线 HTML 文件 `Kindle-Anki-converter-v0.2.0.html`：就是 Kindle 上的浏览器导入页，

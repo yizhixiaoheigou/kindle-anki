@@ -135,9 +135,11 @@ If macOS asks to allow Python incoming connections, allow it on a home network.
 To remove a pack: **Tools → Kindle Anki → Manage packs**, or the menu icon
 at the top left of **Open packs**. Progress and AI chats for that pack go with it.
 
-Importing a pack whose file name or title is already on the Kindle keeps the
-existing one and says so. To update a pack, delete the old one first; its
-progress goes with it.
+**Updating a pack**: after editing or adding cards in Anki, export and import
+again. Each card keeps its progress, star, and AI chat, and the daily new-card
+count stays. If the new file lacks cards the Kindle has, you are asked first;
+those cards and their progress go only after a yes. A pack with the same name
+but no card in common counts as another pack and replaces nothing.
 
 Daily new-card count is set on the Kindle the first time you open the pack, not
 during conversion. The study day, and with it the daily count and due dates,
@@ -157,6 +159,9 @@ On a card, **Show back** reveals the answer under the question; the four
 ratings sit in one row with the next interval on each. Again waits 10
 minutes. Hard / Good / Easy use a day-granularity SM-2 variant. At the end of
 a round you see how you rated the cards and can retry the missed ones.
+**Undo rating**, on the next card or at the end of the round, returns to the
+previous answer so you can rate it again, back to the start of the round.
+
 Progress on imported packs stays on the Kindle. To study the decks in your own
 Anki and send the reviews back, see section 5.
 

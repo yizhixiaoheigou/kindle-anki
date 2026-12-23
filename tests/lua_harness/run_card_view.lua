@@ -733,6 +733,32 @@ do
 end
 
 do
+    -- Importing a newer version from a file: ask before cards are dropped.
+    plugin = new_plugin(short_card)
+    local calls = {}
+    plugin.store.import_from_path = function(_, path, options)
+        table.insert(calls, options and options.allow_removal or false)
+        local update = { kept = 5, added = 1, removed = 2, confirm = #calls == 1 }
+        return { title = "Demo" }, nil, update.confirm, update
+    end
+    shown = {}
+    plugin:import_file("/mnt/us/demo.zip")
+    local ask = shown[#shown]
+    check("update: the question names what is lost", ask._class == require("ui/widget/confirmbox") and ask.text:find("少了 2 张", 1, true) ~= nil
+        and ask.text:find("5 张保留进度", 1, true) ~= nil)
+    ask.ok_callback()
+    check("update: a yes goes through", calls[2] == true)
+    local told = false
+    for _, widget in ipairs(shown) do
+        if widget.text and widget.text:find("5 张卡保留了进度，新增 1 张。移除 2 张", 1, true) then told = true end
+    end
+    check("update: the result is reported", told)
+    plugin.pack = { _path = "/old.json" }
+    plugin:on_web_import_result({ ok = true, title = "Demo" }, { kept = 5, added = 0, removed = 0, old_path = "/old.json" })
+    check("update: an open session on the old version is closed", plugin.pack == nil)
+end
+
+do
     -- A choice card says whether the pick was right.
     TextViewer.html_text_formats = NEW_TEXTVIEWER_FORMATS
     plugin = new_plugin(choice_card)

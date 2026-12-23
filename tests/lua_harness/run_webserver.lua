@@ -187,12 +187,14 @@ function store:delete_pack(pack)
     end
     return nil, "pack is not in the library folder"
 end
-function store:import_from_path(path)
+function store:import_from_path(path, options)
+    STORE_ALLOW_REMOVAL = options and options.allow_removal
     imported_path = path
     local file = assert(io.open(path, "rb"))
     imported_bytes = file:read("*a")
     file:close()
-    return { title = "测试卡包", cards = { 1, 2 } }, nil, STORE_EXISTING
+    local update = STORE_UPDATE and { kept = 2, added = 1, removed = 3, confirm = not STORE_ALLOW_REMOVAL }
+    return { title = "测试卡包", cards = { 1, 2 } }, nil, STORE_EXISTING or (update and update.confirm), update or nil
 end
 
 -- ------------------------------------------------------------------
@@ -811,6 +813,33 @@ do
     client:close()
     reap()
     STORE_EXISTING = false
+end
+
+do
+    -- An update that drops cards is asked about first, then sent again.
+    STORE_UPDATE = true
+    local reported = 0
+    local before = server.on_result
+    server.on_result = function() reported = reported + 1 end
+    local function upload(query)
+        local client = connect()
+        client:settimeout(5)
+        assert(client:send("POST /api/packs?name=v2.zip" .. query .. " HTTP/1.1\r\nHost: kindle\r\n" ..
+            "Content-Type: application/zip\r\nContent-Length: 4\r\n\r\nzzzz"))
+        client:settimeout(0)
+        local _, body = drive(client)
+        client:close()
+        reap()
+        return body
+    end
+    local body = upload("")
+    check("dropping cards asks the page first", body:find('"confirm":true', 1, true) ~= nil
+        and body:find('"removed":3', 1, true) ~= nil and reported == 0)
+    body = upload("&replace=1")
+    check("replace=1 goes through", STORE_ALLOW_REMOVAL == true and body:find('"confirm":false', 1, true) ~= nil
+        and body:find('"kept":2', 1, true) ~= nil and reported == 1)
+    server.on_result = before
+    STORE_UPDATE = false
 end
 
 -- Idle behaviour: slow polling with no connections, auto-stop when idle.

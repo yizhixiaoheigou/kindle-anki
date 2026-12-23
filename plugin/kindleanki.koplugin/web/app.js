@@ -605,23 +605,41 @@
                 skipSummary(report.skipped_reasons) + "）" : "");
     }
 
+    function sendBundle(bundle, replace) {
+        setBusy("正在发送到 Kindle…");
+        return fetch("/api/packs?name=" + encodeURIComponent(bundle.stem) + (replace ? "&replace=1" : ""), {
+            method: "POST",
+            headers: { "Content-Type": "application/zip" },
+            body: bundle.zipBytes,
+        }).then(function (response) { return response.json(); }).then(function (result) {
+            if (!result.ok || !result.confirm) return result;
+            setBusy("");
+            if (window.confirm("新文件里少了 " + result.removed + " 张 Kindle 上已有的卡。\n仍然更新吗？" +
+                "少的这些卡和进度会被移除，另外 " + result.kept + " 张保留进度。")) {
+                return sendBundle(bundle, true);
+            }
+            return { cancelled: true };
+        });
+    }
+
     function onSend() {
         if (state.busy) return;
         setError("");
         setNote("report", "", "");
         setBusy("正在转换…");
         convert().then(function (bundle) {
-            setBusy("正在发送到 Kindle…");
-            return fetch("/api/packs?name=" + encodeURIComponent(bundle.stem), {
-                method: "POST",
-                headers: { "Content-Type": "application/zip" },
-                body: bundle.zipBytes,
-            }).then(function (response) { return response.json(); });
+            return sendBundle(bundle, false);
         }).then(function (result) {
             setBusy("");
-            if (result.ok && result.existing) {
-                setNote("report", "info", "Kindle 上已经有《" + result.title + "》，这次没有覆盖。\n" +
-                    "要换成新版本，先在「卡包」里删除旧的，再发送一次。");
+            if (result.cancelled) {
+                setNote("report", "info", "没有更新，Kindle 上还是原来的卡包。");
+            } else if (result.ok && result.existing) {
+                setNote("report", "info", "Kindle 上已经有另一个也叫《" + result.title + "》的卡包，这次没有发送。\n" +
+                    "请给这个卡包换个标题，或先在「卡包」里删除那一个。");
+            } else if (result.ok && result.kept) {
+                setNote("report", "ok", "已更新 Kindle 上的《" + result.title + "》：" + result.kept +
+                    " 张卡保留了进度，新增 " + result.added + " 张" +
+                    (result.removed ? "，移除 " + result.removed + " 张" : "") + "。");
             } else if (result.ok) {
                 setNote("report", "ok", "已发送到 Kindle：《" + result.title + "》，" + conversionSummary() +
                     "。\n在 Kindle 上打开「我的卡包」就能开始学。");

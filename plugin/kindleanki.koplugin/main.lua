@@ -557,7 +557,7 @@ end
 
 function KindleAnki:attach_webserver(server)
     server.store = self.store
-    server.on_result = function(result) self:on_web_import_result(result) end
+    server.on_result = function(result, update) self:on_web_import_result(result, update) end
     server.on_ai_settings = function(payload) return self:on_web_ai_settings(payload) end
     server.ai_configured = function()
         local config = self:ai_config()
@@ -709,15 +709,46 @@ function KindleAnki:on_web_delete_pack(pack)
     return { ok = true, title = tostring(pack.title or "") }
 end
 
-local function imported_message(title, existing)
+local function imported_message(title, existing, update)
+    if update and not existing then
+        local text = string.format(_("Updated %s. Progress kept for %d cards, %d new."), title, update.kept, update.added)
+        if update.removed > 0 then text = text .. string.format(_(" %d removed."), update.removed) end
+        return text
+    end
     if existing then
-        return string.format(_("%s is already on this Kindle and was not replaced. Delete it first to import a new version."), title)
+        return string.format(_("Another pack named %s is already on this Kindle. Delete it first, or give the new one another title."), title)
     end
     return string.format(_("Imported %s"), title)
 end
 
-function KindleAnki:on_web_import_result(result)
-    if result.ok and result.existing then
+-- A screen still showing the replaced version would save to nothing.
+function KindleAnki:leave_replaced_pack(update)
+    if update and update.old_path and self.pack and self.pack._path == update.old_path then
+        close_widget(self.card_view)
+        close_widget(self.done_dialog)
+        close_widget(self.deck_action_dialog)
+        close_widget(self.library_dialog)
+        self.pack, self.steps = nil, {}
+        self:open_library()
+    end
+end
+
+function KindleAnki:confirm_removal(pack, update, ok_callback)
+    UIManager:show(ConfirmBox:new{
+        text = string.format(_("The new version of %s lacks %d cards this Kindle has. Update anyway? Those cards and their progress will be removed; %d cards keep theirs."),
+            tostring(pack.title or ""), update.removed, update.kept),
+        ok_text = _("Update"),
+        cancel_text = _("Cancel"),
+        ok_callback = ok_callback,
+        cancel_callback = function() self:open_library() end,
+    })
+end
+
+function KindleAnki:on_web_import_result(result, update)
+    self:leave_replaced_pack(update)
+    if result.ok and update then
+        UIManager:show(InfoMessage:new{text = imported_message(tostring(result.title or ""), false, update)})
+    elseif result.ok and result.existing then
         UIManager:show(InfoMessage:new{text = imported_message(tostring(result.title or ""), true)})
     elseif result.ok then
         UIManager:show(InfoMessage:new{
@@ -809,9 +840,9 @@ function KindleAnki:fetch_computer_packs(host)
     end
 end
 
-function KindleAnki:download_computer_pack(host, name, pack_id)
+function KindleAnki:download_computer_pack(host, name, pack_id, options)
     local busy = show_busy(_("Downloading pack…"))
-    local pack, err, existing = self.store:import_from_computer(host, name, nil, pack_id)
+    local pack, err, existing, update = self.store:import_from_computer(host, name, nil, pack_id, options)
     close_widget(busy)
     if not pack then
         UIManager:show(InfoMessage:new{
@@ -820,8 +851,14 @@ function KindleAnki:download_computer_pack(host, name, pack_id)
         self:open_library()
         return
     end
+    if update and update.confirm then
+        self:confirm_removal(pack, update, function()
+            self:download_computer_pack(host, name, pack_id, { allow_removal = true })
+        end)
+        return
+    end
     UIManager:show(InfoMessage:new{
-        text = imported_message(pack.title or name, existing),
+        text = imported_message(pack.title or name, existing, update),
     })
     self:open_library()
 end
@@ -849,22 +886,32 @@ function KindleAnki:import_pack()
                 or filename:match("%.zip$")
         end,
         onConfirm = function(file_path)
-            local busy = show_busy(_("Importing pack…"))
-            local pack, err, existing = self.store:import_from_path(file_path)
-            close_widget(busy)
-            if not pack then
-                UIManager:show(InfoMessage:new{
-                    text = string.format(_("Could not import pack: %s"), error_text(err)),
-                })
-                self:open_library()
-                return
-            end
-            UIManager:show(InfoMessage:new{
-                text = imported_message(pack.title or file_path, existing),
-            })
-            self:open_library()
+            self:import_file(file_path)
         end,
     })
+end
+
+function KindleAnki:import_file(file_path, options)
+    local busy = show_busy(_("Importing pack…"))
+    local pack, err, existing, update = self.store:import_from_path(file_path, options)
+    close_widget(busy)
+    if not pack then
+        UIManager:show(InfoMessage:new{
+            text = string.format(_("Could not import pack: %s"), error_text(err)),
+        })
+        self:open_library()
+        return
+    end
+    if update and update.confirm then
+        self:confirm_removal(pack, update, function()
+            self:import_file(file_path, { allow_removal = true })
+        end)
+        return
+    end
+    UIManager:show(InfoMessage:new{
+        text = imported_message(pack.title or file_path, existing, update),
+    })
+    self:open_library()
 end
 
 function KindleAnki:open_decks(pack)

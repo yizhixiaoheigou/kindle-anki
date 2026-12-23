@@ -511,12 +511,77 @@ function Store:list()
     return result
 end
 
+-- An updated pack gets a new file, "name.r2.kindle-anki.json"; this is the
+-- name without the revision.
+local function pack_stem(path)
+    return (basename(path):gsub("%.json$", ""):gsub("%.folo%-kindle$", "")
+        :gsub("%.kindle%-anki$", ""):gsub("%.r%d+$", ""))
+end
+
 local function listed_match(self, pack, source_json)
-    local src_base = basename(source_json)
-    for _, existing in ipairs(self:list()) do
+    local packs = self:list()
+    for _, existing in ipairs(packs) do
         if existing._path == source_json then return existing end
-        if basename(existing._path) == src_base then return existing end
-        if pack and existing.title == pack.title then return existing end
+    end
+    local stem = pack_stem(source_json)
+    for _, existing in ipairs(packs) do
+        if pack_stem(existing._path) == stem or existing.title == pack.title then return existing end
+    end
+    return nil
+end
+
+-- Which card of `old` each card of `new` is. Anki's own card id says it;
+-- cards without one, or added to Anki anew, are matched by their text.
+-- Returns { [new card id] = old card } and how many were kept, added, removed.
+local function match_cards(old, new)
+    local function text_of(card) return card.front .. "\0" .. card.back end
+    local function source_of(card)
+        local id = tonumber(card.source_card_id)
+        return id and string.format("%.0f", id) or nil
+    end
+    local by_source, by_text = {}, {}
+    for _, card in ipairs(old.cards) do
+        local source, text = source_of(card), text_of(card)
+        if source then by_source[source] = card end
+        by_text[text] = by_text[text] or {}
+        table.insert(by_text[text], card)
+    end
+    local matches, used, kept = {}, {}, 0
+    local function match(card, found)
+        matches[card.id], used[found], kept = found, true, kept + 1
+    end
+    for _, card in ipairs(new.cards) do
+        local found = by_source[source_of(card) or ""]
+        if found and not used[found] then match(card, found) end
+    end
+    for _, card in ipairs(new.cards) do
+        if not matches[card.id] then
+            for _, found in ipairs(by_text[text_of(card)] or {}) do
+                if not used[found] then
+                    match(card, found)
+                    break
+                end
+            end
+        end
+    end
+    return matches, { kept = kept, added = #new.cards - kept, removed = #old.cards - kept }
+end
+
+-- The pack's JSON text with another media folder name. Card text cannot
+-- match: quotes inside JSON strings are escaped.
+local function with_media_dir(text, name)
+    local _, value_start = text:find('"media_dir"%s*:%s*"')
+    if not value_start then return nil end
+    local position = value_start + 1
+    while position <= #text do
+        local char = text:sub(position, position)
+        if char == "\\" then
+            position = position + 2
+        elseif char == '"' then
+            return text:sub(1, value_start - 1) .. JSON.encode(name) .. text:sub(position + 1)
+        else
+            position = position + 1
+        end
     end
     return nil
 end
@@ -532,13 +597,21 @@ function Store:load(path)
 end
 
 -- Images first, the JSON last: the JSON is what lists the pack, so a copy
--- that stops halfway never shows up as a pack without its images.
-function Store:copy_pack_into_library(pack, source_json)
+-- that stops halfway never shows up as a pack without its images. `stem`
+-- renames the copy and its media folder.
+function Store:copy_pack_into_library(pack, source_json, stem)
     ensure_directory(PACK_DIR)
-    local dest = PACK_DIR .. "/" .. basename(source_json)
+    local text, read_err = read_file(source_json)
+    if not text then return nil, read_err end
+    local dest = PACK_DIR .. "/" .. (stem and stem .. ".kindle-anki.json" or basename(source_json))
     local dest_media, had_media
     if type(pack.media_dir) == "string" then
         local source_media = dirname(source_json) .. "/" .. pack.media_dir
+        if stem then
+            pack.media_dir = stem .. ".kindle-anki.media"
+            text = with_media_dir(text, pack.media_dir)
+            if not text then return nil, "invalid media directory" end
+        end
         if is_directory(source_media) then
             dest_media = PACK_DIR .. "/" .. pack.media_dir
             had_media = is_directory(dest_media)
@@ -549,7 +622,7 @@ function Store:copy_pack_into_library(pack, source_json)
             end
         end
     end
-    local copied, copy_err = copy_file(source_json, dest)
+    local copied, copy_err = write_file(dest, text)
     if not copied then
         if dest_media and not had_media then remove_directory(dest_media) end
         return nil, copy_err
@@ -559,10 +632,70 @@ function Store:copy_pack_into_library(pack, source_json)
     return pack
 end
 
--- Returns pack, error, existing. `existing` is true when a pack with the
--- same file name or title is already in the library: it is returned as-is
--- and never overwritten, so callers must not report a fresh import.
-function Store:import_from_path(path)
+-- Put a newer version of a pack in the place of `old`, with the progress,
+-- stars and AI chats of the cards both have. The new version is complete
+-- under its own file name before anything of the old one goes, so a crash
+-- never leaves progress on the wrong cards.
+function Store:replace_pack(old, pack, source_json, matches)
+    local stem, revision = pack_stem(old._path), 2
+    while lfs.attributes(PACK_DIR .. "/" .. stem .. ".r" .. revision .. ".kindle-anki.json", "mode") do
+        revision = revision + 1
+    end
+    local added, err = self:copy_pack_into_library(pack, source_json, stem .. ".r" .. revision)
+    if not added then return nil, err end
+
+    local before, after = self:progress_for(old), {}
+    for key, value in pairs(before) do after[key] = value end
+    after.cards, after.decks = {}, {}
+    local new_ids = {}
+    for new_id, old_card in pairs(matches) do
+        local old_id = tostring(old_card.id)
+        after.cards[tostring(new_id)] = before.cards[old_id]
+        new_ids[old_id] = tostring(new_id)
+    end
+    self.progress[pack_key(pack)] = after
+    self.progress[pack_key(old)] = nil
+    self:save_progress(true)
+
+    local function ai_name(item) return sanitize_segment(basename(item._path):gsub("%.json$", "")) end
+    for _, root in ipairs(self:ai_roots()) do
+        local from = root .. "/" .. ai_name(old)
+        for _, path in ipairs(list_json_files(from)) do
+            local new_id = new_ids[basename(path):match("^(.*)%.json$")]
+            if new_id then
+                ensure_directory(root .. "/" .. ai_name(pack))
+                os.rename(path, root .. "/" .. ai_name(pack) .. "/" .. new_id .. ".json")
+            end
+        end
+    end
+    self:delete_pack(old)
+    self:flush_progress()
+    return pack
+end
+
+function Store:add_pack(pack, source_json, options)
+    local hit = listed_match(self, pack, source_json)
+    if not hit then return self:copy_pack_into_library(pack, source_json) end
+    if hit._path == source_json then return hit, nil, true end
+    local matches, update = match_cards(hit, pack)
+    -- Same name but not one card in common: another deck, not a new version.
+    if update.kept == 0 then return hit, nil, true end
+    if update.removed > 0 and not (options and options.allow_removal) then
+        update.confirm = true
+        return hit, nil, true, update
+    end
+    local added, err = self:replace_pack(hit, pack, source_json, matches)
+    if not added then return nil, err end
+    update.old_path = hit._path
+    return added, nil, false, update
+end
+
+-- Returns pack, error, existing, update.
+-- A pack already in the library is updated and keeps its progress; `update`
+-- then counts the cards kept, added, and removed. `existing` is true when
+-- nothing was changed: another deck has the name, or, with update.confirm,
+-- the new version lacks some cards and options.allow_removal was not given.
+function Store:import_from_path(path, options)
     if type(path) ~= "string" or path == "" then
         return nil, "missing path"
     end
@@ -586,23 +719,16 @@ function Store:import_from_path(path)
             clean_up()
             return nil, err
         end
-        local hit = listed_match(self, pack, json_path)
-        if hit then
-            clean_up()
-            return hit, nil, true
-        end
-        pack, err = self:copy_pack_into_library(pack, json_path)
+        local added, add_err, existing, update = self:add_pack(pack, json_path, options)
         clean_up()
-        return pack, err
+        return added, add_err, existing, update
     end
     if not lower:match("%.json$") then
         return nil, "choose a .kindle-anki.json, .folo-kindle.json, or zip pack"
     end
     local pack, err = self:load(path)
     if not pack then return nil, err end
-    local hit = listed_match(self, pack, path)
-    if hit then return hit, nil, true end
-    return self:copy_pack_into_library(pack, path)
+    return self:add_pack(pack, path, options)
 end
 
 function Store:delete_pack(pack)
@@ -716,7 +842,7 @@ function Store:fetch_ai_settings(host, code, port)
     return payload
 end
 
-function Store:import_from_computer(host, name, port, pack_id)
+function Store:import_from_computer(host, name, port, pack_id, options)
     host = tostring(host or ""):gsub("^%s+", ""):gsub("%s+$", "")
     name = tostring(name or "")
     port = tonumber(port) or 8766
@@ -760,9 +886,9 @@ function Store:import_from_computer(host, name, port, pack_id)
         if not ok then return nil, tostring(code) end
         return nil, "download failed: " .. tostring(code)
     end
-    local pack, import_err, existing = self:import_from_path(dest)
+    local pack, import_err, existing, update = self:import_from_path(dest, options)
     os.remove(dest)
-    return pack, import_err, existing
+    return pack, import_err, existing, update
 end
 
 function Store:progress_for(pack)

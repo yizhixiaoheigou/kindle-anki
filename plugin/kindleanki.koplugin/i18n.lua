@@ -65,8 +65,13 @@ local catalogs = {
         ["No packs on the computer. Convert a deck first."] = "电脑上还没有卡包。请先转换一个牌组。",
         ["Downloading pack…"] = "正在下载卡包…",
         ["Imported %s"] = "已导入 %s",
-        ["%s is already on this Kindle and was not replaced. Delete it first to import a new version."] =
-            "Kindle 上已有「%s」，没有覆盖。要更新，请先删除旧卡包再导入。",
+        ["Another pack named %s is already on this Kindle. Delete it first, or give the new one another title."] =
+            "这台 Kindle 上已经有另一个也叫《%s》的卡包。请先删除它，或给新卡包换个标题。",
+        ["Updated %s. Progress kept for %d cards, %d new."] = "已更新《%s》：%d 张卡保留了进度，新增 %d 张。",
+        [" %d removed."] = "移除 %d 张。",
+        ["The new version of %s lacks %d cards this Kindle has. Update anyway? Those cards and their progress will be removed; %d cards keep theirs."] =
+            "《%s》的新文件里少了 %d 张 Kindle 上已有的卡。仍然更新吗？少的这些卡和进度会被移除，另外 %d 张保留进度。",
+        ["Update"] = "更新",
         ["Could not import pack: %s"] = "无法导入卡包：%s",
         ["This KOReader build has no file picker. Copy the pack to /mnt/us/kindle-anki/packs/. The legacy folder /mnt/us/folo-anki/ still works."] =
             "当前 KOReader 没有文件选择器。请把卡包拷到 /mnt/us/kindle-anki/packs/。旧目录 /mnt/us/folo-anki/ 仍然可用。",

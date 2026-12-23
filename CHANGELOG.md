@@ -11,6 +11,13 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   unchanged. The protocol is open to other devices
   ([docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md)).
 
+- Import a newer version of a pack without losing progress: each card keeps its
+  schedule, star, and AI chat. If cards would be dropped, you are asked first.
+- **Undo rating**, back to the start of the round, for packs and synced decks.
+- A failed import leaves nothing half-copied, and says why in plain words.
+- Deleting a pack while it is being studied no longer brings its progress back.
+- Cards you have not touched are no longer written to the settings file.
+
 ## 0.2.0 — 2026-10-20
 
 - The computer converter is now one offline HTML file,
