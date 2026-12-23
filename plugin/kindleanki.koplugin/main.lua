@@ -1710,7 +1710,7 @@ function KindleAnki:sync_error_text(err, detail)
         wrong_code = _("The pairing code does not match. Check the code shown in Anki."),
         pairing_closed = _("The pairing code has expired. In Anki, click Pair a new device for a new one."),
         not_paired = _("Anki no longer knows this Kindle. Connect again."),
-        other_profile = _("Anki has a different user open. Switch back to the one this Kindle was connected to."),
+        other_profile = _("Anki now holds other cards than this Kindle got. On a computer, switch back to the right user; on a phone, let AnkiDroid sync first. If you started anew, choose your decks again."),
         anki_busy = _("Anki is busy. Try again in a moment."),
         phone_not_ready = _("AnkiDroid did not answer. Open Kindle Anki on the phone and see what it asks for."),
         protocol = _("Update Kindle Anki on this Kindle and the add-on in Anki to the same version."),

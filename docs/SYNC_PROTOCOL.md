@@ -37,7 +37,7 @@ which button was pressed.
 | `not_paired` | 401 | unknown token: pair again |
 | `pairing_closed` | 403 | no code is open, it expired, or it was tried wrongly 5 times |
 | `wrong_code` | 403 | code does not match |
-| `other_profile` | 409 | Anki has a different profile open: keep the reviews |
+| `other_profile` | 409 | Anki has a different profile open, or was emptied: keep the reviews |
 | `anki_busy` | 503 | no profile open, or Anki did not answer in time |
 | `phone_not_ready` | 503 | phone: AnkiDroid is missing, or access to it is not allowed; the app says which |
 | `protocol` | 400 | update the device or the add-on |

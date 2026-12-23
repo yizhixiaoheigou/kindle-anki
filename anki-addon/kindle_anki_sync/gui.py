@@ -190,8 +190,8 @@ class Controller:
 
 
 class _RefreshingService(Service):
-    def sync(self, body: dict[str, Any]) -> dict[str, Any]:
-        reply = super().sync(body)
+    def sync(self, body: dict[str, Any], device: str = "") -> dict[str, Any]:
+        reply = super().sync(body, device)
         # Show the new counts, and drop a card the Kindle just answered.
         mw.taskman.run_on_main(lambda: mw.reset() if mw.col else None)
         return reply

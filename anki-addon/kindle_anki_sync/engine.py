@@ -63,8 +63,11 @@ class Ledger:
         with self._db:
             self._db.execute(
                 "create table if not exists reviews ("
-                "uid text primary key, card integer, revlog integer, result text, at integer)"
+                "uid text primary key, card integer, revlog integer, result text, at integer, "
+                "device text not null default '')"
             )
+            if "device" not in [row[1] for row in self._db.execute("pragma table_info(reviews)")]:
+                self._db.execute("alter table reviews add column device text not null default ''")
             self._db.execute("create index if not exists by_card on reviews (card)")
 
     def result(self, uid: str) -> str | None:
@@ -72,20 +75,21 @@ class Ledger:
             row = self._db.execute("select result from reviews where uid = ?", (uid,)).fetchone()
         return row[0] if row else None
 
-    def revlog_ids(self, card_id: int) -> set[int]:
+    def revlog_ids(self, card_id: int, device: str) -> set[int]:
         with self._lock:
             return {
                 row[0]
                 for row in self._db.execute(
-                    "select revlog from reviews where card = ? and revlog is not null", (card_id,)
+                    "select revlog from reviews where card = ? and device = ? and revlog is not null",
+                    (card_id, device),
                 )
             }
 
-    def add(self, uid: str, card_id: int, revlog_id: int | None, result: str) -> None:
+    def add(self, uid: str, card_id: int, revlog_id: int | None, result: str, device: str) -> None:
         with self._lock, self._db:
             self._db.execute(
-                "insert or replace into reviews values (?, ?, ?, ?, ?)",
-                (uid, card_id, revlog_id, result, int(time.time())),
+                "insert or replace into reviews values (?, ?, ?, ?, ?, ?)",
+                (uid, card_id, revlog_id, result, int(time.time()), device),
             )
 
     def close(self) -> None:
@@ -178,7 +182,19 @@ class Engine:
 
     # -- reviews -----------------------------------------------------------
 
-    def apply_reviews(self, reviews: Iterable[dict[str, Any]]) -> list[dict[str, str]]:
+    def foreign(self, deck_ids: Iterable[int], reviews: Iterable[Any]) -> bool:
+        """Whether the collection holds other cards than the ones the device
+        got: it was emptied or replaced. Its reviews would all be "missing"
+        and gone."""
+
+        if any(self.col.decks.get(deck_id, default=False) for deck_id in deck_ids):
+            return False
+        cards = [_number(entry.get("card")) for entry in reviews if isinstance(entry, dict)]
+        return not any(
+            card and self.col.db.scalar("select 1 from cards where id = ?", card) for card in cards
+        )
+
+    def apply_reviews(self, reviews: Iterable[dict[str, Any]], device: str = "") -> list[dict[str, str]]:
         """Enter device reviews, oldest first. Each gets one result:
 
         applied             entered in Anki
@@ -222,14 +238,18 @@ class Engine:
             if undo_step is None:
                 undo_step = self.col.add_custom_undo_entry("Kindle Anki")
             try:
-                result, revlog_id = self._apply_one(card_id, rating, base, answered_ms, took_ms, late)
+                result, revlog_id = self._apply_one(
+                    card_id, rating, base, answered_ms, took_ms, late, device
+                )
             except Exception as error:
                 print(f"kindle_anki_sync: review of card {card_id} failed: {error!r}")
                 failed.add(card_id)
+                # After an error Anki forgets its undo steps.
+                undo_step = None
                 continue
+            self.ledger.add(uid, card_id, revlog_id, result, device)
             # Merged after every review: Anki keeps few undo steps.
             self.col.merge_undo_entries(undo_step)
-            self.ledger.add(uid, card_id, revlog_id, result)
             results.append({"uid": uid, "result": result})
         # Anki counted late reviews against today's limits; they belong to
         # their own day. Done last because this cannot be undone in Anki.
@@ -239,7 +259,7 @@ class Engine:
 
     def _apply_one(
         self, card_id: int, rating: Any, base: int, answered_ms: int, took_ms: int,
-        late: dict[int, list[int]],
+        late: dict[int, list[int]], device: str,
     ) -> tuple[str, int | None]:
         col = self.col
         try:
@@ -250,7 +270,7 @@ class Engine:
         since = col.db.list(
             "select id from revlog where cid = ? and id > ? and ease > 0", card_id, base
         )
-        ours = self.ledger.revlog_ids(card_id)
+        ours = self.ledger.revlog_ids(card_id, device)
         if answered_ms in since and answered_ms not in ours:
             # Entered just before a crash, ahead of the ledger.
             return "duplicate", answered_ms
@@ -279,7 +299,10 @@ class Engine:
                 card.due += shift
             if original_seen:
                 card.last_review_time = min(int(now), original_seen + shift * DAY)
-            col.update_card(card)
+        # Always, even with nothing to move: it makes Anki drop the study queue
+        # it has prepared. While it holds one, it takes an answer only for the
+        # card at its top.
+        col.update_card(card)
         try:
             card.start_timer()
             answer = col.sched.build_answer(

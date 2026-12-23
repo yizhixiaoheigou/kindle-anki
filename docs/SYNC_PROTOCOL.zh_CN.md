@@ -31,7 +31,7 @@
 | `not_paired` | 401 | 不认识这个 token，需要重新配对 |
 | `pairing_closed` | 403 | 没有打开配对码、已过期，或已输错 5 次 |
 | `wrong_code` | 403 | 配对码不对 |
-| `other_profile` | 409 | Anki 打开的是另一个用户，成绩要留着 |
+| `other_profile` | 409 | Anki 打开的是另一个用户，或牌组库被清空了，成绩要留着 |
 | `anki_busy` | 503 | 没有打开用户，或 Anki 没有及时回应 |
 | `phone_not_ready` | 503 | 手机：没装 AnkiDroid，或没有允许访问；应用里会说明是哪一种 |
 | `protocol` | 400 | 需要更新设备或插件 |

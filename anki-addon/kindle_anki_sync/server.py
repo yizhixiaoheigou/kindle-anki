@@ -73,9 +73,11 @@ class Devices:
             self._save()
             return token
 
-    def known(self, token: str) -> bool:
+    def find(self, token: str) -> str | None:
+        """Which paired device sends this token (its key), or None."""
+        key = _digest(token)
         with self._lock:
-            return _digest(token) in self._devices
+            return key if key in self._devices else None
 
     def list(self) -> list[tuple[str, dict[str, Any]]]:
         with self._lock:
@@ -166,19 +168,21 @@ class _Handler(BaseHTTPRequestHandler):
             token = self.server.devices.pair(str(body.get("code") or "").strip(), str(body.get("name") or ""))
             self._json(200, {"token": token, "protocol": PROTOCOL})
         elif path == "/v1/sync":
-            self._require_token()
+            device = self._require_token()
             body = self._body()
             if body.get("protocol") != PROTOCOL:
                 raise ServiceError(400, "protocol", "update Kindle Anki on the device or in Anki")
             with self.server.sync_lock:
-                self._json(200, self.server.service.sync(body))
+                self._json(200, self.server.service.sync(body, device))
         else:
             raise ServiceError(404, "not_found", "unknown address")
 
-    def _require_token(self) -> None:
+    def _require_token(self) -> str:
         scheme, _, token = (self.headers.get("Authorization") or "").partition(" ")
-        if scheme != "Bearer" or not self.server.devices.known(token.strip()):
+        device = self.server.devices.find(token.strip()) if scheme == "Bearer" else None
+        if device is None:
             raise ServiceError(401, "not_paired", "pair this device in Anki first")
+        return device
 
     def _body(self) -> dict[str, Any]:
         # JSON only: other websites cannot send that type here unasked.

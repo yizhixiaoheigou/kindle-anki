@@ -39,7 +39,7 @@ class Service:
         # Only reads a file named in the last snapshot; no collection access.
         return self._run(lambda engine: engine.media_bytes(name))
 
-    def sync(self, body: dict[str, Any]) -> dict[str, Any]:
+    def sync(self, body: dict[str, Any], device: str = "") -> dict[str, Any]:
         reviews = body.get("reviews") or []
         deck_ids = body.get("decks") or []
         ahead = body.get("ahead_days", DEFAULT_AHEAD_DAYS)
@@ -55,7 +55,9 @@ class Service:
             raise ServiceError(409, "other_profile", "Anki has a different profile open")
 
         ankiweb = self._ankiweb(True)
-        results = self._run(lambda engine: engine.apply_reviews(reviews)) if reviews else []
+        if reviews and deck_ids and self._run(lambda engine: engine.foreign(deck_ids, reviews)):
+            raise ServiceError(409, "other_profile", "Anki has none of this device's decks and cards")
+        results = self._run(lambda engine: engine.apply_reviews(reviews, device)) if reviews else []
         if ankiweb == "ok" and any(item["result"] == "applied" for item in results):
             ankiweb = self._ankiweb(False)
         decks, day_end = self._run(

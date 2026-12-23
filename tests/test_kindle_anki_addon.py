@@ -13,6 +13,7 @@ from pathlib import Path
 import shutil
 import socket
 import struct
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -145,6 +146,39 @@ class ReviewTests(AddonTestCase):
         self.apply(self.review(cards[6], 4))
         self.assertEqual(self.engine.decks()[0]["new"], 19)
 
+    def test_answers_need_not_follow_the_order_of_the_study_queue(self) -> None:
+        cards = [self.add(f"q{index}")[0] for index in range(6)]
+        for card_id in cards[:4]:
+            self.mature(card_id)
+        self.col.decks.select(self.deck)
+        sent = [int(card["id"]) for card in self.engine.snapshot([self.deck])[0]["cards"]]
+        reviews = [self.review(card_id, ago=20 - index) for index, card_id in enumerate(reversed(sent))]
+        self.assertEqual(self.apply(*reviews), ["applied"] * len(sent))
+        self.assertEqual(self.col.db.scalar("select count() from revlog"), len(sent))
+
+    def test_of_two_devices_with_the_same_card_the_first_counts(self) -> None:
+        card_id, = self.add()
+        self.mature(card_id)
+        results = [
+            self.engine.apply_reviews([self.review(card_id, ago=ago)], device)[0]["result"]
+            for device, ago in (("one", 30), ("two", 20), ("one", 10))
+        ]
+        self.assertEqual(results, ["applied", "reviewed_elsewhere", "applied"])
+
+    def test_opens_a_ledger_from_before_devices_were_noted(self) -> None:
+        path = self.dir / "old.ledger"
+        old = sqlite3.connect(str(path))
+        old.execute("create table reviews (uid text primary key, card integer, revlog integer, "
+                    "result text, at integer)")
+        old.execute("insert into reviews values ('a', 1, 2, 'applied', 3)")
+        old.commit()
+        old.close()
+        ledger = addon.Ledger(path)
+        self.addCleanup(ledger.close)
+        self.assertEqual(ledger.result("a"), "applied")
+        ledger.add("b", 1, 4, "applied", "one")
+        self.assertEqual(ledger.revlog_ids(1, "one"), {4})
+
     def test_card_reviewed_elsewhere_counts_once(self) -> None:
         card_id, = self.add()
         self.mature(card_id)
@@ -203,7 +237,7 @@ class ReviewTests(AddonTestCase):
 
         def answer(card_answer):
             if card_answer.card_id == bad:
-                raise RuntimeError("broken card")
+                card_answer.card_id = 1  # An error inside Anki, which then forgets its undo steps.
             return real(card_answer)
 
         self.col.sched.answer_card = answer
@@ -373,7 +407,7 @@ class ServerTests(AddonTestCase):
         stored = (self.dir / "devices.json").read_text()
         self.assertNotIn(token, stored)
         self.assertEqual((self.dir / "devices.json").stat().st_mode & 0o777, 0o600)
-        self.assertTrue(Devices(self.dir / "devices.json").known(token))
+        self.assertTrue(Devices(self.dir / "devices.json").find(token))
         self.devices.remove(self.devices.list()[0][0])
         self.assertEqual(self.call("/v1/decks", token=token)[0], 401)
 
@@ -444,6 +478,16 @@ class ServerTests(AddonTestCase):
                                                "reviews": [self.review(1)], "decks": []}, token)
         self.assertEqual((status, reply["error"]), (409, "other_profile"))
         self.assertIsNone(self.engine.ledger.result("x"))
+
+    def test_an_emptied_collection_never_swallows_reviews(self) -> None:
+        token = self.pair()
+        gone = {"protocol": 1, "reviews": [self.review(1, uid="x")], "decks": ["1766480000000"]}
+        status, reply = self.call("/v1/sync", gone, token)
+        self.assertEqual((status, reply["error"]), (409, "other_profile"))
+        self.assertIsNone(self.engine.ledger.result("x"))
+        # The owner chose other decks since: the card is simply gone.
+        status, reply = self.call("/v1/sync", {**gone, "decks": [str(self.deck)]}, token)
+        self.assertEqual(reply["results"], [{"uid": "x", "result": "missing"}])
 
     def test_bad_requests(self) -> None:
         token = self.pair()
