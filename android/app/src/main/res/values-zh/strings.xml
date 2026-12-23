@@ -22,10 +22,11 @@
     <string name="address_title">在 Kindle 上填这个地址</string>
     <string name="address_text">KOReader → 工具 → Kindle Anki → 与 Anki 同步。Kindle 和手机要连同一个 Wi-Fi。</string>
     <string name="address_none">手机没有连 Wi-Fi。请连上和 Kindle 相同的 Wi-Fi。</string>
-    <string name="pair_button">配对 Kindle</string>
+    <string name="pair_button">配对新设备</string>
     <string name="pair_code">配对码（10 分钟内有效，只能用一次）：</string>
     <string name="devices_title">已配对</string>
     <string name="device_remove">移除</string>
+    <string name="device_remove_failed">没能移除。请检查手机的剩余空间，再试一次。</string>
     <string name="device_remove_question">移除「%1$s」吗？移除后它不能再同步，除非重新配对。</string>
 
     <string name="pictures_title">卡片里的图片</string>

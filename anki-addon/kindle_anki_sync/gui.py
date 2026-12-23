@@ -6,6 +6,7 @@ from concurrent.futures import Future
 import os
 from pathlib import Path
 import threading
+import time
 from typing import Any, Callable
 
 import anki.lang
@@ -23,9 +24,11 @@ from aqt.qt import (
     QListWidgetItem,
     QPushButton,
     Qt,
+    QTimer,
     QVBoxLayout,
     qconnect,
 )
+from aqt.utils import askUser
 
 from .engine import Engine, Ledger, PlainImages
 from .server import DEFAULT_PORT, Devices, ServiceError, SyncServer
@@ -41,11 +44,16 @@ ZH = {
     "Kindle Anki Sync": "Kindle 同步",
     "On the Kindle: Tools → Kindle Anki → Sync with Anki. Enter this address:":
         "在 Kindle 上：工具 → Kindle Anki → 与 Anki 同步，填这个地址：",
+    "Same Wi-Fi for both, and Anki must stay open while the Kindle syncs.":
+        "两边要连同一个 Wi-Fi，Kindle 同步时 Anki 要开着。",
     "The sync service is not running: {}": "同步服务没有启动：{}",
     "Pair a new device": "配对新设备",
     "Pairing code (10 minutes, one device): {}": "配对码（10 分钟内有效，只能用一次）：{}",
+    "Paired. The Kindle now asks which decks to fetch.": "配对成功。接下来在 Kindle 上选要取的牌组。",
     "Remove selected device": "移除选中的设备",
+    "Remove {}? It cannot sync again until you pair it again.": "移除「{}」吗？移除后它不能再同步，除非重新配对。",
     "Paired devices": "已配对的设备",
+    "None yet": "还没有",
     "Anki is not logged in to AnkiWeb. Click Sync in the main window once, or your phone will not see the reviews.":
         "Anki 还没有登录 AnkiWeb。先在主窗口点一次「同步」登录，否则手机看不到 Kindle 上刷的卡。",
 }
@@ -197,6 +205,12 @@ class _RefreshingService(Service):
         return reply
 
 
+def device_label(device: dict[str, Any]) -> str:
+    # Every Kindle is called Kindle; the date tells two of them apart.
+    paired = time.strftime("%Y-%m-%d %H:%M", time.localtime(int(device.get("paired") or 0)))
+    return f"{device.get('name') or 'Kindle'} · {paired}"
+
+
 class SyncDialog(QDialog):
     def __init__(self, controller: Controller) -> None:
         super().__init__(mw)
@@ -218,6 +232,7 @@ class SyncDialog(QDialog):
             label = QLabel(f"<b style='font-size:20pt'>{address}</b>")
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             layout.addWidget(label)
+            layout.addWidget(QLabel(tr("Same Wi-Fi for both, and Anki must stay open while the Kindle syncs.")))
         if not mw.pm.sync_auth():
             warning = QLabel(tr(
                 "Anki is not logged in to AnkiWeb. Click Sync in the main window once, or your phone will not see the reviews."))
@@ -225,34 +240,64 @@ class SyncDialog(QDialog):
             layout.addWidget(warning)
         self.code = QLabel("")
         pair = QPushButton(tr("Pair a new device"))
+        pair.setEnabled(controller.server is not None)
         qconnect(pair.clicked, self._pair)
         layout.addWidget(pair)
         layout.addWidget(self.code)
         layout.addWidget(QLabel(tr("Paired devices")))
         self.list = QListWidget()
         layout.addWidget(self.list)
-        remove = QPushButton(tr("Remove selected device"))
-        qconnect(remove.clicked, self._remove)
-        layout.addWidget(remove)
-        self._fill()
+        self.remove = QPushButton(tr("Remove selected device"))
+        self.remove.setAutoDefault(False)
+        qconnect(self.remove.clicked, self._remove)
+        layout.addWidget(self.remove)
+        qconnect(self.list.itemSelectionChanged, self._selected)
+        self.shown: list[str] | None = None
+        self.waiting = False
+        self._refresh()
+        # The Kindle pairs over the network while this window is open.
+        self.timer = QTimer(self)
+        qconnect(self.timer.timeout, self._refresh)
+        self.timer.start(1000)
+        # Anki's window owns this one and would keep it, timer and all.
+        qconnect(self.finished, self.deleteLater)
 
     def _pair(self) -> None:
         code = self.controller.devices.new_code()
+        self.waiting = True
         self.code.setText(tr("Pairing code (10 minutes, one device): {}").format(
             f"<b style='font-size:20pt'>{code}</b>"))
 
-    def _fill(self) -> None:
+    def _refresh(self) -> None:
+        devices = self.controller.devices.list()
+        keys = [key for key, _device in devices]
+        if self.waiting and set(keys) - set(self.shown or []):
+            self.waiting = False
+            self.code.setText(tr("Paired. The Kindle now asks which decks to fetch."))
+        if keys == self.shown:
+            return
+        self.shown = keys
         self.list.clear()
-        for key, device in self.controller.devices.list():
-            item = QListWidgetItem(device.get("name") or "Kindle")
+        for key, device in devices:
+            item = QListWidgetItem(device_label(device))
             item.setData(Qt.ItemDataRole.UserRole, key)
             self.list.addItem(item)
+        if not devices:
+            item = QListWidgetItem(tr("None yet"))
+            item.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.list.addItem(item)
+        self._selected()
+
+    def _selected(self) -> None:
+        self.remove.setEnabled(bool(self.list.selectedItems()))
 
     def _remove(self) -> None:
-        item = self.list.currentItem()
-        if item is not None:
-            self.controller.devices.remove(item.data(Qt.ItemDataRole.UserRole))
-            self._fill()
+        for item in self.list.selectedItems():
+            key = item.data(Qt.ItemDataRole.UserRole)
+            if askUser(tr("Remove {}? It cannot sync again until you pair it again.").format(item.text()),
+                       parent=self, defaultno=True):
+                self.controller.devices.remove(key)
+                self._refresh()
 
 
 controller: Controller | None = None

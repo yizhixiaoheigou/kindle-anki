@@ -21,7 +21,7 @@ AnkiDroid。每张卡什么时候再出现，由 AnkiDroid 安排。
 
 1. 先备份：AnkiDroid 菜单 → **导出牌组/集合**。
 2. 安装 `Kindle-Anki-Android-v<版本>.apk`，打开，允许它访问 AnkiDroid。
-3. 打开「允许 Kindle 同步」，点「配对 Kindle」，会显示 6 位配对码。
+3. 打开「允许 Kindle 同步」，点「配对新设备」，会显示 6 位配对码。
 4. 在 Kindle 上：**工具 → Kindle Anki → 与 Anki 同步**，填手机上显示的地址和配对码，再选牌组。
 5. 卡片里有图片？AnkiDroid 不把图片交给别的应用，所以带图片的卡一开始会跳过。如果手机里有名叫
    `AnkiDroid` 的文件夹，点「选择 AnkiDroid 文件夹」选中它就行。从 Google Play 装的 AnkiDroid 把文件

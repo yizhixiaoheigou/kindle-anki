@@ -26,7 +26,7 @@ there.
 1. Back up: in AnkiDroid, menu → **Export collection**.
 2. Install `Kindle-Anki-Android-v<version>.apk`, open it, and allow access
    to AnkiDroid.
-3. Switch on **Let the Kindle sync**. Tap **Pair a Kindle** for a 6-digit code.
+3. Switch on **Let the Kindle sync**. Tap **Pair a new device** for a 6-digit code.
 4. On the Kindle: **Tools → Kindle Anki → Sync with Anki**. Enter the address
    and the code from the phone, then choose decks.
 5. Are there pictures on your cards? AnkiDroid does not hand them to other

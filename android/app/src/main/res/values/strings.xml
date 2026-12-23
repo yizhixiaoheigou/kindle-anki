@@ -23,11 +23,12 @@
     <string name="address_title">On the Kindle, enter this address</string>
     <string name="address_text">KOReader → Tools → Kindle Anki → Sync with Anki. The Kindle and this phone need the same Wi-Fi.</string>
     <string name="address_none">This phone is not on Wi-Fi. Connect it to the same Wi-Fi as the Kindle.</string>
-    <string name="pair_button">Pair a Kindle</string>
+    <string name="pair_button">Pair a new device</string>
     <string name="pair_code">Pairing code, good for 10 minutes and one Kindle:</string>
     <string name="devices_title">Paired</string>
     <string name="device_paired" translatable="false">%1$s · %2$s</string>
     <string name="device_remove">Remove</string>
+    <string name="device_remove_failed">It could not be removed. Check the phone\'s free space and try again.</string>
     <string name="device_remove_question">Remove \"%1$s\"? It can no longer sync until you pair it again.</string>
 
     <string name="pictures_title">Pictures on cards</string>

@@ -118,8 +118,19 @@ final class Devices {
     }
 
     synchronized void remove(String key) throws IOException {
-        if (devices.remove(key) != null) {
+        Object removed = devices.remove(key);
+        if (removed == null) {
+            return;
+        }
+        try {
             save();
+        } catch (IOException error) {
+            try {
+                devices.put(key, removed); // Still in the file, so still paired.
+            } catch (JSONException impossible) {
+                error.addSuppressed(impossible);
+            }
+            throw error;
         }
     }
 

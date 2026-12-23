@@ -294,6 +294,7 @@ public final class MainActivity extends Activity {
                         app.devices().remove(device.key);
                     } catch (IOException error) {
                         Log.e(SyncService.TAG, "cannot remove a device", error);
+                        say(getString(R.string.device_remove_failed));
                     }
                     show();
                 }).show();
