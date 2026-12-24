@@ -11,8 +11,8 @@ Product boundaries, red lines, and doc rules live in [`AGENTS.md`](./AGENTS.md) 
 ## Current state
 
 - 0.2.0 (tag `v0.2.0`) is published on GitHub since 2026-10-21, with CI green. `origin` is the owner's private Gitea, not GitHub.
-- The maintainer's Kindle has had the current code since 2026-12-24; the screens and a real sync are still to be tried on it.
-- Sync with the owner's Anki (add-on, NAS container, Android app, plugin side) is built but unreleased and not yet run on a real Kindle or a real AnkiWeb account.
+- The maintainer's Kindle has had the current code since 2026-12-24; a real sync with AnkiWeb, both ways, worked on it that day.
+- Sync with the owner's Anki (add-on, NAS container, Android app, plugin side) is built but unreleased. Add-on and container were tried on Mac, Windows and a NAS with made-up decks, not yet with a real Kindle; the app not yet on a real phone.
 - Details and next steps: [`docs/HANDOFF.md`](docs/HANDOFF.md). History: [`docs/PROJECT_HISTORY.md`](docs/PROJECT_HISTORY.md).
 
 ## Commands

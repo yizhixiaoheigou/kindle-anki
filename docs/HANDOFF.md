@@ -20,8 +20,12 @@ The one current hand-off. Rewrite it in place; history goes to
   got the current code on 2026-12-24 over Wi-Fi from the MacBook. It loads
   without errors and moved the two AI chats to their new folders. Its SSH host
   key changed, so the Mac's `known_hosts` entry is outdated. Another plugin
-  opens a dashboard when KOReader starts. Not tried there yet: reviews
-  sent back to the owner's account.
+  opens a dashboard when KOReader starts.
+  - Reviews sent back, 2026-12-24, with the owner's OK: three new cards rated
+    Again on that Kindle, then **Sync now**. AnkiWeb took them: in the
+    engine's collection they have the server's update number and nothing is
+    left to send. All 1,536 cards were fetched again in about 5 minutes (13
+    with the old engine). The owner has not looked at the phone yet.
   - First real login to AnkiWeb and first sync 2026-12-24, by the owner: 1,536
     cards and 194 images in 13 minutes, no errors. The engine was at full CPU,
     1 to 2 minutes for each 200 cards.
@@ -30,7 +34,7 @@ The one current hand-off. Rewrite it in place; history goes to
     KOReader's timer and restarts the Kindle's every 4 minutes. That call was
     tried there during the sync, plugged in: three times, each back to 599 s.
     With the progress bar and smaller steps on Gitea `main` and on the Kindle
-    since 2026-12-24 (`d098122`); a sync with it was not run there yet.
+    since 2026-12-24 (`d098122`), and used for the sync above.
   - Where the engine's time went, timed on that Kindle with made-up cards:
     Anki renders a card in 1 ms, `convert.js` took 95 ms, and every card went
     through it twice. Now only cards with pictures do, and `convert.js` reads
