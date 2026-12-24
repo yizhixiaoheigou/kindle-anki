@@ -75,6 +75,9 @@ Writes into `dist/release/`:
 
 - `kindleanki.koplugin-v<version>.zip`: the plugin, its Lua files plus `web/`
   (the browser import page). The script fails if `web/` is missing.
+- `kindle-anki-engine-v<version>.zip`: the program for syncing without Anki on
+  another machine, only when `scripts/build-kindle-engine.sh kindle` has put
+  it into `dist/` before.
 - `Kindle-Anki-converter-v<version>.html`: the computer converter, built by
   `packaging/build_standalone_html.py`. It is `web/index.html` with the three
   scripts inlined and `KINDLE_ANKI_STANDALONE` set, so it converts and
@@ -87,6 +90,9 @@ Writes into `dist/release/`:
 - `Kindle-Anki-Android-v<version>.apk`: the Android app, only when
   `KINDLE_ANKI_KEYSTORE` names the signing key; see
   [android/README.md](../android/README.md).
+
+The script ends with a list of the files this run wrote. An engine or app of
+the same version from an earlier run is removed, not listed again.
 
 ## Container image for a NAS
 

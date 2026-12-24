@@ -73,6 +73,8 @@ packaging\build_windows.bat
 
 - `kindleanki.koplugin-v<版本>.zip`：插件，包含 Lua 文件和 `web/`（浏览器导入页）；缺了 `web/`
   脚本会报错退出。
+- `kindle-anki-engine-v<版本>.zip`：不靠别的 Anki 也能同步的那个程序。要先用
+  `scripts/build-kindle-engine.sh kindle` 把它编译到 `dist/`，才会打包。
 - `Kindle-Anki-converter-v<版本>.html`：电脑转换器，由 `packaging/build_standalone_html.py`
   生成。它就是 `web/index.html` 把三个脚本内联进去、再设上 `KINDLE_ANKI_STANDALONE`，所以只转换
   和下载，不调用任何 Kindle 接口。在新版 Chrome、Edge、Safari、Firefox 里用 `file://` 打开即可
@@ -81,6 +83,8 @@ packaging\build_windows.bat
   里转换器的卡片规则一起打包成 `vendor/`。版本号取自 `anki-addon/kindle_anki_sync/manifest.json`。
 - `Kindle-Anki-Android-v<版本>.apk`：安卓应用。只有用 `KINDLE_ANKI_KEYSTORE` 指定了签名密钥才会生成，见
   [android/README.zh_CN.md](../android/README.zh_CN.md)。
+
+脚本最后列出的是这一次写出的文件。以前留下的同版本程序包或安卓应用会先删掉，不会再混进来。
 
 ## NAS 用的容器镜像
 
