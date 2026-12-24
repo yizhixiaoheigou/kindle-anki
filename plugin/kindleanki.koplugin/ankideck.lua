@@ -225,7 +225,8 @@ end
 
 -- The ids to study now, in order. `usable(row)` says whether a card can be
 -- shown; nil that its text is still to come. Also returns how many more come
--- back later today, when the first of them does, and how many lack their text.
+-- back later today, when the first of them does, how many lack their text, and how
+-- many of the ids are new cards.
 function AnkiDeck.session(pack, now, usable)
     local clock = AnkiDeck.clock(pack, now)
     local at, states, day = pack.columns, pack.states, clock.day
@@ -282,6 +283,8 @@ function AnkiDeck.session(pack, now, usable)
     end
     local unseen = gather(UNSEEN, "new")
     for _, item in ipairs(due) do table.insert(daily, item) end
+    local new = 0
+    for _, item in ipairs(unseen) do if not item.lacking then new = new + 1 end end
     -- A card without its text still has its place in today's limits: it is
     -- fetched by the next sync, and no other card should come instead.
     local ids, ahead = {}, {}
@@ -298,7 +301,7 @@ function AnkiDeck.session(pack, now, usable)
     end
     for _, item in ipairs(mixed(daily, unseen, pack.new_mix)) do add(ids, item) end
     for _, id in ipairs(ahead) do table.insert(ids, id) end
-    return ids, { later = later, first_later = first_later, lacking = lacking }
+    return ids, { later = later, first_later = first_later, lacking = lacking, new = new }
 end
 
 -- In how many days, from the study day of the sync, a card is first needed.

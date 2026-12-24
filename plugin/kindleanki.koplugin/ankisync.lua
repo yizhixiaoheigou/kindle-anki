@@ -987,7 +987,7 @@ function AnkiSync:summary(pack)
     end
     -- daily_new marks the deck as started for the shared list labels.
     return {
-        total = pack.whole and #pack.rows or #pack.cards, today = #session, daily_new = 0, missed = 0,
+        total = pack.whole and #pack.rows or #pack.cards, today = #session, daily_new = 0, missed = 0, new_today = more.new,
         waiting = more.later, first_waiting = more.first_later, lacking = more.lacking or 0,
     }
 end

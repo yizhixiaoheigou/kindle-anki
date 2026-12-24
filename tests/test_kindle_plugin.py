@@ -39,7 +39,7 @@ class KindlePluginContractTests(unittest.TestCase):
         main = self.read("main.lua")
         ai = self.read("ai.lua")
         self.assertIn('locale = "zh_CN"', i18n)
-        for token in ("AI 设置", "显示答案", "输入答案", "正确答案：", "正在请求 AI…", "你："):
+        for token in ("AI 设置", "显示答案", "输入答案", "应选 %s", "正在请求 AI…", "你："):
             self.assertIn(token, i18n)
         self.assertIn('local _ = I18N.t', main)
         self.assertIn('local _ = require("i18n").t', ai)
@@ -109,24 +109,24 @@ class KindlePluginContractTests(unittest.TestCase):
             "card_image_html",
             "IMAGE_MAX_WIDTH_RATIO",
             "IMAGE_MAX_HEIGHT_RATIO",
-            'text_format = "html"',
-            'file = self.pack._path .. ".kindle-card.html"',
-            'local source = media_dir .. "/" .. name',
+            'local source = pack_directory(self.pack):sub(2) .. "/" .. media_dir .. "/" .. name',
             'html_wants_field(fields, "front_images")',
             'html_wants_field(fields, "back_images")',
             'card_image_html(card, { "front_images" })',
             'card_image_html(card, { "back_images" })',
             "if include_back then",
             'text-align:center',
-            'rating_label("Hard"',
-            'rating_label("Easy"',
+            '{ "Again", "Hard", "Good", "Easy" }',
         ):
             self.assertIn(token, main)
         self.assertNotIn("IMAGE_RIGHT_COLUMN_RATIO", main)
-        # KOReader before v2026.07 cannot render HTML in TextViewer.
+        # Pictures are named from "/", where the card's page looks for them.
+        self.assertIn('nil, "/")', self.read("screens.lua"))
+        self.assertIn('html_resource_directory = "/"', self.read("screens.lua"))
+        # KOReader before v2026.07: plain text, pictures from a button.
         for token in (
             "TextViewer.html_text_formats",
-            "if not textviewer_renders_html() then",
+            "if textviewer_renders_html() then",
             "card_text_blocks",
             'card_images_button(card, "front_images")',
             # An image-only question also offers its images on the answer.

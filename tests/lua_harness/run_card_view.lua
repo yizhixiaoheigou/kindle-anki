@@ -80,6 +80,56 @@ function TextViewer:new(args)
 end
 package.preload["ui/widget/textviewer"] = function() return TextViewer end
 
+-- The plugin's own pages (screens.lua). A card's window has its whole text as
+-- `text` and all there is to tap as `buttons_table`, the options first.
+local Card, Page = widget_class(), widget_class()
+function Card:new(args)
+    args._class = Card
+    args.text = args.whole.html or args.whole.text
+    args.buttons_table, args.ticks = {}, {}
+    if args.choices then
+        local row = {}
+        for index, choice in ipairs(args.choices) do row[index] = { text = choice.letter, callback = choice.callback } end
+        table.insert(args.buttons_table, row)
+    end
+    for _, row in ipairs(args.buttons or {}) do table.insert(args.buttons_table, row) end
+    table.insert(args.buttons_table, args.footer or {})
+    args.tick = function(card, index, ticked, id, text)
+        card.ticks[index] = ticked
+        for _, row in ipairs(card.buttons_table) do
+            for _, button in ipairs(row) do if button.id == id then button.text = text end end
+        end
+    end
+    table.insert(text_viewers, args)
+    return args
+end
+function Page:new(args)
+    args._class = Page
+    args.update = function(page, contents) for key, value in pairs(contents) do page[key] = value end end
+    return args
+end
+package.preload["screens"] = function() return { Card = Card, Page = Page, MUTED = 0x55 } end
+
+-- All a page says, and what one of its rows, buttons or footer texts does.
+local function page_text(page)
+    local parts = {}
+    for _, block in ipairs(page.blocks) do
+        for _, key in ipairs({ "small", "lead", "section", "row", "note", "value", "text", "button", "count" }) do
+            local value = block[key]
+            table.insert(parts, tostring(type(value) == "table" and value.text or value or ""))
+        end
+        for _, part in ipairs(block.tally or {}) do table.insert(parts, part.text .. " " .. part.count) end
+    end
+    return table.concat(parts, "|")
+end
+local function page_item(page, wanted)
+    for _, block in ipairs(page.blocks) do
+        if block.button == wanted or block.row == wanted then return block end
+        if type(block.button) == "table" and block.button.text == wanted then return block.button end
+    end
+    for _, item in ipairs(page.footer or {}) do if item.text == wanted then return item end end
+end
+
 local ImageViewer = widget_class()
 package.preload["ui/widget/imageviewer"] = function() return ImageViewer end
 package.preload["ui/renderimage"] = function()
@@ -246,14 +296,6 @@ local function new_plugin(card)
     return plugin
 end
 
-local function button_texts(viewer)
-    local texts = {}
-    for _, row in ipairs(viewer.buttons_table or {}) do
-        for _, button in ipairs(row) do table.insert(texts, button.text) end
-    end
-    return texts
-end
-
 local function find_button(viewer, text)
     for _, row in ipairs(viewer.buttons_table or {}) do
         for _, button in ipairs(row) do
@@ -277,14 +319,13 @@ TextViewer.html_text_formats = NEW_TEXTVIEWER_FORMATS
 local plugin = new_plugin(short_card)
 plugin:show_card()
 local viewer = last_viewer()
-check("new: front uses html", viewer.text_format == "html")
-check("new: front sets resource file", viewer.file == plugin.pack._path .. ".kindle-card.html")
-check("new: front embeds image", viewer.text:find('<img src="p.kindle-anki.media/front.png"', 1, true) ~= nil)
+check("new: front uses html", viewer.whole.html ~= nil and viewer.whole.text == nil)
+check("new: front embeds image", viewer.text:find('<img src="mnt/us/kindle-anki/packs/p.kindle-anki.media/front.png"', 1, true) ~= nil)
 check("new: no image button", find_button(viewer, "查看图片（1）") == nil)
 
 plugin:show_answer(nil, "it's")
 viewer = last_viewer()
-check("new: back uses html", viewer.text_format == "html")
+check("new: back uses html", viewer.whole.html ~= nil)
 check("new: typed answer is escaped once", viewer.text:find("it&#39;s", 1, true) ~= nil
     and viewer.text:find("&amp;#39;", 1, true) == nil)
 check("new: back embeds images", viewer.text:find("back-2.png", 1, true) ~= nil)
@@ -297,8 +338,7 @@ TextViewer.html_text_formats = nil
 plugin = new_plugin(short_card)
 plugin:show_card()
 viewer = last_viewer()
-check("old: front has no text_format", viewer.text_format == nil)
-check("old: front has no html file", viewer.file == nil)
+check("old: front is plain text", viewer.whole.html == nil)
 check("old: front has no markup", not has_markup(viewer.text))
 check("old: progress sits in the title", viewer.title:find("1 / 1", 1, true) ~= nil)
 check("old: front shows raw apostrophe", viewer.text:find("The island's surface", 1, true) ~= nil)
@@ -320,8 +360,7 @@ check("old: back shows typed answer", viewer.text:find("你的答案：\nit's", 
 check("old: back shows back text", viewer.text:find("茂盛的 a/b", 1, true) ~= nil)
 images = find_button(viewer, "查看图片（2）")
 check("old: back image button", images ~= nil)
-local texts = button_texts(viewer)
-check("old: Exit stays the last button", texts[#texts] == "退出")
+check("the cross is the one way out", find_button(viewer, "退出") == nil and type(viewer.close) == "function")
 if images then
     shown = {}
     images.callback()
@@ -346,7 +385,8 @@ check("old: choice has no image button", find_button(viewer, "查看图片（1�
 plugin:show_answer({ [2] = true })
 viewer = last_viewer()
 check("old: choice result without markup", not has_markup(viewer.text)
-    and viewer.text:find("你的选择：B\n正确答案：B", 1, true) ~= nil)
+    and viewer.verdict.title == "答对了" and viewer.choices[2].text == "second" and viewer.choices[2].html == nil
+    and viewer.lead.html == nil and viewer.lead.text == "Pick one")
 
 -- ------------------------------------------------------------------
 -- Image-only sides: no empty text block on either build
@@ -365,15 +405,15 @@ TextViewer.html_text_formats = NEW_TEXTVIEWER_FORMATS
 plugin = new_plugin(image_only_card)
 plugin:show_card()
 viewer = last_viewer()
-check("new: image-only front embeds image", viewer.text:find('src="p.kindle-anki.media/q.png"', 1, true) ~= nil)
+check("new: image-only front embeds image", viewer.text:find('src="mnt/us/kindle-anki/packs/p.kindle-anki.media/q.png"', 1, true) ~= nil)
 check("new: image-only front has no empty block", viewer.text:find("<div style=\"margin-bottom:0.8em;font-size:1.3em;line-height:1.45\"></div>", 1, true) == nil)
 plugin:show_answer(nil, nil)
 viewer = last_viewer()
-check("new: image-only back embeds image", viewer.text:find('src="p.kindle-anki.media/a.png"', 1, true) ~= nil)
+check("new: image-only back embeds image", viewer.text:find('src="mnt/us/kindle-anki/packs/p.kindle-anki.media/a.png"', 1, true) ~= nil)
 -- The question's images stay above the rule, where its text would be.
-local question_at = viewer.text:find('src="p.kindle-anki.media/q.png"', 1, true)
+local question_at = viewer.text:find('src="mnt/us/kindle-anki/packs/p.kindle-anki.media/q.png"', 1, true)
 local rule_at = viewer.text:find('<div style="border-top', 1, true)
-local answer_at = viewer.text:find('src="p.kindle-anki.media/a.png"', 1, true)
+local answer_at = viewer.text:find('src="mnt/us/kindle-anki/packs/p.kindle-anki.media/a.png"', 1, true)
 check("new: image-only front shows above the rule on the back", question_at ~= nil and rule_at ~= nil
     and question_at < rule_at and rule_at < answer_at)
 check("new: image-only front starts the back", viewer.text:find("^<div style=\"text%-align:center") ~= nil)
@@ -436,13 +476,12 @@ for _, build in ipairs({ "new", "old" }) do
     plugin:show_card()
     local left = 0
     plugin.exit_session = function() left = left + 1 end
-    last_viewer().close_callback()
+    last_viewer().close()
     check(build .. ": closing the question flushes progress", plugin.flushes == 1)
     plugin:show_answer(nil, nil)
-    last_viewer().close_callback()
+    last_viewer().close()
     check(build .. ": closing the answer flushes progress", plugin.flushes == 2)
     check(build .. ": closing a card leads to its deck, not out of Kindle Anki", left == 2)
-    check(build .. ": a tap on the blank edge does nothing", last_viewer().onTapClose() == true and left == 2)
 end
 
 -- ------------------------------------------------------------------
@@ -473,12 +512,40 @@ do
     check("latin letters take half the room", plugin:question_fills_screen(long)
         and not plugin:question_fills_screen(string.rep("a", 2600)))
 
-    -- Six options: two rows of three letters.
+    -- Six options are six rows to tap.
     plugin = new_plugin({ id = 8, type = "choice", mode = "single", front = "Q", back = "",
         options = { "1", "2", "3", "4", "5", "6" }, correct_indices = { 0 } })
     plugin:show_card()
-    local rows = last_viewer().buttons_table
-    check("options are letters side by side", #rows[1] == 3 and #rows[2] == 3 and rows[2][3].text == "F")
+    local rows = last_viewer().choices
+    check("each option is a row with its letter", #rows == 6 and rows[6].letter == "F" and rows[6].text == "6")
+    rows[2].callback()
+    check("a tap on it answers", last_viewer().verdict.title == "答错了" and last_viewer().verdict.note == "应选 A")
+    local marks = {}
+    for index, choice in ipairs(last_viewer().choices) do marks[index] = choice.mark .. (choice.note or "") end
+    check("the answer marks the right one and the pick", table.concat(marks, " ", 1, 3) == "right正确 wrong你选的 other")
+    check("after a wrong pick, Again stands out", find_button(last_viewer(), "重来").primary
+        and not find_button(last_viewer(), "良好").primary)
+    plugin:show_card()
+    find_button(last_viewer(), "A").callback()
+    check("after a right one, Good does", last_viewer().verdict.title == "答对了" and find_button(last_viewer(), "良好").primary
+        and not find_button(last_viewer(), "重来").primary)
+    plugin:show_card()
+    find_button(last_viewer(), "不会，看答案").callback()
+    check("no pick is not called wrong", last_viewer().verdict.title == "应选 A" and find_button(last_viewer(), "重来").primary)
+
+    -- A line of just the letters says nothing new under "应选 A".
+    local function explanation(back, marks_)
+        plugin = new_plugin({ id = 8, type = "choice", mode = "multiple", front = "Q", back = back, back_marks = marks_,
+            options = { "1", "2", "3" }, correct_indices = { 0, 2 } })
+        plugin:show_answer({})
+        return last_viewer().main and last_viewer().main.html or "", last_viewer().text
+    end
+    local main, whole = explanation("A、C\n因为强度", { { 6, 2, "b" } })
+    check("the right letters are not repeated", main:find("A、C", 1, true) == nil and whole:find("A、C", 1, true) == nil
+        and main:find('#000000">强度</span>', 1, true) ~= nil and main:find("因为", 1, true) ~= nil)
+    check("other letters stay", explanation("AB\n因为强度"):find("AB", 1, true) ~= nil)
+    check("words stay, too", explanation("AC 都对\n因为"):find("AC 都对", 1, true) ~= nil)
+    check("nothing but the letters leaves nothing", explanation("AC") == "")
 end
 
 do
@@ -670,7 +737,7 @@ do
     local page = shown[#shown - 1]
     page.on_keep()
     local count = #shown
-    check("closing the page after an import opens the library", shown[count]._class == Menu)
+    check("closing the page after an import opens the library", shown[count]._class == Page)
     page.on_keep()
     check("closing it without one does not", #shown == count)
     plugin:on_web_import_result({ ok = true, title = "Newer" })
@@ -806,32 +873,37 @@ do
     plugin.summary = { total = 30, due = 5, new = 20, new_today = 12, today = 17, starred = 2, missed = 0, daily_new = 20 }
     shown = {}
     plugin:open_library()
-    local library = last_of(Menu)
-    check("library is a full-screen list", library ~= nil and library.covers_fullscreen == true)
-    check("library rows show today's count", library and library.item_table[1].mandatory == "待学 17")
-    check("library has the actions icon", library and library.title_bar_left_icon == "appbar.menu")
+    local library = last_of(Page)
+    check("library is a page of its own", library ~= nil and library.menu ~= nil and library.close ~= nil)
+    check("library rows show today's count", page_item(library, "P").value == "17"
+        and page_item(library, "P").note == "复习 5，新卡 12")
+    check("and the sum on top", library.blocks[1].lead == "34 张")
+    check("without Anki there is no word of it", page_text(library):find("Anki", 1, true) == nil)
 
     -- A single-deck pack goes straight to its deck screen.
     plugin.pack.decks = { { id = 1, name = "Only" } }
     shown = {}
-    library.item_table[1].callback()
+    page_item(library, "P").callback()
     local home = last_of(ButtonDialog)
-    check("single deck skips the deck list", home ~= nil and last_of(Menu) == nil)
+    check("single deck skips the deck list", home ~= nil and last_of(Page) == nil)
     check("deck title shows today's plan", home and home.title:find("今天：复习 5 张，新卡 12 张", 1, true) ~= nil)
     check("study button carries the count", home and dialog_button(home, "开始学习 (17)") ~= nil)
     local missed = home and dialog_button(home, "错题再练 (0)")
     check("empty missed list is disabled", missed ~= nil and missed.enabled == false)
     shown = {}
     dialog_button(home, "返回").callback()
-    check("back from a single deck returns to the library", last_of(Menu) ~= nil
-        and last_of(Menu).title == "Kindle Anki")
+    check("back from a single deck returns to the library below", home.closed and not library.closed)
 
     -- Several decks get a list with their own counts.
     shown = {}
     plugin:open_decks(two_decks)
-    local decks = last_of(Menu)
-    check("multi-deck pack lists its decks", decks ~= nil and #decks.item_table == 2
-        and decks.title_bar_left_icon == "chevron.left")
+    local decks = last_of(Page)
+    check("multi-deck pack lists its decks", decks ~= nil and decks.title == "Two" and page_item(decks, "A") and page_item(decks, "B")
+        and decks.back ~= nil)
+    decks.back()
+    check("back from there closes the list", decks.closed and not library.closed)
+    library.close()
+    check("the cross closes the library", library.closed)
 
     -- Nothing left today: the main button offers more instead.
     plugin.summary = { total = 30, due = 0, new = 0, new_today = 0, today = 0, starred = 0, missed = 0, daily_new = 20 }
@@ -849,39 +921,42 @@ do
     plugin.summary = { total = 2, due = 0, new = 0, new_today = 0, today = 0, starred = 0, missed = 1, daily_new = 20 }
     plugin:begin_session(plugin.deck, "study")
     check("session opens on the first card", last_viewer().title:find("1 / 2", 1, true) ~= nil)
-    check("nothing to undo on the first card", find_button(last_viewer(), "撤销评分") == nil)
+    check("nothing to undo on the first card", find_button(last_viewer(), "撤销上一张") == nil)
     plugin:show_answer(nil, nil)
     check("answer shows the question above the back", last_viewer().text:find("lush", 1, true) ~= nil
         and last_viewer().text:find("茂盛的", 1, true) ~= nil)
-    check("ratings share one row", #last_viewer().buttons_table[1] == 4)
-    find_button(last_viewer(), "重来 · 稍后").callback()
+    check("ratings share one row, with their times", #last_viewer().buttons[1] == 4
+        and last_viewer().buttons[1][1].note == "稍后" and last_viewer().buttons[1][3].note == "1 天")
+    check("nothing stands out where nothing is known", not find_button(last_viewer(), "重来").primary
+        and not find_button(last_viewer(), "良好").primary)
+    find_button(last_viewer(), "重来").callback()
     check("a missed card waits at the end of the round", last_viewer().title:find("2 / 3", 1, true) ~= nil
         and plugin.cards[3] == short_card)
     plugin:show_answer(nil, nil)
-    find_button(last_viewer(), "良好 · 1 天后").callback()
+    find_button(last_viewer(), "良好").callback()
     check("and comes back in it", last_viewer().text:find("lush", 1, true) ~= nil)
     plugin:show_answer(nil, nil)
     shown = {}
-    find_button(last_viewer(), "良好 · 1 天后").callback()
-    local done = last_of(ButtonDialog)
-    check("round summary counts ratings", done and done.title:find("本轮评分 3 次：重来 1，困难 0，良好 2，简单 0", 1, true) ~= nil)
-    check("round summary offers missed cards", done and dialog_button(done, "错题再练 (1)") ~= nil)
+    find_button(last_viewer(), "良好").callback()
+    local done = last_of(Page)
+    check("round summary counts ratings", done and page_text(done):find("重来 1|困难 0|良好 2|简单 0", 1, true) ~= nil)
+    check("round summary offers missed cards", done and page_item(done, "错题再练").count == 1)
     check("ratings were recorded", plugin.reviews[1] == "again" and plugin.reviews[2] == "good")
     check("progress is flushed at the end of a round", plugin.flushes >= 1)
 
     -- The last card has no next card to undo from: the summary offers it.
-    dialog_button(done, "撤销评分").callback()
+    page_item(done, "撤销上一张").callback()
     check("undo returns to the answer it rated", last_viewer().title:find("3 / 3", 1, true) ~= nil
-        and find_button(last_viewer(), "良好 · 1 天后") ~= nil and #plugin.reviews == 2)
-    find_button(last_viewer(), "简单 · 1 天后").callback()
-    done = last_of(ButtonDialog)
-    check("a corrected rating is counted once", done.title:find("重来 1，困难 0，良好 1，简单 1", 1, true) ~= nil
+        and find_button(last_viewer(), "良好") ~= nil and #plugin.reviews == 2)
+    find_button(last_viewer(), "简单").callback()
+    done = last_of(Page)
+    check("a corrected rating is counted once", page_text(done):find("重来 1|困难 0|良好 1|简单 1", 1, true) ~= nil
         and #plugin.reviews == 3)
-    dialog_button(done, "撤销评分").callback()
+    page_item(done, "撤销上一张").callback()
     plugin:show_card()
-    find_button(last_viewer(), "撤销评分").callback()
+    find_button(last_viewer(), "撤销上一张").callback()
     plugin:show_card()
-    find_button(last_viewer(), "撤销评分").callback()
+    find_button(last_viewer(), "撤销上一张").callback()
     check("undo goes back to the start of the round", plugin.card_position == 1 and #plugin.reviews == 0
         and #plugin.cards == 2)
 
@@ -891,11 +966,11 @@ do
     plugin.cards = { choice, second }
     plugin:begin_session(plugin.deck, "study")
     find_button(last_viewer(), "B").callback()
-    find_button(last_viewer(), "跳过").callback()
+    find_button(last_viewer(), "跳过，不评分").callback()
     find_button(last_viewer(), "上一张").callback()
     check("the right option is marked", last_viewer().text:find("A. x  ✓", 1, true) ~= nil
-        and last_viewer().text:find("B. y  ✓", 1, true) == nil)
-    check("the earlier choice is still shown", last_viewer().text:find("你的选择：B", 1, true) ~= nil and #plugin.reviews == 0)
+        and last_viewer().text:find("B. y  ✗", 1, true) ~= nil)
+    check("the earlier choice is still shown", last_viewer().choices[2].note == "你选的" and #plugin.reviews == 0)
 end
 
 do
@@ -905,15 +980,15 @@ do
     plugin:begin_session(plugin.deck, "study")
     plugin:show_answer(nil, nil)
     plugin.summary.waiting = 1
-    find_button(last_viewer(), "重来 · 稍后").callback()
-    local pause = last_of(ButtonDialog)
-    check("a card missed last ends the round", pause.title:find("这一轮刷完了", 1, true) ~= nil
-        and pause.title:find("忘了的 1 张几分钟后再来", 1, true) ~= nil and plugin.card_position == 2)
-    dialog_button(pause, "刚才忘了的那张，现在再看一遍").callback()
+    find_button(last_viewer(), "重来").callback()
+    local pause = last_of(Page)
+    check("a card missed last ends the round", pause.blocks[1].lead == "这一轮刷完了"
+        and page_text(pause):find("忘了的 1 张几分钟后再来", 1, true) ~= nil and plugin.card_position == 2)
+    page_item(pause, "刚才忘了的那张，现在再看一遍").callback()
     find_button(last_viewer(), "显示答案").callback()
-    find_button(last_viewer(), "跳过").callback()
+    find_button(last_viewer(), "跳过，不评分").callback()
     check("and skipped after that, today is not called done",
-        last_of(ButtonDialog).title:find("今日目标达成", 1, true) == nil)
+        last_of(Page).blocks[1].lead ~= "刷完了")
 end
 
 do
@@ -928,12 +1003,13 @@ do
         saveSetting = function(self, key, value) saved[key] = value return self end,
         flush = function() end,
     }
-    local function size() return last_viewer().text_types[last_viewer().text_type].font_size end
+    local function size() return last_viewer().font_size end
     plugin:begin_session(plugin.deck, "study")
     check("cards start at KOReader's usual size", size() == 20)
     plugin:show_answer(nil, "typed")
     shown = {}
-    check("the icon opens our menu", last_viewer().show_menu and last_viewer().onShowMenu() == true)
+    last_viewer().menu("here")
+    check("the menu opens at its icon", last_of(ButtonDialog).anchor == "here")
     dialog_button(last_of(ButtonDialog), "字大一点").callback()
     check("larger text redraws the answer as it was", saved.card_text_size == 22 and size() == 22
         and last_viewer().text:find("typed", 1, true) ~= nil and last_viewer().text:find("茂盛的", 1, true) ~= nil)
@@ -944,13 +1020,13 @@ do
     check("and goes back down", size() == 28)
 
     -- Missed once, so it waits at the end of the round too: gone from there.
-    find_button(last_viewer(), "重来 · 稍后").callback()
-    find_button(last_viewer(), "撤销评分").callback()
-    find_button(last_viewer(), "重来 · 稍后").callback()
+    find_button(last_viewer(), "重来").callback()
+    find_button(last_viewer(), "撤销上一张").callback()
+    find_button(last_viewer(), "重来").callback()
     check("undo and again leave one repeat", #plugin.cards == 3)
     plugin.card_position = 1
     plugin:show_card()
-    last_viewer().onShowMenu()
+    last_viewer().menu()
     dialog_button(last_of(ButtonDialog), "以后别再出这张卡").callback()
     check("a stopped card leaves the round for good", #plugin.cards == 2 and plugin.card_position == 2
         and plugin.reviews[#plugin.reviews] == "stop c1" and last_viewer().text:find("Q2", 1, true) ~= nil)
@@ -971,7 +1047,7 @@ do
     plugin:begin_session(plugin.deck, "browse")
     plugin:show_answer(nil, nil)
     find_button(last_viewer(), "仍要评分").callback()
-    check("browsing can rate a card", find_button(last_viewer(), "良好 · 1 天") ~= nil or find_button(last_viewer(), "良好") ~= nil)
+    check("browsing can rate a card", find_button(last_viewer(), "良好") ~= nil)
     plugin:begin_session(plugin.deck, "stopped")
     plugin:show_answer(nil, nil)
     check("and the next round starts without", find_button(last_viewer(), "重新学这张卡") ~= nil)
@@ -1006,9 +1082,9 @@ do
     plugin:show_answer(nil, "M2")
     check("bold and raised at once", last_viewer().text:find(
         '-webkit-text-stroke-color:#000000">强度</span> x<b><sup style="font-size:0.7em">a+b</sup></b>', 1, true) ~= nil)
-    check("m2 is how one types m²", last_viewer().text:find("匹配正确", 1, true) ~= nil)
+    check("m2 is how one types m²", last_viewer().verdict and last_viewer().verdict.title == "答对了")
     plugin:show_answer(nil, "m3")
-    check("m3 is still wrong", last_viewer().text:find("匹配正确", 1, true) == nil)
+    check("m3 is still wrong", last_viewer().verdict == nil and find_button(last_viewer(), "良好").primary == false)
     local TypedAnswer = require("typedanswer")
     for _, case in ipairs({
         -- Typed in another way, but the same.
@@ -1041,13 +1117,14 @@ do
     plugin:show_card()
     local drawn = 'B. f<sub style="font-size:0.7em">ck</sub> 值'
     check("an option's lowered part is drawn lowered", last_viewer().text:find(drawn, 1, true) ~= nil)
-    check("and its button has the letter", find_button(last_viewer(), "B") ~= nil)
+    check("also in its row, and only there", last_viewer().choices[2].html:find('f<sub style="font-size:0.7em">ck</sub> 值', 1, true) ~= nil
+        and last_viewer().choices[1].html == nil)
     find_button(last_viewer(), "B").callback()
     check("also with the answer", last_viewer().text:find(drawn .. "  ✓", 1, true) ~= nil)
     choice.mode = "multiple"
     plugin:show_card()
-    find_button(last_viewer(), "☐ B").callback()
-    check("several to tick work the same", find_button(last_viewer(), "☑ B") ~= nil)
+    find_button(last_viewer(), "B").callback()
+    check("several to tick work the same", last_viewer().ticks[2] == true)
 end
 
 do
@@ -1099,9 +1176,9 @@ do
     TextViewer.html_text_formats = NEW_TEXTVIEWER_FORMATS
     plugin = new_plugin(choice_card)
     plugin:show_answer({ [2] = true })
-    check("right choice is marked correct", last_viewer().text:find("回答正确", 1, true) ~= nil)
+    check("right choice is marked correct", last_viewer().verdict.title == "答对了")
     plugin:show_answer({ [1] = true })
-    check("wrong choice is marked", last_viewer().text:find("回答有误", 1, true) ~= nil)
+    check("wrong choice is marked", last_viewer().verdict.title == "答错了")
 
     -- Several choices: boxes, and the button says what a tap does.
     local several = { id = 4, type = "choice", mode = "multiple", front = "Q", back = "", options = { "x", "y" },
@@ -1110,17 +1187,16 @@ do
     plugin:show_card()
     check("nothing ticked yet offers the answer", find_button(last_viewer(), "可多选；不会就点这里看答案") ~= nil)
     check("the question does not give the answer away", last_viewer().text:find("✓", 1, true) == nil)
-    find_button(last_viewer(), "☐ A").callback()
-    check("a tick can be submitted", find_button(last_viewer(), "☑ A") ~= nil
-        and find_button(last_viewer(), "提交选择") ~= nil)
-    -- Newer KOReader: the same screen, only the two buttons change.
-    local views, changed = #text_viewers, {}
-    plugin.card_view.button_table = { getButtonById = function(_, id)
-        return { setText = function(_, text) changed[id] = text end, refresh = function() end }
-    end }
-    find_button(last_viewer(), "☐ B").callback()
-    check("a tick changes the button in place", #text_viewers == views and changed.option2 == "☑ B"
-        and changed.check == "提交选择")
+    local views = #text_viewers
+    find_button(last_viewer(), "A").callback()
+    check("a tick can be submitted", last_viewer().ticks[1] == true and find_button(last_viewer(), "提交选择") ~= nil)
+    check("it changes the page in place", #text_viewers == views)
+    find_button(last_viewer(), "A").callback()
+    check("and can be taken back", last_viewer().ticks[1] == false and find_button(last_viewer(), "提交选择") == nil)
+    find_button(last_viewer(), "B").callback()
+    find_button(last_viewer(), "提交选择").callback()
+    check("a right one not picked is called missed", last_viewer().choices[1].note == "漏选" and last_viewer().choices[2].note == "正确"
+        and last_viewer().verdict.title == "答错了")
 end
 
 do
@@ -1129,9 +1205,9 @@ do
     local function title(mode, today)
         plugin.summary.today, plugin.session_mode, plugin.steps = today, mode, {}
         plugin:show_round_done()
-        return last_of(ButtonDialog).title
+        return last_of(Page).blocks[1].lead
     end
-    check("a study round that leaves nothing reaches the goal", title("study", 0) == "今日目标达成")
+    check("a study round that leaves nothing reaches the goal", title("study", 0) == "刷完了")
     check("skipped cards are not the goal reached", title("study", 3) == "这一轮刷完了")
     check("retrying missed cards is not the goal", title("errors", 0) == "这一轮刷完了")
 end
@@ -1191,7 +1267,7 @@ do
     end
     local function last() return shown[#shown] end
     local function button(widget, wanted)
-        for _, row in ipairs(widget.buttons or widget.buttons_table or {}) do
+        for _, row in ipairs(widget.buttons_table or widget.buttons or {}) do
             for _, item in ipairs(row) do
                 if item.text:sub(1, #wanted) == wanted then return item end
             end
@@ -1297,12 +1373,15 @@ do
         and last().text:find("3 cards ready", 1, true) ~= nil and last().text:find("1 cards cannot", 1, true) ~= nil)
 
     plugin:open_library()
-    item(last(), "Anki · Exam").callback()
-    button(last(), "Start studying").callback()
+    local library = last_of(Page)
+    check("sync: the library shows Anki's decks", library.blocks[1].lead == "1 cards" and page_item(library, "Exam").value == "1"
+        and library.blocks[2].section == "From Anki" and page_item(library, "Sync") ~= nil)
+    page_item(library, "Exam").callback()
+    check("sync: a tap on a deck starts it", last() == last_viewer() and last().title:find("Exam", 1, true) == 1)
     button(last(), "Show back").callback()
     local answer = last()
     check("sync: Anki's label on the button, none where unknown",
-        button(answer, "Good").text == "Good · 10d" and button(answer, "Again").text == "Again")
+        button(answer, "Good").note == "10d" and button(answer, "Again").note == nil)
     check("sync: no star on synced cards", not pcall(button, answer, "Star"))
     log.full = true
     button(answer, "Good").callback()
@@ -1310,8 +1389,8 @@ do
     log.full = nil
     button(answer, "Again").callback()
     check("sync: the last card, missed, does not come back at once", plugin.card_position == 2 and #plugin.cards == 2
-        and last().title:find("Round finished", 1, true) ~= nil)
-    button(last(), "Look at the missed card again now").callback()
+        and last().blocks[1].lead == "Round finished")
+    page_item(last(), "Look at the missed card again now").callback()
     check("sync: but can be looked at again", button(last(), "Show back") ~= nil)
     log.sent = true
     button(last(), "Undo rating").callback()
@@ -1323,21 +1402,42 @@ do
     check("sync: undo takes the review and the repeat back", log.undone == "uid1" and #log.reviews == 0
         and plugin.card_position == 1 and #plugin.cards == 1)
     button(last(), "Again").callback()
-    button(last(), "Look at the missed card again now").callback()
+    page_item(last(), "Look at the missed card again now").callback()
     button(last(), "Show back").callback()
     button(last(), "Good").callback()
-    check("sync: the round ends with an offer to sync", last().title:find("Again 1, Hard 0, Good 1", 1, true) ~= nil
-        and log.took ~= nil and button(last(), "Later") ~= nil and last().title:find("Today's goal reached", 1, true) ~= nil)
+    check("sync: the end of the round", page_text(last()):find("Again 1|Hard 0|Good 1", 1, true) ~= nil
+        and log.took ~= nil and page_item(last(), "Back to the list").primary and last().blocks[1].lead == "All done")
+    log.pending = 2
+    plugin:show_round_done()
+    check("sync: with ratings to send, that comes first", page_item(last(), "Send ratings to Anki").primary
+        and page_item(last(), "Send ratings to Anki").count == 2)
+    log.pending = 0
+    -- Another deck with cards for today, but not one with the same cards in it.
+    local list, summary = fake.list, fake.summary
+    local other = { sync = true, title = "Law::Contracts", decks = { { id = 1, name = "Law::Contracts" } }, cards = { card } }
+    fake.list = function() return { { sync = true, title = "Exam::Part", decks = pack.decks, cards = { card } }, pack, other } end
+    fake.summary = function(_, which) return which == pack and summary() or { total = 1, today = 7, new_today = 3, daily_new = 0,
+        waiting = 0, lacking = 0 } end
+    plugin:show_round_done()
+    check("sync: the next deck is offered first", page_item(last(), "Go on with Contracts").primary
+        and page_item(last(), "Go on with Contracts").count == 7 and page_item(last(), "Go on with Part") == nil)
+    page_item(last(), "Go on with Contracts").callback()
+    check("sync: and starts at a tap", last() == last_viewer() and plugin.pack == other)
+    plugin.pack = pack
+    plugin:open_library()
+    check("sync: a deck inside another is not counted twice", library.blocks[1].lead == "7 cards"
+        and page_item(library, "Contracts").note == "Law　4 reviews, 3 new")
+    fake.list, fake.summary = list, summary
     log.waiting = 2
     plugin:show_round_done()
-    check("sync: cards still to come today are named", last().title:find("Round finished", 1, true) ~= nil
-        and last().title:find("2 cards come back later today", 1, true) ~= nil)
+    check("sync: cards still to come today are named", last().blocks[1].lead == "Round finished"
+        and page_text(last()):find("2 cards come back later today", 1, true) ~= nil)
     plugin:open_library()
-    check("sync: also in the library", last()._class == classes["ui/widget/menu"]
-        and item(last(), "Anki · Exam").mandatory == "2 later today")
+    check("sync: also in the library", library.blocks[1].lead == "Take a break"
+        and page_item(library, "Exam").note == "2 later today")
     log.waiting, log.lacking = nil, 3
     plugin:open_sync_deck(pack)
-    check("sync: missing texts are said", last().title:find("3 cards for today are not here yet", 1, true) ~= nil)
+    check("sync: missing texts are said", last().text:find("3 cards for today are not here yet", 1, true) ~= nil)
     log.lacking = nil
     -- A deck scheduled on the Kindle has no labels from Anki, only the outcome.
     fake.button_label = function(_, _, _, rating)
@@ -1345,12 +1445,12 @@ do
     end
     plugin:begin_sync_session(pack)
     button(last(), "Show back").callback()
-    check("sync: the Kindle's own times on the buttons", button(last(), "Again · 1 min") ~= nil
-        and button(last(), "Hard · 6 hours") ~= nil and button(last(), "Good · 9 days") ~= nil)
+    check("sync: the Kindle's own times on the buttons", button(last(), "Again").note == "1 min"
+        and button(last(), "Hard").note == "6 hours" and button(last(), "Good").note == "9 days")
     fake.button_label = function() end
     plugin:open_sync_deck(pack)
     log.reply = { ok = true, ankiweb = "failed", cards = 0, results = { applied = 2, reviewed_elsewhere = 1 } }
-    button(last(), "Sync now").callback()
+    last().ok_callback()
     check("sync: a missing AnkiWeb step is not called done", last().text:find("2 reviews entered", 1, true) ~= nil
         and last().text:find("counted once", 1, true) ~= nil and last().text:find("could not reach AnkiWeb", 1, true) ~= nil)
     log.reply = { ok = true, ankiweb = "later", cards = 0, results = { applied = 1 } }
@@ -1621,11 +1721,11 @@ do
     check("page: a reader is not interrupted", AnkiPage.answer(plugin, { action = "sync" }).error:find("studying", 1, true) ~= nil
         and AnkiPage.answer(plugin, { action = "state" }).ok and #scheduled == 0)
     plugin.card_view.closed = true
-    plugin:open_sync_deck(pack)
-    local menu = plugin.deck_action_dialog
+    plugin:show_round_done()
+    local menu = plugin.done_dialog
     log.reply = { ok = false, error = "login_needed" }
     AnkiPage.answer(plugin, { action = "sync" })
-    check("page: a menu of old cards is closed", menu.closed and plugin.pack == nil and last()._class == classes["ui/widget/menu"])
+    check("page: the end of a round is closed", menu.closed and plugin.pack == nil and last()._class == Page and last() ~= menu)
     state = run_job()
     check("page: an expired login is told there", state.job.error == "login_needed" and last().ok_callback == nil)
     fake.list_decks = function() return { { id = "7", name = "Exam", total = 3 }, { id = "8", name = "Other", total = 1 } } end
