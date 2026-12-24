@@ -69,6 +69,23 @@ public class SyncTest {
     }
 
     @Test
+    public void suspendsACardTheReaderIsDoneWith() throws Exception {
+        Anki.Card card = anki.card(10, 1, Anki.QUEUE_REVIEW, 100);
+        JSONObject stop = review("b", 10, 0, 2000, 0).put("action", "suspend");
+        stop.remove("rating");
+        assertEquals(List.of("a=applied", "b=applied"), apply(review("a", 10, 3, 1000, 0), stop));
+        assertEquals(Anki.QUEUE_SUSPENDED, card.queue);
+        assertEquals(List.of("10:3"), anki.answers);
+        assertEquals(List.of("b=duplicate"), apply(stop));
+        assertEquals(List.of("c=invalid"), apply(review("c", 10, 0, 3000, 0)));
+
+        // AnkiDroid did not do it: the device keeps the entry.
+        anki.card(11, 1, Anki.QUEUE_REVIEW, 100);
+        anki.refusals = 1;
+        assertEquals(List.of(), apply(review("d", 11, 1, 2000, 0).put("action", "suspend")));
+    }
+
+    @Test
     public void aReviewDoneOnThePhoneInTheMeantimeStands() throws Exception {
         Anki.Card card = anki.card(10, 1, Anki.QUEUE_REVIEW, 100);
         card.reps = 6;

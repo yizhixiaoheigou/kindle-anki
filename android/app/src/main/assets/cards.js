@@ -93,6 +93,7 @@
         if (backImages.length) {
             fields.back_images = backImages;
         }
+        C.addMarks(fields, [question], [answer]);
         return fields;
     }
 

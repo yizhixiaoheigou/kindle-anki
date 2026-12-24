@@ -98,6 +98,25 @@ if not host then
     check("a review keeps exact ids and time", first.card == "1798028708601" and first.at:match("^%d%d%d%d%d%d%d%d%d%d%d%d%d$") ~= nil
         and first.base == "0" and first.rating == 1 and first.took == 2500)
 
+    -- "Never show this card again" travels like a review, and can be taken back.
+    local other_path = AnkiSync.DIR .. "/deck-6.json"
+    write(other_path, (JSON.encode(deck):gsub('"7"', '"6"'):gsub('"17980287086', '"27980287086')))
+    local function deck_six()
+        for _, item in ipairs(sync:list()) do if item._path:find("deck-6", 1, true) then return item end end
+    end
+    local stopping = deck_six()
+    local stopped_card = sync:build_session(stopping)[1]
+    local stop_uid = sync:stop_card(stopping, stopped_card)
+    local entry = sync:outbox()[4]
+    check("a stopped card waits to be told to Anki", entry.uid == stop_uid and entry.action == "suspend"
+        and entry.rating == nil and entry.card == stopped_card.anki_id)
+    check("and is not shown again", #sync:build_session(stopping) == 1)
+    stopping = deck_six()
+    check("nor after a restart", #sync:build_session(stopping) == 1)
+    check("undo brings it back", sync:undo_review(stopping, stopped_card, stop_uid) == true
+        and #sync:build_session(stopping) == 2 and sync:pending_count() == 3)
+    os.remove(other_path)
+
     -- KOReader restarts: everything comes back from the files.
     pack = AnkiSync:new(settings, Store.validate_pack):list()[1]
     check("progress survives a restart", #sync:build_session(pack) == 0)

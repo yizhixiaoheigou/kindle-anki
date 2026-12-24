@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run schedule.lua's day boundary under several time zones.
+"""Run schedule.lua under several time zones, and against answers from Anki.
 
 Skips when no Lua interpreter is available.
 """
@@ -25,7 +25,7 @@ class ScheduleLuaTests(unittest.TestCase):
     def setUp(self) -> None:
         self.assertIsNotNone(LUA, "lua is required when KINDLE_ANKI_REQUIRE_TOOLS=1")
 
-    def test_study_day_follows_local_midnight(self) -> None:
+    def test_study_day_and_intervals(self) -> None:
         for zone in ("UTC", "Asia/Shanghai", "America/New_York"):
             with self.subTest(zone=zone):
                 result = subprocess.run(

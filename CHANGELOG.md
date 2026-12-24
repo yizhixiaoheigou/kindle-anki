@@ -20,6 +20,17 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - Import a newer version of a pack without losing progress: each card keeps its
   schedule, star, and AI chat. If cards would be dropped, you are asked first.
 - **Undo rating**, back to the start of the round, for packs and synced decks.
+- Cards look as they do in Anki: superscripts and subscripts (`10⁻³ m²` used to
+  read `10-3 m2`), and bold for bold, coloured, underlined and highlighted
+  text. Import a pack once more to get this; its progress stays.
+- Imported packs are scheduled with FSRS, the algorithm of today's Anki.
+  A forgotten card keeps part of its interval instead of starting over, and
+  comes back at the end of the same round. Reviews are shuffled daily. Earlier
+  progress carries over. A new card rated Good now returns after about 2, 14
+  and 59 days (before: 1, 3 and 8).
+- On a card: hold a word for KOReader's dictionary, change the text size, or
+  **Never show this card again** (for synced decks, Anki suspends it).
+- Typing `m2` counts as `m²`.
 - A failed import leaves nothing half-copied, and says why in plain words.
 - Deleting a pack while it is being studied no longer brings its progress back.
 - Cards you have not touched are no longer written to the settings file.

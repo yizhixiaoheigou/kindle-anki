@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 import sqlite3
@@ -15,6 +16,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+import kindle_anki_importer as converter  # noqa: E402
 from kindle_anki_importer import AnkiImportError, extract_media, import_apkg, inspect_apkg  # noqa: E402
 from kindle_apkg import NoImportableCardsError  # noqa: E402
 from kindle_bundle import safe_stem, write_kindle_bundle  # noqa: E402
@@ -216,7 +218,41 @@ def _make_unrecognised_apkg(path: Path) -> None:
     )
 
 
+# HTML, its plain text, and the parts that are marked.
+MARKED = [
+    ("10 m<sup>2</sup>，H<sub>2</sub>O，10<sup>-3</sup>", "10 m²，H₂O，10⁻³", []),
+    ("f<sub>ck</sub>，f<sub>y</sub>，x<sup>a+b</sup>", "f_(ck)，f_y，x^(a+b)",
+     [("_(ck)", "sub"), ("_y", "sub"), ("^(a+b)", "sup")]),
+    ("1<sup>st</sup>，见<sup>[3]</sup>，25<sup>o</sup>C", "1st，见[3]，25°C", [("st", "sup"), ("[3]", "sup")]),
+    ("承载力<b>不得小于</b>设计值", "承载力不得小于设计值", [("不得小于", "b")]),
+    ("<span style='color: red'>严禁</span>超载，<font color=blue>注意</font>", "严禁超载，注意", [("严禁", "b"), ("注意", "b")]),
+    ("甲<span style='background-color:rgb(255,255,0)'>乙</span><u>丙</u>", "甲乙丙", [("乙丙", "b")]),
+    # What pasting from a web page leaves behind is not emphasis.
+    ("<span style='color: rgb(36, 41, 47); background-color:#fff'>网页</span>正文", "网页正文", []),
+    ("<b>全部都粗</b>", "全部都粗", []),
+    ("<b>M<sub>max</sub></b> 是", "M_(max) 是", [("M_(max)", "b"), ("_(max)", "sub")]),
+]
+
+
 class KindlePackTests(unittest.TestCase):
+    def test_raised_lowered_and_emphasised_text(self) -> None:
+        for html, text, marked in MARKED:
+            with self.subTest(html=html):
+                card = {"front": converter._clean(html), "back": ""}
+                converter._add_marks(card, [html], [])
+                self.assertEqual(card["front"], text)
+                self.assertEqual(
+                    [(text[at:at + size], kind) for at, size, kind in card.get("front_marks", [])], marked)
+
+    def test_marks_must_lie_inside_the_text(self) -> None:
+        package = copy.deepcopy(self._package())
+        package["cards"][0]["front_marks"] = [[0, 1, "b"]]
+        self.assertEqual(validate_package(package)["cards"][0]["front_marks"], [[0, 1, "b"]])
+        for bad in ([[0, 999, "b"]], [[0, 1, "i"]], [[-1, 1, "b"]], [["0", 1, "b"]], "b"):
+            package["cards"][0]["front_marks"] = bad
+            with self.subTest(bad=bad), self.assertRaises(KindlePackageError):
+                validate_package(package)
+
     def _package(self) -> dict:
         return {
             "format": "folo-kindle-anki",

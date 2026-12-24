@@ -190,6 +190,15 @@ final class FakeAnki implements Anki {
     }
 
     @Override
+    public void suspend(Card suspended) {
+        for (Card card : cards.values()) {
+            if (card.id == suspended.id && refusals == 0) {
+                card.queue = QUEUE_SUSPENDED;
+            }
+        }
+    }
+
+    @Override
     public void answer(Card answered, int rating, long tookMs) {
         if (refusals > 0) {
             refusals -= 1;

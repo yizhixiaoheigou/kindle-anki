@@ -4,6 +4,7 @@ package io.github.yizhixiaoheigou.kindleanki;
 
 import android.content.ContentProviderOperation;
 import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.OperationApplicationException;
@@ -294,6 +295,19 @@ final class AnkiDroid implements Anki {
             }
         }
         return result;
+    }
+
+    @Override
+    public void suspend(Card card) throws Refusal {
+        ContentValues values = new ContentValues();
+        values.put("note_id", card.note);
+        values.put("ord", card.ord);
+        values.put("suspended", 1);
+        try {
+            resolver.update(Uri.withAppendedPath(ROOT, "schedule"), values, null, null);
+        } catch (RuntimeException error) {
+            throw notReady("AnkiDroid: " + error.getMessage(), error);
+        }
     }
 
     @Override

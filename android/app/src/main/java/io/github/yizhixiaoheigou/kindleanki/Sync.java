@@ -173,6 +173,7 @@ final class Sync implements SyncServer.Service {
     private static final class Review {
         String uid;
         long card;
+        /** 1 to 4, or 0 to suspend the card instead. */
         int rating;
         long base;
         long at;
@@ -194,11 +195,12 @@ final class Sync implements SyncServer.Service {
             }
             String uid = entry.isNull("uid") ? "" : entry.optString("uid");
             Long card = number(entry.opt("card"));
-            Long rating = number(entry.opt("rating"));
+            boolean suspend = "suspend".equals(entry.optString("action"));
+            Long rating = suspend ? Long.valueOf(0) : number(entry.opt("rating"));
             Long base = entry.isNull("base") ? Long.valueOf(0) : number(entry.opt("base"));
             Long at = number(entry.opt("at"));
             Long took = number(entry.opt("took"));
-            if (uid.isEmpty() || card == null || rating == null || rating < 1 || rating > 4
+            if (uid.isEmpty() || card == null || rating == null || rating < (suspend ? 0 : 1) || rating > 4
                     || base == null || at == null) {
                 results.put(result(uid, "invalid"));
                 continue;
@@ -244,6 +246,18 @@ final class Sync implements SyncServer.Service {
         if (card == null) {
             note(review, device, "missing", -1);
             return "missing";
+        }
+        if (review.rating == 0) {
+            if (card.queue != Anki.QUEUE_SUSPENDED) {
+                anki.suspend(card);
+                Anki.Card after = anki.card(review.card);
+                if (after == null || after.queue != Anki.QUEUE_SUSPENDED) {
+                    return null;
+                }
+            }
+            // The count is what later reviews are compared with; this is none.
+            note(review, device, "applied", -1);
+            return "applied";
         }
         if (pending != null && card.reps > pending.reps) {
             // Entered just before the app stopped, ahead of the ledger.

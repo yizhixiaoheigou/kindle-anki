@@ -19,6 +19,15 @@ in those fields are 1-based.
 side has images (`front_images` or `back_images`); the plugin only checks
 that both are strings, so older plugins load such cards too.
 
+Raised and lowered text is written so that it reads right without formatting:
+`m²`, `10⁻³`, `H₂O`, and where Unicode has no such character `f_(ck)`,
+`x^(a+b)`, `f_y`. Optional `front_marks` and `back_marks` say what to format:
+a list of `[start, length, kind]`, counted in characters (Unicode code
+points, not bytes) from 0, at most 200 per side. Kinds: `"b"` for what stands
+out in Anki (bold, underlined, coloured or highlighted text), and `"sup"` /
+`"sub"` for a raised or lowered part, with its `^`, `_` and brackets included
+in the range. A reader may ignore marks; the plugin drops those it cannot use.
+
 Cloze notes become `short_answer` cards, one per cloze number. The front
 shows the active deletion as `[...]` (or `[hint]`) and the others as plain
 text; the back shows it as `[answer]`, then the Back Extra field. When the

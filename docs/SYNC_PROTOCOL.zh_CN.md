@@ -85,6 +85,8 @@
   - `at`：作答时间，毫秒时间戳，文本。
   - `took`：在这张卡上花的毫秒数。
   - `base`：发来这张卡的那次同步里，该卡的 `base`。
+  - `action`：用户以后不想再见到这张卡时，用 `"suspend"` 代替 `rating`。Anki 会暂停这张卡，即使它在别的
+    设备上刷过。
 
 服务端先让 Anki 与 AnkiWeb 同步，再登记成绩；登记了成绩就让 Anki 再同步一次，最后才回复。整个过程
 可能要一分钟以上，请允许 180 秒没有数据。
@@ -109,7 +111,7 @@ AnkiDroid 里，等它下次自己同步时再传出去）。这里的 `full_syn
 
 | 结果 | 含义 |
 |---|---|
-| `applied` | 已登记到 Anki |
+| `applied` | 已登记到 Anki（或已在 Anki 里暂停） |
 | `duplicate` | 之前的同步已经登记过 |
 | `reviewed_elsewhere` | 设备取走这张卡之后，它在别的设备上刷过，以那次为准 |
 | `missing`、`suspended` | 卡片在 Anki 里已删除或暂停 |
@@ -127,7 +129,7 @@ AnkiDroid 里，等它下次自己同步时再传出去）。这里的 `full_syn
 
 卡片字段与卡包里的卡片相同（[PACK_FORMAT.zh_CN.md](PACK_FORMAT.zh_CN.md)）：`type`（`short_answer` 或
 `choice`）、`front`、`back`，以及视情况出现的 `options`、`correct_indices`、`mode`、`expected_answers`、
-`front_images`、`back_images`。文字是纯文本，不含 HTML。同步另外增加：
+`front_images`、`back_images`、`front_marks`、`back_marks`。文字是纯文本，不含 HTML。同步另外增加：
 
 - `id`、`base`：交成绩时一起发回。
 - `day`：0 是今天，1 起是 `day_end` 之后的第几天。

@@ -103,8 +103,67 @@ do
     local second = store:undo_point(pack, card)
     store:record_review(pack, card, "easy")
     second()
-    check("undo restores the earlier schedule", store:card_state(pack, card).interval == 1
+    check("undo restores the earlier schedule", store:card_state(pack, card).interval == 2
         and store:card_state(pack, card).last_rating == "good")
+end
+
+-- "Never show this card again": out of every count and round but its own list.
+do
+    local deck, card = pack.decks[2], pack.cards[40]
+    store:record_review(pack, card, "good")
+    store:stored_state(pack, card).due = today - 1
+    store:toggle_star(pack, card)
+    local before = store:deck_summary(pack, deck)
+    local undo = store:undo_point(pack, card)
+    store:stop_card(pack, card, true)
+    local after = store:deck_summary(pack, deck)
+    check("a stopped card is not counted", after.total == before.total - 1 and after.due == before.due - 1
+        and after.starred == before.starred - 1 and after.stopped == 1 and store:pack_summary(pack).stopped == 1)
+    local seen = false
+    for _, mode in ipairs({ "study", "browse", "starred", "errors", "extra" }) do
+        for _, other in ipairs(store:build_session(pack, deck, mode, 999)) do seen = seen or other == card end
+    end
+    local list = store:build_session(pack, deck, "stopped")
+    check("nor shown, except in its own list", not seen and #list == 1 and list[1] == card)
+    undo()
+    check("undo puts it back", store:deck_summary(pack, deck).due == before.due)
+    store:stop_card(pack, card, true)
+    store:stop_card(pack, card, false)
+    check("back in study with the schedule it had", store:deck_summary(pack, deck).due == before.due
+        and store:card_state(pack, card).interval == 2)
+end
+
+-- Due cards come in another order every day, new ones in the pack's.
+do
+    local mixed = { _path = "/packs/mixed.json", decks = { { id = 1, name = "M" } }, cards = {} }
+    for id = 1, 30 do table.insert(mixed.cards, { id = id, deck_id = 1, type = "short_answer", front = "q", back = "a" }) end
+    store:set_daily_new(mixed, 40)
+    for id = 1, 20 do
+        store:record_review(mixed, mixed.cards[id], "good")
+        store:stored_state(mixed, mixed.cards[id]).due = today
+    end
+    local first, in_order, all = store:build_session(mixed, mixed.decks[1], "study"), true, {}
+    local again = store:build_session(mixed, mixed.decks[1], "study")
+    local same = true
+    for index = 1, 20 do
+        in_order = in_order and first[index].id == index
+        same = same and first[index] == again[index]
+        all[first[index].id] = true
+    end
+    check("reviews are shuffled, all of them there", not in_order and #all == 20)
+    check("the order holds for the day", same)
+    check("new cards follow in the pack's order", first[21].id == 21 and first[30].id == 30)
+end
+
+-- Marks that make no sense are dropped; the pack is still good.
+do
+    local marked = { format = "kindle-anki", version = 1, title = "T", decks = { { id = 1, name = "D" } }, cards = {
+        { id = 1, deck_id = 1, type = "short_answer", front = "m²", back = "x",
+          front_marks = { { 0, 1, "b" }, { 0, 1, "i" }, { -1, 1, "b" }, "x", { 0, 0.5, "sup" } }, back_marks = 7 },
+    } }
+    local ok, err = Store.validate_pack(marked)
+    check("a pack with odd marks is accepted", ok ~= false and ok ~= nil or print(err))
+    check("only sound marks stay", #marked.cards[1].front_marks == 1 and #marked.cards[1].back_marks == 0)
 end
 
 -- Deleting a pack during a session must not bring its progress back.

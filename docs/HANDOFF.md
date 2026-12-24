@@ -63,6 +63,17 @@ The one current hand-off. Rewrite it in place; history goes to
   reviews were entered although AnkiWeb asked for a full sync, where choosing
   "Download" loses them. A review Anki could not take yet no longer brings its
   card back on the Kindle.
+- On the branch, waiting for the owner's OK to merge: what they picked from a
+  list of improvements. (1) Raised, lowered and emphasised text, as
+  `front_marks`/`back_marks` in packs and synced cards. (2) FSRS for imported
+  packs, a missed card again in the same round, reviews shuffled by the day.
+  (3) Text size, KOReader's dictionary on a held word, and "Never show this
+  card again" (`action: "suspend"` in the protocol).
+  Checked: both converters on 18,000 random texts, no difference; FSRS on
+  1,620 answers against Anki 26.11, 0.17% apart at most; add-on tests on
+  Anki 23.10.1, 25.02.7 and 26.11; suspending through AnkiDroid 2.25.3 on
+  emulated Android 14; the screens in KOReader's Linux build; full suite on the
+  Mac. Not on a real Kindle.
 - Known limit, phone app only: AnkiDroid takes no date, so in the same trial
   about three in four cards came due later than they should, by 2 days in the
   median and 8 at most. Sync daily there.
@@ -93,8 +104,9 @@ The one current hand-off. Rewrite it in place; history goes to
    then drop `--build` from ANKI_ON_NAS; upload the add-on to AnkiWeb with
    `anki-addon/README.md` as its text; raise the plugin's version. In CI, add
    `anki` and the app's build. ESP32 comes after that, on the same protocol.
-3. Later ideas, in the order given to the owner: formulas; find the computer
-   without typing its address; bold text and tables; page-turn buttons. Design
+3. Later ideas, in the order given to the owner: words looked up
+   while reading become cards; formulas; find the computer without typing its
+   address; tables; page-turn buttons. Design
    and write them here; other projects are reference only (owner's rule).
 4. When the Kindle is awake, run `scripts/kindle-deploy.sh <kindle-ip>` to
    bring it to the current code (it installs, verifies, and restarts KOReader). Do not
@@ -134,8 +146,6 @@ The one current hand-off. Rewrite it in place; history goes to
   against DeepSeek's model list.
 - Zip import through `ffi/archiver` (KOReader 2025.08+) and the `unzip`
   fallback on busybox are tested only in harnesses, not on a device.
-- Audit N4: `tests/test_kindle_schedule.py` tests a Python copy of
-  `schedule.lua`; replace it with a Lua harness.
 - AI HTTPS certificate verification needs a CA bundle decision.
 - The browser page (and so the offline converter) and the Tk app are Chinese only; the plugin has
   zh_CN/en via `i18n.lua`. Offered, not requested.

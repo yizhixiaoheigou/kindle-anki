@@ -175,3 +175,17 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   newer Debian and four more libraries on ARM.
 - The owner asked for a review of the screens and of what each button leads to
   (`a05fb76`, `041b8c3`), then approved the merge to Gitea `main`.
+
+## 2026-12-23 — what cards look like and when they return
+
+- Asked what else could be better, the owner picked three of four proposals:
+  cards that show wrongly, coarse scheduling of imported packs, and comfort
+  while studying.
+- Text stays plain in packs, with marks beside it, so older plugins and small
+  devices still show something that reads right.
+- `schedule.lua` went from SM-2 to our own FSRS-6 with fixed default weights;
+  fitting them to the owner's reviews was left out. An old interval is taken as
+  the stability, so nobody starts over.
+- KOReader's Chinese font has no bold face, and its HTML renderer
+  draws `<b>` there like ordinary text: such characters get a thicker outline
+  (`-webkit-text-stroke-width`) instead.

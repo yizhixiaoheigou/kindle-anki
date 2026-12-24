@@ -25,7 +25,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tests"))
 
+import kindle_anki_importer as converter  # noqa: E402
 from test_kindle_cards import (  # noqa: E402
+    MARKED,
     _cloze_model,
     _make_apkg,
     _make_quirks_apkg,
@@ -334,6 +336,29 @@ class WebConverterConformance(unittest.TestCase):
         self.assertEqual(js_package, python_package)
         self.assertEqual(len(python_package["cards"]), 2)
         self.assertEqual(python_package["cards"][0]["front"], "注释卡正面")
+
+    def test_marks_match_python(self) -> None:
+        cases = [[html] for html, _, _ in MARKED] + [
+            ["<b>甲</b>乙", "丙<u>丁</u>"], ["<p style='color:red'>一<p>二</p>"], ["a<sup>未闭合 <b>粗</b>"],
+            ["<div>甲<b> 乙</b></div><div><u>丁</u></div>"], ["𠮷<b>野</b>家<sup>𠮷</sup>"], ["<ul><li><b>1</b>2</ul>"],
+        ]
+        expected = []
+        for sources in cases:
+            card = {"front": "\n".join(converter._clean(source) for source in sources), "back": "甲"}
+            converter._add_marks(card, sources, sources[:1])
+            expected.append(card)
+        script = (
+            "const C = require(process.argv[1]);"
+            "const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+            "console.log(JSON.stringify(cases.map(s => {"
+            " const card = {front: s.map(C.clean).join('\\n'), back: '甲'};"
+            " C.addMarks(card, s, s.slice(0, 1)); return card; })))"
+        )
+        result = subprocess.run(
+            [NODE, "-e", script, str(WEB_DIR / "convert.js")], input=json.dumps(cases),
+            capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), expected)
 
     def test_cloze_and_image_only_cards_match_python(self) -> None:
         with tempfile.TemporaryDirectory(prefix="kindle-web-shapes-") as temp:

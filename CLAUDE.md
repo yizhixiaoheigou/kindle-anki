@@ -22,7 +22,7 @@ Product boundaries, red lines, and doc rules live in [`AGENTS.md`](./AGENTS.md) 
 python3 -m unittest discover -s tests -p 'test_kindle_*.py'
 
 # One file / one test
-python3 -m unittest tests.test_kindle_schedule
+python3 -m unittest tests.test_kindle_schedule_lua
 python3 -m unittest tests.test_kindle_cards.KindlePackTests.test_round_trip_and_rebuild_deck_card_ids
 
 # Python converter (stdlib + Tk; run from source, no longer released as an app)
@@ -63,7 +63,7 @@ There are five parts. The first three share one contract, the **pack format** (`
 3. **KOReader plugin (`plugin/kindleanki.koplugin/`, Lua, AGPL).**
    - `main.lua` holds the menu (Tools → Kindle Anki), the review UI for both card families, the imports (USB, `:8766` pull, browser page), and AI settings.
    - `store.lua` handles pack and progress persistence under `/mnt/us/kindle-anki/{packs,ai}`, and dual-reads legacy `/mnt/us/folo-anki/`.
-   - `schedule.lua` is day-based SM-2. Again = 10 min.
+   - `schedule.lua` is our own FSRS-6 with Anki's default weights, in whole days. Again repeats at the end of the round, and is due after 10 min in a later one. `run_schedule.lua` compares it with answers recorded from Anki.
    - `ai.lua` makes a direct POST to `/v1/chat/completions` with bounded history, and sends card images as base64.
    - `webserver.lua` is the unauthenticated `:8767` server. It serves `web/` plus `/api/info`, `/api/packs` (GET/POST/DELETE), and `/api/ai-settings`.
    - `i18n.lua` is the bundled zh_CN catalog.

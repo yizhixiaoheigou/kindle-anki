@@ -209,6 +209,9 @@ class Engine:
         missing / suspended the card is gone or suspended in Anki
         invalid             unusable entry
 
+        An entry with ``action`` "suspend" instead of a rating suspends the
+        card, whatever other devices did with it.
+
         A review Anki fails on gets no result, so the device keeps it and
         sends it again; the others go in. Later reviews of that card wait
         with it, to keep their order.
@@ -234,7 +237,8 @@ class Engine:
                 continue
             try:
                 card_id = int(entry["card"])
-                rating = RATINGS[int(entry["rating"])]
+                suspend = entry.get("action") == "suspend"
+                rating = None if suspend else RATINGS[int(entry["rating"])]
                 base = int(entry.get("base") or 0)
                 answered_ms = int(entry["at"])
             except (KeyError, TypeError, ValueError, OverflowError):
@@ -246,9 +250,12 @@ class Engine:
             if undo_step is None:
                 undo_step = self.col.add_custom_undo_entry("Kindle Anki")
             try:
-                result, revlog_id = self._apply_one(
-                    card_id, rating, base, answered_ms, took_ms, late, device
-                )
+                if suspend:
+                    result, revlog_id = self._suspend(card_id), None
+                else:
+                    result, revlog_id = self._apply_one(
+                        card_id, rating, base, answered_ms, took_ms, late, device
+                    )
             except Exception as error:
                 print(f"kindle_anki_sync: review of card {card_id} failed: {error!r}")
                 failed.add(card_id)
@@ -264,6 +271,14 @@ class Engine:
         for deck_id, (new, review) in late.items():
             self.col._backend.extend_limits(deck_id=deck_id, new_delta=new, review_delta=review)
         return results
+
+    def _suspend(self, card_id: int) -> str:
+        try:
+            self.col.get_card(card_id)
+        except NotFoundError:
+            return "missing"
+        self.col.sched.suspend_cards([card_id])
+        return "applied"
 
     def _apply_one(
         self, card_id: int, rating: Any, base: int, answered_ms: int, took_ms: int,
@@ -525,6 +540,7 @@ class Engine:
             fields["front_images"] = front_images
         if back_images:
             fields["back_images"] = back_images
+        converter._add_marks(fields, [question], [answer])
         return fields
 
     def media_bytes(self, name: str) -> bytes | None:

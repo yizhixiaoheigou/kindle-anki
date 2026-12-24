@@ -97,4 +97,7 @@ interface Anki {
      * saying so: compare the card before and after.
      */
     void answer(Card card, int rating, long tookMs) throws Refusal;
+
+    /** Suspend a card, as its owner would in AnkiDroid. */
+    void suspend(Card card) throws Refusal;
 }

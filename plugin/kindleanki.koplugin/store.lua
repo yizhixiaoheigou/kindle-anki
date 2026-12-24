@@ -324,6 +324,22 @@ local function validate_image_refs(card, field)
     return true
 end
 
+-- Bold and raised text only change how a card looks: marks that make no sense
+-- are dropped, not a reason to refuse the pack.
+local function check_marks(card, field)
+    local marks = card[field]
+    if marks == nil then return end
+    local good = {}
+    for _, mark in ipairs(type(marks) == "table" and marks or {}) do
+        if type(mark) == "table" and type(mark[1]) == "number" and type(mark[2]) == "number"
+                and mark[1] >= 0 and mark[2] >= 1 and mark[1] % 1 == 0 and mark[2] % 1 == 0
+                and (mark[3] == "b" or mark[3] == "sup" or mark[3] == "sub") and #good < 200 then
+            table.insert(good, mark)
+        end
+    end
+    card[field] = good
+end
+
 local function all_strings(list)
     for index = 1, #list do
         if type(list[index]) ~= "string" then return false end
@@ -384,6 +400,8 @@ local function validate_pack(pack)
                 or not validate_image_refs(card, "back_images") then
             return false, "card has invalid image references"
         end
+        check_marks(card, "front_marks")
+        check_marks(card, "back_marks")
         if card.type == "short_answer" then
             if card.expected_answers ~= nil and (type(card.expected_answers) ~= "table"
                     or not all_strings(card.expected_answers)) then
@@ -1033,6 +1051,12 @@ function Store:toggle_star(pack, card)
     return state.starred
 end
 
+-- Take a card out of study, or back in. Its schedule stays as it is.
+function Store:stop_card(pack, card, stop)
+    self:stored_state(pack, card).stopped = stop and true or nil
+    self:save_progress()
+end
+
 function Store:deck_cards(pack, deck_id)
     local cards = {}
     for _, card in ipairs(pack.cards) do
@@ -1049,10 +1073,12 @@ function Store:deck_summary(pack, deck)
     local stats = self:day_stats(pack, today)
     local daily_new = self:daily_new_for(pack)
     local new_remaining = math.max(0, (daily_new or 0) - (stats.new_done or 0))
-    local summary = { total = 0, due = 0, new = 0, starred = 0, missed = 0, daily_new = daily_new }
+    local summary = { total = 0, due = 0, new = 0, starred = 0, missed = 0, stopped = 0, daily_new = daily_new }
     for _, card in ipairs(pack.cards) do
-        if card.deck_id == deck.id then
-            local state = self:card_state(pack, card)
+        local state = card.deck_id == deck.id and self:card_state(pack, card)
+        if state and state.stopped then
+            summary.stopped = summary.stopped + 1
+        elseif state then
             summary.total = summary.total + 1
             if Schedule.is_new(state) then
                 summary.new = summary.new + 1
@@ -1071,11 +1097,11 @@ end
 -- Same numbers for a whole pack. The new-card quota is per pack, so it is
 -- applied once to the pack's total rather than summed over decks.
 function Store:pack_summary(pack)
-    local summary = { total = 0, due = 0, new = 0, starred = 0, missed = 0,
+    local summary = { total = 0, due = 0, new = 0, starred = 0, missed = 0, stopped = 0,
         daily_new = self:daily_new_for(pack) }
     for _, deck in ipairs(pack.decks) do
         local part = self:deck_summary(pack, deck)
-        for _, key in ipairs({ "total", "due", "new", "starred", "missed" }) do
+        for _, key in ipairs({ "total", "due", "new", "starred", "missed", "stopped" }) do
             summary[key] = summary[key] + part[key]
         end
     end
@@ -1088,7 +1114,10 @@ end
 
 function Store:build_session(pack, deck, mode, extra_count)
     local today = Schedule.today()
-    local cards = self:deck_cards(pack, deck.id)
+    local cards, stopped = {}, {}
+    for _, card in ipairs(self:deck_cards(pack, deck.id)) do
+        table.insert(self:card_state(pack, card).stopped and stopped or cards, card)
+    end
     local stats = self:day_stats(pack, today)
     local daily_new = self:daily_new_for(pack) or 0
     local new_remaining = math.max(0, daily_new - (stats.new_done or 0))
@@ -1113,10 +1142,9 @@ function Store:build_session(pack, deck, mode, extra_count)
         due_count = #due_list,
     }
 
-    if mode == "browse" then
-        for _, card in ipairs(cards) do table.insert(session, card) end
-        meta.mode = "browse"
-        return session, meta
+    if mode == "browse" or mode == "stopped" then
+        meta.mode = mode
+        return mode == "stopped" and stopped or cards, meta
     end
 
     if mode == "starred" then
@@ -1125,7 +1153,7 @@ function Store:build_session(pack, deck, mode, extra_count)
         end
         meta.mode = "starred"
         meta.as_extra = true
-        return session, meta
+        return Schedule.shuffled(session, today), meta
     end
 
     if mode == "errors" then
@@ -1136,7 +1164,7 @@ function Store:build_session(pack, deck, mode, extra_count)
         end
         meta.mode = "errors"
         meta.as_extra = true
-        return session, meta
+        return Schedule.shuffled(session, today), meta
     end
 
     if mode == "extra" then
@@ -1166,7 +1194,9 @@ function Store:build_session(pack, deck, mode, extra_count)
     end
 
     -- Default study: dues first, then remaining new-card quota for this pack.
-    for _, card in ipairs(due_list) do table.insert(session, card) end
+    -- Reviews come in another order every day. New cards keep the pack's own,
+    -- which usually follows a book.
+    for _, card in ipairs(Schedule.shuffled(due_list, today)) do table.insert(session, card) end
     for index = 1, math.min(new_remaining, #new_list) do
         table.insert(session, new_list[index])
     end

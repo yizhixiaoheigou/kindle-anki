@@ -134,8 +134,11 @@ study today. A deck screen shows today's reviews and new cards; **Start
 studying**, missed cards, starred cards, and browse-all carry their counts.
 The first open asks for the daily new-card count (1–999). On a card, **Show
 back** puts the answer under the question, and the four ratings sit in one
-row with the next interval on each. Again = 10 minutes; Hard/Good/Easy use a
-day-based SM-2. A round ends with a summary and offers the missed cards.
+row with the next interval on each. A missed card comes back at the end of the
+round and keeps part of its interval; imported packs are scheduled with FSRS,
+the algorithm of today's Anki. Hold a word to look it up in KOReader's
+dictionary. The menu icon has the text size and **Never show this card again**.
+A round ends with a summary and offers the missed cards.
 The menu has **Language / 语言** (Simplified Chinese or English).
 
 ## Optional AI

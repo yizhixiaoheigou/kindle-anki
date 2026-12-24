@@ -154,9 +154,139 @@
 
     var TAG_NAME = /^<\/?([a-zA-Z][^\s/>]*)/;
 
-    function extractTextParts(value) {
+    // Raised and lowered text. Characters that every font has are used
+    // directly, so "10<sup>-3</sup>" is right on an option button too; anything
+    // else is written "x^(a+b)" or "f_(ck)" and marked, and the card screen
+    // draws it raised or lowered. Port of _script_text.
+    function scriptTable(from, to) {
+        var table = Object.create(null);
+        for (var i = 0; i < from.length; i++) {
+            table[from.charAt(i)] = to.charAt(i);
+        }
+        return table;
+    }
+    var SUPERSCRIPT = scriptTable("0123456789+-\u2212\u2013=()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁻⁼⁽⁾ⁿⁱ");
+    var SUBSCRIPT = scriptTable("0123456789+-\u2212\u2013=()", "₀₁₂₃₄₅₆₇₈₉₊₋₋₋₌₍₎");
+    var RAISED_AS_IS = /^(?:st|nd|rd|th|TM|[®©™°′″*]+|[\[(（〔【].*[\])）〕】])$/;
+    var MAX_SCRIPT = 20;
+
+    function scriptText(kind, content) {
+        var chars = Array.from(content);
+        if (!chars.length || chars.length > MAX_SCRIPT || content.indexOf("\n") >= 0) {
+            return [content, null];
+        }
+        if (kind === "sup" && (content === "o" || content === "O" || content === "○")) {
+            return ["°", null];
+        }
+        var table = kind === "sup" ? SUPERSCRIPT : SUBSCRIPT;
+        if (chars.every(function (char) { return char in table; })) {
+            return [chars.map(function (char) { return table[char]; }).join(""), null];
+        }
+        if (kind === "sup" && RAISED_AS_IS.test(content)) {
+            return [content, "sup"];
+        }
+        return [(kind === "sup" ? "^" : "_") + (chars.length === 1 ? content : "(" + content + ")"), kind];
+    }
+
+    // What a deck's author made stand out: bold, underlined, coloured or
+    // highlighted. E-ink has no colours, so all of it becomes bold.
+    function wordSet(words) {
+        var set = Object.create(null);
+        words.split(" ").forEach(function (word) { set[word] = true; });
+        return set;
+    }
+    var STYLE_TAGS = wordSet("b strong u ins mark font span em i a div p");
+    var BOLD_TAGS = wordSet("b strong u ins mark");
+    var PLAIN_COLOURS = wordSet("black white gray grey silver dimgray dimgrey darkgray darkgrey " +
+        "lightgray lightgrey gainsboro whitesmoke snow ivory inherit initial unset revert " +
+        "currentcolor transparent none windowtext canvastext window");
+    // Text pasted from a web page brings its near-black; only a real colour
+    // counts.
+    var COLOUR_SPREAD = 60;
+
+    function attribute(tagSource, name) {
+        var match = new RegExp("\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i").exec(tagSource);
+        if (!match) {
+            return "";
+        }
+        return match[1] !== undefined ? match[1] : match[2] !== undefined ? match[2] : match[3];
+    }
+
+    function isColour(value) {
+        value = value.trim().toLowerCase().replace(/\s*!important/g, "");
+        var channels;
+        if (/^#[0-9a-f]{3,4}$/.test(value)) {
+            channels = [1, 2, 3].map(function (at) { return parseInt(value.charAt(at) + value.charAt(at), 16); });
+        } else if (/^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/.test(value)) {
+            channels = [1, 3, 5].map(function (at) { return parseInt(value.slice(at, at + 2), 16); });
+        } else if (value.indexOf("rgb") === 0) {
+            channels = (value.match(/[0-9]+/g) || []).slice(0, 3).map(Number);
+            if (channels.length < 3 ||
+                    (/[,/]\s*0(?:\.0*)?%?\s*\)$/.test(value) && value.indexOf("rgba") === 0)) {
+                return false;
+            }
+        } else {
+            return /^[a-z]+$/.test(value) && !(value in PLAIN_COLOURS);
+        }
+        return Math.max.apply(null, channels) - Math.min.apply(null, channels) > COLOUR_SPREAD;
+    }
+
+    function standsOut(name, tagSource) {
+        if (name in BOLD_TAGS) {
+            return true;
+        }
+        if (name === "font" && isColour(attribute(tagSource, "color"))) {
+            return true;
+        }
+        return attribute(tagSource, "style").split(";").some(function (rule) {
+            var colon = rule.indexOf(":");
+            var key = (colon < 0 ? rule : rule.slice(0, colon)).trim().toLowerCase();
+            var value = colon < 0 ? "" : rule.slice(colon + 1).trim().toLowerCase();
+            return (key === "font-weight" && /^(?:bold|[6-9]00)/.test(value)) ||
+                ((key === "text-decoration" || key === "text-decoration-line") && value.indexOf("underline") >= 0) ||
+                ((key === "color" || key === "background" || key === "background-color") && isColour(value));
+        });
+    }
+
+    // {parts, looks}: the text in pieces, and for each piece whether it stands
+    // out and its raised/lowered run as [kind, number] or null.
+    function extractText(value) {
         var parts = [];
+        var looks = [];
+        var styles = [];
+        // Open <sup>/<sub> as [kind, first part inside].
+        var scripts = [];
+        var scriptCount = 0;
         var index = 0;
+        function add(text) {
+            parts.push(text);
+            looks.push([styles.some(function (style) { return style[1]; }), null]);
+        }
+        function closeScript(kind) {
+            if (!scripts.length || scripts[scripts.length - 1][0] !== kind) {
+                return;
+            }
+            var start = scripts.pop()[1];
+            var content = parts.slice(start).join("").trim();
+            var converted = scriptText(kind, content);
+            if (converted[0] === content && converted[1] === null) {
+                return;
+            }
+            var bold = looks.slice(start).some(function (look) { return look[0]; });
+            parts.length = start;
+            looks.length = start;
+            scriptCount += 1;
+            parts.push(converted[0]);
+            looks.push([bold, converted[1] ? [converted[1], scriptCount] : null]);
+        }
+        function closeStyle(tag) {
+            for (var i = styles.length - 1; i >= 0; i--) {
+                if (styles[i][0] === tag) {
+                    styles.length = i;
+                    return;
+                }
+            }
+        }
         // Open lists as [ordered, items so far], and cells in the current row.
         var lists = [];
         var cells = 0;
@@ -165,14 +295,14 @@
         function open(tag) {
             if (tag === "td" || tag === "th") {
                 // The row (or the table) already started a line.
-                parts.push(cells ? " | " : "");
+                add(cells ? " | " : "");
                 cells += 1;
             } else if (tag === "tr") {
                 cells = 0;
-                parts.push("\n");
+                add("\n");
             } else if (tag === "ul" || tag === "ol") {
                 lists.push([tag === "ol", 0]);
-                parts.push("\n");
+                add("\n");
             } else if (tag === "li") {
                 var marker = "• ";
                 if (lists.length) {
@@ -181,12 +311,17 @@
                         marker = lists[lists.length - 1][1] + ". ";
                     }
                 }
-                parts.push("\n" + marker);
+                add("\n" + marker);
             } else if (tag === "br" || BLOCK_TAGS[tag]) {
-                parts.push("\n");
+                add("\n");
             }
         }
         function close(tag) {
+            if (tag === "sup" || tag === "sub") {
+                closeScript(tag);
+                return;
+            }
+            closeStyle(tag);
             if (tag === "td" || tag === "th" || tag === "tr" || tag === "li") {
                 return;
             }
@@ -194,17 +329,17 @@
                 lists.pop();
             }
             if (BLOCK_TAGS[tag]) {
-                parts.push("\n");
+                add("\n");
             }
         }
         while (index < value.length) {
             var next = value.indexOf("<", index);
             if (next < 0) {
-                parts.push(decodeEntities(value.slice(index)));
+                add(decodeEntities(value.slice(index)));
                 break;
             }
             if (next > index) {
-                parts.push(decodeEntities(value.slice(index, next)));
+                add(decodeEntities(value.slice(index, next)));
             }
             if (value.startsWith("<!--", next)) {
                 var commentEnd = value.indexOf("-->", next + 4);
@@ -218,7 +353,7 @@
             }
             var name = TAG_NAME.exec(value.slice(next, next + 40));
             if (!name) {
-                parts.push("<");
+                add("<");
                 index = next + 1;
                 continue;
             }
@@ -227,15 +362,114 @@
             if (value.charAt(next + 1) === "/") {
                 close(tag);
             } else {
+                if (tag === "p" && !end[1]) {
+                    closeStyle("p");
+                }
                 open(tag);
+                if (!end[1]) {
+                    if (tag === "sup" || tag === "sub") {
+                        scripts.push([tag, parts.length]);
+                    } else if (tag in STYLE_TAGS) {
+                        styles.push([tag, standsOut(tag, value.slice(next, end[0]))]);
+                    }
+                }
             }
             index = end[0];
         }
-        return parts;
+        return { parts: parts, looks: looks };
+    }
+
+    var MAY_HAVE_MARKS = /<\s*(?:b|strong|u|ins|mark|font|sup|sub)\b|<[^>]*\sstyle\s*=/i;
+    var MAX_MARKS = 200;
+
+    // Where `text` stands out: [start, length, kind] in characters (code
+    // points), kind "b", "sup" or "sub". Port of text_marks: the text and its
+    // HTML sources differ in spaces only, or one is a part of the other.
+    function textMarks(text, sources) {
+        if (!sources.some(function (source) { return MAY_HAVE_MARKS.test(source); })) {
+            return [];
+        }
+        var solid = [];
+        var target = [];
+        Array.from(text).forEach(function (char, at) {
+            if (!/\s/.test(char)) {
+                solid.push(at);
+                target.push(char);
+            }
+        });
+        // Array positions, not UTF-16 ones: a rare character counts as one.
+        function find(where, what, from) {
+            for (var at = from; at + what.length <= where.length; at++) {
+                var same = 0;
+                while (same < what.length && where[at + same] === what[same]) {
+                    same += 1;
+                }
+                if (same === what.length) {
+                    return at;
+                }
+            }
+            return -1;
+        }
+        var looks = solid.map(function () { return [false, null]; });
+        var cursor = 0;
+        sources.forEach(function (source, number) {
+            var extracted = extractText(source);
+            var chars = [];
+            var found = [];
+            extracted.parts.forEach(function (part, at) {
+                var look = extracted.looks[at];
+                Array.from(part).forEach(function (char) {
+                    if (!/\s/.test(char)) {
+                        chars.push(char);
+                        found.push([look[0], look[1] && [look[1][0], number + "/" + look[1][1]]]);
+                    }
+                });
+            });
+            if (!chars.length || !target.length) {
+                return;
+            }
+            var at = find(target, chars, cursor);
+            if (at >= 0) {
+                found.forEach(function (look, offset) { looks[at + offset] = look; });
+                cursor = at + found.length;
+            } else if (sources.length === 1) {
+                at = find(chars, target, 0);
+                if (at >= 0) {
+                    looks = found.slice(at, at + solid.length);
+                }
+            }
+        });
+        // All of it in bold says nothing.
+        if (looks.every(function (look) { return look[0]; })) {
+            looks = looks.map(function (look) { return [false, look[1]]; });
+        }
+
+        var marks = [];
+        function collect(kindOf) {
+            var run = null;
+            looks.forEach(function (look, at) {
+                var key = kindOf(look);
+                if (key && run && run.id === key[1]) {
+                    run.last = solid[at];
+                    return;
+                }
+                if (run) {
+                    marks.push([run.first, run.last - run.first + 1, run.kind]);
+                }
+                run = key && { id: key[1], kind: key[0], first: solid[at], last: solid[at] };
+            });
+            if (run) {
+                marks.push([run.first, run.last - run.first + 1, run.kind]);
+            }
+        }
+        collect(function (look) { return look[0] ? ["b", "b"] : null; });
+        collect(function (look) { return look[1]; });
+        marks.sort(function (a, b) { return a[0] - b[0] || (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0); });
+        return marks.slice(0, MAX_MARKS);
     }
 
     function htmlToText(value) {
-        var text = extractTextParts(value).join("")
+        var text = extractText(value).parts.join("")
             .replace(/\r\n/g, "\n").replace(/\r/g, "\n");
         var lines = text.split("\n").map(function (line) {
             return line.split(/\s+/).filter(Boolean).join(" ");
@@ -281,11 +515,23 @@
         return [htmlToText(value), null];
     }
 
+    function withoutMedia(value) {
+        return String(value == null ? "" : value).replace(MEDIA_MARKUP, " ").replace(MEDIA_SHORTCODE, " ");
+    }
+
     function clean(value) {
-        value = String(value == null ? "" : value);
-        value = value.replace(MEDIA_MARKUP, " ").replace(MEDIA_SHORTCODE, " ");
-        var result = cardText(value);
+        var result = cardText(withoutMedia(value));
         return result[1] ? null : result[0];
+    }
+
+    // Note on the card where its text is bold, raised or lowered.
+    function addMarks(card, frontSources, backSources) {
+        [["front", frontSources], ["back", backSources]].forEach(function (side) {
+            var marks = textMarks(card[side[0]], side[1].map(withoutMedia));
+            if (marks.length) {
+                card[side[0] + "_marks"] = marks;
+            }
+        });
     }
 
     function hasMedia(value) {
@@ -368,12 +614,8 @@
         return parts.join("\n");
     }
 
-    function joinedRaw(fields, indexes) {
-        var parts = [];
-        for (var i = 0; i < indexes.length; i++) {
-            parts.push(field(fields, indexes[i]));
-        }
-        return parts.join("");
+    function fieldsAt(fields, indexes) {
+        return indexes.map(function (index) { return field(fields, index); });
     }
 
     // Back field for an unrecognised note type: a field named like an
@@ -482,10 +724,8 @@
                 return answer;
             }
             answers.push(answer);
-            if (reveal) {
-                return "[" + answer + "]";
-            }
-            return hint ? "[" + hint + "]" : "[...]";
+            // Bold, as Anki shows it.
+            return "<b>[" + (reveal ? answer : hint || "...") + "]</b>";
         }
         var previous = null;
         while (previous !== value) {
@@ -529,8 +769,8 @@
             }
         });
         return {
-            rawFront: rawFrontParts.join(""),
-            rawBack: rawBackParts.join("") + joinedRaw(fields, model.backIndexes),
+            frontSources: rawFrontParts,
+            backSources: rawBackParts.concat(fieldsAt(fields, model.backIndexes)),
             front: front,
             back: backParts.join("\n"),
             expected: expected,
@@ -1497,14 +1737,19 @@
         var reverse = isReverse(model, cardOrd);
         var cardHasMedia = false;
         var frontImages, backImages, front, back, cardFields;
+        var frontSources, backSources, rawFront, rawBack;
         if (model.kind === "cloze") {
             var rendered = clozeCard(fields, model, cardOrd + 1);
             if (typeof rendered === "string") {
                 return rendered;
             }
-            cardHasMedia = hasMedia(rendered.rawFront) || hasMedia(rendered.rawBack);
-            frontImages = imageRefs(rendered.rawFront, mediaCatalog);
-            backImages = imageRefs(rendered.rawBack, mediaCatalog);
+            frontSources = rendered.frontSources;
+            backSources = rendered.backSources;
+            rawFront = frontSources.join("");
+            rawBack = backSources.join("");
+            cardHasMedia = hasMedia(rawFront) || hasMedia(rawBack);
+            frontImages = imageRefs(rawFront, mediaCatalog);
+            backImages = imageRefs(rawBack, mediaCatalog);
             if (!rendered.front && !frontImages.length) {
                 return "empty_front";
             }
@@ -1516,10 +1761,12 @@
                 cardFields.expected_answers = rendered.expected;
             }
         } else if (model.kind === "choice") {
-            var rawQuestion = joinedRaw(fields, model.frontIndexes);
-            var rawBack = joinedRaw(fields, model.backIndexes);
-            cardHasMedia = hasMedia(rawQuestion) || hasMedia(rawBack);
-            frontImages = imageRefs(rawQuestion, mediaCatalog);
+            frontSources = fieldsAt(fields, model.frontIndexes);
+            backSources = fieldsAt(fields, model.backIndexes);
+            rawFront = frontSources.join("");
+            rawBack = backSources.join("");
+            cardHasMedia = hasMedia(rawFront) || hasMedia(rawBack);
+            frontImages = imageRefs(rawFront, mediaCatalog);
             backImages = imageRefs(rawBack, mediaCatalog);
             front = joinedText(fields, model.frontIndexes);
             var rawOptions = model.packedOptionsIndex !== null
@@ -1563,8 +1810,10 @@
         } else {
             var frontIndexes = reverse ? model.backIndexes : model.frontIndexes;
             var backIndexes = reverse ? model.frontIndexes : model.backIndexes;
-            var rawFront = joinedRaw(fields, frontIndexes);
-            var rawBack = joinedRaw(fields, backIndexes);
+            frontSources = fieldsAt(fields, frontIndexes);
+            backSources = fieldsAt(fields, backIndexes);
+            rawFront = frontSources.join("");
+            rawBack = backSources.join("");
             cardHasMedia = hasMedia(rawFront) || hasMedia(rawBack);
             frontImages = imageRefs(rawFront, mediaCatalog);
             backImages = imageRefs(rawBack, mediaCatalog);
@@ -1601,6 +1850,7 @@
         if (backImages.length) {
             cardFields.back_images = backImages;
         }
+        addMarks(cardFields, frontSources, backSources);
         return { fields: cardFields, hasMedia: cardHasMedia };
     }
 
@@ -1683,6 +1933,8 @@
                     expected_answers: cardFields.expected_answers,
                     front_images: cardFields.front_images,
                     back_images: cardFields.back_images,
+                    front_marks: cardFields.front_marks,
+                    back_marks: cardFields.back_marks,
                 });
                 if (converted.hasMedia) {
                     mediaCards += 1;
@@ -1831,6 +2083,25 @@
         return result;
     }
 
+    // [start, length, kind] in characters (code points) of `value`.
+    function marksOf(raw, value, label) {
+        if (raw == null) {
+            return [];
+        }
+        if (!Array.isArray(raw) || raw.length > MAX_MARKS) {
+            throw PackageError(label + " must be a list of at most " + MAX_MARKS + " marks");
+        }
+        var size = Array.from(value).length;
+        return raw.map(function (mark) {
+            if (!Array.isArray(mark) || mark.length !== 3 || !Number.isInteger(mark[0]) ||
+                    !Number.isInteger(mark[1]) || mark[0] < 0 || mark[1] < 1 ||
+                    mark[0] + mark[1] > size || ["b", "sup", "sub"].indexOf(mark[2]) < 0) {
+                throw PackageError(label + " has an invalid mark");
+            }
+            return mark.slice();
+        });
+    }
+
     function validateAi(raw) {
         if (raw == null) {
             return {};
@@ -1949,6 +2220,12 @@
             ["front_images", "back_images"].forEach(function (field) {
                 if (images[field].length) {
                     card[field] = images[field];
+                }
+            });
+            ["front", "back"].forEach(function (side) {
+                var marks = marksOf(rawCard[side + "_marks"], card[side], "card " + cardId + " " + side + "_marks");
+                if (marks.length) {
+                    card[side + "_marks"] = marks;
                 }
             });
             if (cardType === "short_answer") {
@@ -2173,6 +2450,7 @@
         detectModels: detectModels,
         convertCard: convertCard,
         clean: clean,
+        addMarks: addMarks,
         imageRefs: imageRefs,
         correctIndices: correctIndices,
         embeddedChoice: embeddedChoice,

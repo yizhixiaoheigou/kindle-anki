@@ -42,6 +42,82 @@ def read_checked(archive: zipfile.ZipFile, name: str) -> bytes:
     return archive.read(name)
 
 
+# Raised and lowered text. Characters that every font has are used directly, so
+# "10<sup>-3</sup>" is right on an option button too; anything else is written
+# "x^(a+b)" or "f_(ck)" and marked, and the card screen draws it raised or lowered.
+_SUPERSCRIPT = dict(zip("0123456789+-\u2212\u2013=()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁻⁼⁽⁾ⁿⁱ"))
+_SUBSCRIPT = dict(zip("0123456789+-\u2212\u2013=()", "₀₁₂₃₄₅₆₇₈₉₊₋₋₋₌₍₎"))
+# Raised for looks only: "1<sup>st</sup>", and footnote marks like "[1]".
+_RAISED_AS_IS = re.compile(r"st|nd|rd|th|TM|[®©™°′″*]+|[\[(（〔【].*[\])）〕】]")
+_MAX_SCRIPT = 20
+
+
+def _script_text(kind: str, content: str) -> tuple[str, str | None]:
+    """Plain text for the inside of <sup> or <sub>, and the mark it needs."""
+
+    if not content or len(content) > _MAX_SCRIPT or "\n" in content:
+        return content, None
+    if kind == "sup" and content in ("o", "O", "○"):
+        return "°", None
+    table = _SUPERSCRIPT if kind == "sup" else _SUBSCRIPT
+    if all(char in table for char in content):
+        return "".join(table[char] for char in content), None
+    if kind == "sup" and _RAISED_AS_IS.fullmatch(content):
+        return content, "sup"
+    sign = "^" if kind == "sup" else "_"
+    return sign + (content if len(content) == 1 else f"({content})"), kind
+
+
+# What a deck's author made stand out: bold, underlined, coloured or
+# highlighted. E-ink has no colours, so all of it becomes bold.
+_STYLE_TAGS = {"b", "strong", "u", "ins", "mark", "font", "span", "em", "i", "a", "div", "p"}
+_BOLD_TAGS = {"b", "strong", "u", "ins", "mark"}
+_PLAIN_COLOURS = {
+    "", "black", "white", "gray", "grey", "silver", "dimgray", "dimgrey", "darkgray", "darkgrey",
+    "lightgray", "lightgrey", "gainsboro", "whitesmoke", "snow", "ivory", "inherit", "initial",
+    "unset", "revert", "currentcolor", "transparent", "none", "windowtext", "canvastext", "window",
+}
+# Text pasted from a web page brings its near-black; only a real colour counts.
+_COLOUR_SPREAD = 60
+
+
+def _attribute(tag: str, name: str) -> str:
+    match = re.search(r"\s" + name + r"\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", tag, re.IGNORECASE)
+    return next((group for group in match.groups() if group is not None), "") if match else ""
+
+
+def _is_colour(value: str) -> bool:
+    value = re.sub(r"\s*!important", "", value.strip().lower())
+    if re.fullmatch(r"#[0-9a-f]{3,4}", value):
+        channels = [int(char * 2, 16) for char in value[1:4]]
+    elif re.fullmatch(r"#(?:[0-9a-f]{6}|[0-9a-f]{8})", value):
+        channels = [int(value[index:index + 2], 16) for index in (1, 3, 5)]
+    elif value.startswith("rgb"):
+        channels = [int(number) for number in re.findall(r"[0-9]+", value)[:3]]
+        if len(channels) < 3 or re.search(r"[,/]\s*0(?:\.0*)?%?\s*\)$", value) and value.startswith("rgba"):
+            return False
+    else:
+        return re.fullmatch(r"[a-z]+", value) is not None and value not in _PLAIN_COLOURS
+    return max(channels) - min(channels) > _COLOUR_SPREAD
+
+
+def _stands_out(name: str, tag: str) -> bool:
+    if name in _BOLD_TAGS:
+        return True
+    if name == "font" and _is_colour(_attribute(tag, "color")):
+        return True
+    for rule in _attribute(tag, "style").split(";"):
+        key, _, value = rule.partition(":")
+        key, value = key.strip().lower(), value.strip().lower()
+        if key == "font-weight" and re.match(r"bold|[6-9]00", value):
+            return True
+        if key in ("text-decoration", "text-decoration-line") and "underline" in value:
+            return True
+        if key in ("color", "background", "background-color") and _is_colour(value):
+            return True
+    return False
+
+
 class _TextExtractor(HTMLParser):
     """Turn the safe, text-only part of Anki's HTML into readable card text."""
 
@@ -83,33 +159,70 @@ class _TextExtractor(HTMLParser):
         # Open lists as [ordered, items so far], and cells in the current row.
         self.lists: list[list[int]] = []
         self.cells = 0
+        # For each part: whether it stands out, and its raised/lowered run as
+        # (kind, number), if any.
+        self.looks: list[tuple[bool, tuple[str, int] | None]] = []
+        self.styles: list[tuple[str, bool]] = []
+        # Open <sup>/<sub> as (kind, first part inside).
+        self.scripts: list[tuple[str, int]] = []
+        self.script_count = 0
+
+    def _add(self, text: str) -> None:
+        self.parts.append(text)
+        self.looks.append((any(bold for _, bold in self.styles), None))
+
+    def _close_script(self, kind: str) -> None:
+        if not self.scripts or self.scripts[-1][0] != kind:
+            return
+        _, start = self.scripts.pop()
+        content = "".join(self.parts[start:]).strip()
+        text, mark = _script_text(kind, content)
+        if text == content and mark is None:
+            return
+        bold = any(look[0] for look in self.looks[start:])
+        del self.parts[start:], self.looks[start:]
+        self.script_count += 1
+        self.parts.append(text)
+        self.looks.append((bold, (mark, self.script_count) if mark else None))
+
+    def _close_style(self, tag: str) -> None:
+        for index in range(len(self.styles) - 1, -1, -1):
+            if self.styles[index][0] == tag:
+                del self.styles[index:]
+                return
 
     def _open(self, tag: str) -> None:
         # A table row stays on one line with " | " between cells; list items
         # get "• " or their number.
         if tag in ("td", "th"):
             # The row (or the table) already started a line.
-            self.parts.append(" | " if self.cells else "")
+            self._add(" | " if self.cells else "")
             self.cells += 1
         elif tag == "tr":
             self.cells = 0
-            self.parts.append("\n")
+            self._add("\n")
         elif tag in ("ul", "ol"):
             self.lists.append([int(tag == "ol"), 0])
-            self.parts.append("\n")
+            self._add("\n")
         elif tag == "li":
             marker = "• "
             if self.lists:
                 self.lists[-1][1] += 1
                 if self.lists[-1][0]:
                     marker = f"{self.lists[-1][1]}. "
-            self.parts.append("\n" + marker)
+            self._add("\n" + marker)
         elif tag == "br" or tag in self.BLOCK_TAGS:
-            self.parts.append("\n")
+            self._add("\n")
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         del attrs
+        if tag == "p":
+            self._close_style("p")
         self._open(tag)
+        if tag in ("sup", "sub"):
+            self.scripts.append((tag, len(self.parts)))
+        elif tag in _STYLE_TAGS:
+            self.styles.append((tag, _stands_out(tag, self.get_starttag_text() or "")))
 
     def handle_startendtag(
         self, tag: str, attrs: list[tuple[str, str | None]]
@@ -118,15 +231,19 @@ class _TextExtractor(HTMLParser):
         self._open(tag)
 
     def handle_endtag(self, tag: str) -> None:
+        if tag in ("sup", "sub"):
+            self._close_script(tag)
+            return
+        self._close_style(tag)
         if tag in ("td", "th", "tr", "li"):
             return
         if tag in ("ul", "ol") and self.lists:
             self.lists.pop()
         if tag in self.BLOCK_TAGS:
-            self.parts.append("\n")
+            self._add("\n")
 
     def handle_data(self, data: str) -> None:
-        self.parts.append(data)
+        self._add(data)
 
 
 _UNSUPPORTED_MARKUP = re.compile(
@@ -135,13 +252,79 @@ _UNSUPPORTED_MARKUP = re.compile(
 )
 
 
-def html_to_text(value: str) -> str:
-    """Convert common Anki formatting while keeping the result device-friendly."""
-
+def _extract(value: str) -> _TextExtractor:
     parser = _TextExtractor()
     parser.feed(value)
     parser.close()
-    text = "".join(parser.parts).replace("\r\n", "\n").replace("\r", "\n")
+    return parser
+
+
+_MAY_HAVE_MARKS = re.compile(
+    r"<\s*(?:b|strong|u|ins|mark|font|sup|sub)\b|<[^>]*\sstyle\s*=", re.IGNORECASE
+)
+MAX_MARKS = 200
+
+
+def text_marks(text: str, sources: list[str]) -> list[list[Any]]:
+    """Where ``text`` stands out: [start, length, kind] in characters, kind
+    "b" (bold), "sup" or "sub".
+
+    ``sources`` are the HTML fields the text was made from. The two differ in
+    spaces only, or one is a part of the other, so they are matched up by
+    their other characters.
+    """
+
+    if not any(_MAY_HAVE_MARKS.search(source) for source in sources):
+        return []
+    solid = [index for index, char in enumerate(text) if not char.isspace()]
+    target = "".join(text[index] for index in solid)
+    looks: list[tuple[bool, Any]] = [(False, None)] * len(solid)
+    cursor = 0
+    for number, source in enumerate(sources):
+        parser = _extract(source)
+        chars: list[str] = []
+        found: list[tuple[bool, Any]] = []
+        for part, (bold, script) in zip(parser.parts, parser.looks):
+            for char in part:
+                if not char.isspace():
+                    chars.append(char)
+                    found.append((bold, (number, *script) if script else None))
+        joined = "".join(chars)
+        if not joined or not target:
+            continue
+        at = target.find(joined, cursor)
+        if at >= 0:
+            looks[at:at + len(found)] = found
+            cursor = at + len(found)
+        elif len(sources) == 1:
+            at = joined.find(target)
+            if at >= 0:
+                looks = found[at:at + len(solid)]
+    # All of it in bold says nothing.
+    if all(bold for bold, _ in looks):
+        looks = [(False, script) for _, script in looks]
+
+    marks: list[list[Any]] = []
+    for kind_of in (lambda look: ("b", 0) if look[0] else None, lambda look: look[1]):
+        run = None
+        for position, look in zip(solid, looks):
+            key = kind_of(look)
+            if key is not None and run is not None and run[0] == key:
+                run[2] = position
+                continue
+            if run is not None:
+                marks.append([run[1], run[2] - run[1] + 1, run[3]])
+            run = None if key is None else [key, position, position, "b" if key[0] == "b" else key[1]]
+        if run is not None:
+            marks.append([run[1], run[2] - run[1] + 1, run[3]])
+    marks.sort(key=lambda mark: (mark[0], mark[2]))
+    return marks[:MAX_MARKS]
+
+
+def html_to_text(value: str) -> str:
+    """Convert common Anki formatting while keeping the result device-friendly."""
+
+    text = "".join(_extract(value).parts).replace("\r\n", "\n").replace("\r", "\n")
     lines = [" ".join(line.split()) for line in text.split("\n")]
     compact: list[str] = []
     for line in lines:

@@ -182,6 +182,18 @@ class ReviewTests(AddonTestCase):
         self.assertEqual(self.apply(*reviews), ["applied"] * len(sent))
         self.assertEqual(self.col.db.scalar("select count() from revlog"), len(sent))
 
+    def test_a_card_the_reader_is_done_with_is_suspended(self) -> None:
+        card_id, = self.add()
+        self.mature(card_id)
+        stop = self.review(card_id, ago=1, action="suspend")
+        del stop["rating"]
+        self.assertEqual(self.apply(self.review(card_id, ago=9), stop), ["applied", "applied"])
+        self.assertEqual(self.col.get_card(card_id).queue, -1)
+        self.assertEqual(self.col.db.scalar("select count() from revlog"), 1)
+        self.col.undo()
+        self.assertEqual(self.col.get_card(card_id).queue, 2)
+        self.assertEqual(self.apply(stop, {**stop, "uid": "x", "card": "5"}), ["duplicate", "missing"])
+
     def test_of_two_devices_with_the_same_card_the_first_counts(self) -> None:
         card_id, = self.add()
         self.mature(card_id)
@@ -576,6 +588,7 @@ class AndroidCardsTests(AddonTestCase):
             ('图<img src="图 1.png">', '<img src="%E5%9B%BE%201.png"><img src=b.png>'),
             ('<img src="missing.png">', "a"), ('q <img src="https://example.com/x.png">', "a"),
             ("q", ""), ("{{not cloze", "\\ \" ' \u2028"),
+            ("C30 的 f<sub>ck</sub>，10 m<sup>2</sup>", "<span style='color:red'>严禁</span>超载<b>𠮷</b>"),
         ]
         ids = [card_id for front, back in plain for card_id in self.add(front, back)]
         ids += self.add("正", "反", "Basic (and reversed card)")

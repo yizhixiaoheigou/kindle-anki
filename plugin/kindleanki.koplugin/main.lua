@@ -1024,6 +1024,12 @@ function KindleAnki:open_deck_actions(deck)
             { text = _("Back"), callback = go(function() self:leave_deck() end) },
         },
     }
+    if (summary.stopped or 0) > 0 then
+        table.insert(buttons, #buttons, {
+            { text = string.format("%s (%d)", _("Cards taken out of study"), summary.stopped),
+              callback = go(function() self:begin_session(deck, "stopped") end) },
+        })
+    end
     self.deck_action_dialog = ButtonDialog:new{
         title = display_deck_name(deck) .. "\n"
             .. string.format(_("Today: %d reviews, %d new"), summary.due, summary.new_today) .. "\n"
@@ -1250,15 +1256,74 @@ function KindleAnki:card_text_blocks(card, prefix, include_back)
     local front = tostring(card.front or "")
     local back = tostring(card.back or "")
     if include_back then
-        if front ~= "" then table.insert(blocks, { role = "muted", text = front }) end
+        if front ~= "" then table.insert(blocks, { role = "muted", text = front, marks = card.front_marks }) end
         if options then table.insert(blocks, { role = "muted", text = options }) end
         table.insert(blocks, { role = "rule", text = "" })
-        if back ~= "" then table.insert(blocks, { role = "main", text = back }) end
+        if back ~= "" then table.insert(blocks, { role = "main", text = back, marks = card.back_marks }) end
         return blocks
     end
-    if front ~= "" then table.insert(blocks, { role = "main", text = front }) end
+    if front ~= "" then table.insert(blocks, { role = "main", text = front, marks = card.front_marks }) end
     if options then table.insert(blocks, { role = "options", text = options }) end
     return blocks
+end
+
+-- Raised and lowered characters, and what one types for them. The card's font
+-- lacks most of them, so they are drawn as ordinary ones, raised.
+local RAISED, LOWERED = {}, {}
+for plain, forms in pairs({
+    ["0"] = "⁰₀", ["1"] = "¹₁", ["2"] = "²₂", ["3"] = "³₃", ["4"] = "⁴₄", ["5"] = "⁵₅", ["6"] = "⁶₆",
+    ["7"] = "⁷₇", ["8"] = "⁸₈", ["9"] = "⁹₉", ["+"] = "⁺₊", ["-"] = "⁻₋", ["="] = "⁼₌", ["("] = "⁽₍", [")"] = "⁾₎",
+}) do
+    local up, down = forms:match("^([\194-\244][\128-\191]*)(.*)$")
+    RAISED[up], LOWERED[down] = plain, plain
+end
+RAISED["ⁿ"], RAISED["ⁱ"] = "n", "i"
+
+-- A side's text as HTML, with what the pack marks in it: [start, length,
+-- kind] in characters, kind "b" for bold, "sup" or "sub". Text written
+-- "f_(ck)" for screens without HTML is drawn as a real subscript here.
+-- KOReader's Chinese font has no bold face: those characters get a thicker
+-- stroke, in the text's `colour`.
+local function marked_html(text, marks, colour)
+    local chars = {}
+    for char in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do table.insert(chars, char) end
+    local bold, script, group = {}, {}, {}
+    for number, mark in ipairs(type(marks) == "table" and marks or {}) do
+        for index = math.max(1, mark[1] + 1), math.min(#chars, mark[1] + mark[2]) do
+            if mark[3] == "b" then
+                bold[index] = chars[index]:byte() >= 0xE2 and "thick" or "b"
+            else
+                script[index], group[index] = mark[3], number
+            end
+        end
+    end
+    for index, char in ipairs(chars) do
+        if not script[index] and (RAISED[char] or LOWERED[char]) then
+            chars[index] = RAISED[char] or LOWERED[char]
+            script[index] = RAISED[char] and "sup" or "sub"
+        end
+    end
+    local html, first = {}, 1
+    for index = 1, #chars do
+        if index == #chars or bold[index + 1] ~= bold[index] or script[index + 1] ~= script[index]
+                or group[index + 1] ~= group[index] then
+            local run, kind = table.concat(chars, "", first, index), script[first]
+            if group[first] then
+                run = run:match("^[%^_]%((.*)%)$") or run:match("^[%^_](.+)$") or run
+            end
+            run = html_escape(run)
+            if kind then run = string.format('<%s style="font-size:0.7em">%s</%s>', kind, run, kind) end
+            if bold[first] == "thick" then
+                run = string.format('<span style="-webkit-text-stroke-width:0.04em;-webkit-text-stroke-color:%s">%s</span>',
+                    colour or "#000000", run)
+            elseif bold[first] then
+                run = "<b>" .. run .. "</b>"
+            end
+            table.insert(html, run)
+            first = index + 1
+        end
+    end
+    return table.concat(html)
 end
 
 local BLOCK_STYLES = {
@@ -1289,7 +1354,7 @@ function KindleAnki:card_html(card, fields, prefix, include_back)
             table.insert(blocks, '<div style="border-top:1px solid #888888;margin:0.4em 0 0.9em 0"></div>')
         else
             table.insert(blocks, string.format('<div style="%s">%s</div>',
-                BLOCK_STYLES[block.role], html_escape(block.text)))
+                BLOCK_STYLES[block.role], marked_html(block.text, block.marks, block.role == "muted" and "#555555")))
         end
     end
     if include_back then
@@ -1315,6 +1380,115 @@ function KindleAnki:card_html_viewer_options(card, fields, prefix, include_back)
         file = self.pack._path .. ".kindle-card.html",
         text = self:card_html(card, fields, prefix, include_back),
     }
+end
+
+-- Text sizes for cards; 20 is KOReader's own for such windows.
+local TEXT_SIZES = { 14, 16, 18, 20, 22, 25, 28, 32 }
+local STANDARD_SIZE = 4
+
+function KindleAnki:text_size_step()
+    local saved = self.settings and tonumber(self.settings:readSetting("card_text_size"))
+    for step, size in ipairs(TEXT_SIZES) do
+        if size == saved then return step end
+    end
+    return STANDARD_SIZE
+end
+
+-- The window both card screens use. `again` draws the same screen anew.
+function KindleAnki:show_card_window(card, viewer_options, buttons, again)
+    self.card_view = TextViewer:new{
+        title = self:card_title(),
+        text = viewer_options.text,
+        text_format = viewer_options.text_format,
+        file = viewer_options.file,
+        buttons_table = buttons,
+        -- A type of our own, so the size here changes no other window.
+        text_type = "kindleanki_card",
+        text_types = {
+            kindleanki_card = { monospace_font = false, font_size = TEXT_SIZES[self:text_size_step()], justified = false },
+        },
+        show_menu = true,
+        onShowMenu = function() self:open_card_menu(card, again) return true end,
+        text_selection_callback = function(text) self:look_up(text) end,
+        -- The title-bar X and Back close the viewer without Exit deck.
+        -- UIManager:close (close_widget) does not call this, so it never
+        -- runs twice or loops back into exit_session.
+        close_callback = function() self:onFlushSettings() end,
+    }
+    UIManager:show(self.card_view)
+end
+
+-- KOReader's dictionary for a word held on the card. It says so itself when
+-- no dictionary is installed.
+function KindleAnki:look_up(text)
+    local dictionary = self.ui and self.ui.dictionary
+    if type(text) ~= "string" or text:match("^%s*$") or not dictionary then return end
+    dictionary:onLookupWord(text)
+end
+
+function KindleAnki:open_card_menu(card, again)
+    local dialog
+    local step = self:text_size_step()
+    local function resize(change)
+        return function()
+            self.settings:saveSetting("card_text_size", TEXT_SIZES[step + change]):flush()
+            close_widget(dialog)
+            again()
+            -- Stay open: the right size often takes a few taps.
+            self:open_card_menu(card, again)
+        end
+    end
+    local stopped = self.session_mode == "stopped"
+    dialog = ButtonDialog:new{
+        title = _("Card options") .. "\n" .. _("Hold a word on the card to look it up."),
+        title_align = "center",
+        buttons = {
+            {
+                { text = _("Smaller text"), enabled = step > 1, callback = resize(-1) },
+                { text = string.format(_("Size %d of %d"), step, #TEXT_SIZES), enabled = false },
+                { text = _("Larger text"), enabled = step < #TEXT_SIZES, callback = resize(1) },
+            },
+            {{ text = stopped and _("Study this card again") or _("Never show this card again"), callback = function()
+                close_widget(dialog)
+                self:stop_card(card, not stopped)
+            end }},
+            {{ text = _("Close"), callback = function() close_widget(dialog) end }},
+        },
+    }
+    UIManager:show(dialog)
+end
+
+-- Take a card out of study (or back in) and go on with the next one. A synced
+-- card is suspended in Anki at the next sync.
+function KindleAnki:stop_card(card, stop)
+    local step = {
+        position = self.card_position, rating = stop and "stopped" or "returned",
+        answer = self.answer_shown, cards = self.cards,
+    }
+    if self.pack.sync then
+        local uid, err = self.anki_sync:stop_card(self.pack, card)
+        if not uid then
+            UIManager:show(InfoMessage:new{ text = string.format(_("This review could not be saved: %s"), tostring(err)) })
+            return
+        end
+        step.take_back = function() return self.anki_sync:undo_review(self.pack, card, uid) end
+    else
+        step.take_back = self.store:undo_point(self.pack, card)
+        self.store:stop_card(self.pack, card, stop)
+    end
+    -- It may be waiting for another turn at the end of the round.
+    local left = {}
+    for index, other in ipairs(self.cards) do
+        if index <= self.card_position or other ~= card then table.insert(left, other) end
+    end
+    self.cards = left
+    self:next_card(step)
+    UIManager:show(InfoMessage:new{
+        timeout = 3,
+        text = not stop and _("This card is back in study.")
+            or self.pack.sync and _("This card will not come up again. The next sync suspends it in Anki.")
+            or _("This card will not come up again. You can bring it back from the deck's screen."),
+    })
 end
 
 -- Old KOReader cannot place images inside the card text, so offer them
@@ -1387,6 +1561,7 @@ function KindleAnki:show_card()
         self.shown_position, self.shown_at = self.card_position, os.time()
     end
     self.selected = self.selected or {}
+    self.answer_shown = nil
     local buttons = {}
     -- Secondary actions share one row under the main one.
     local secondary = {
@@ -1436,20 +1611,7 @@ function KindleAnki:show_card()
     if images_button then table.insert(secondary, 1, images_button[1]) end
     table.insert(buttons, secondary)
     local viewer_options = self:card_html_viewer_options(card, { "front_images", "back_images" })
-    self.card_view = TextViewer:new{
-        title = self:card_title(),
-        text = viewer_options.text,
-        text_format = viewer_options.text_format,
-        file = viewer_options.file,
-        show_menu = false,
-        buttons_table = buttons,
-        text_type = "general",
-        -- The title-bar X and Back close the viewer without Exit deck.
-        -- UIManager:close (close_widget) does not call this, so it never
-        -- runs twice or loops back into exit_session.
-        close_callback = function() self:onFlushSettings() end,
-    }
-    UIManager:show(self.card_view)
+    self:show_card_window(card, viewer_options, buttons, function() self:show_card() end)
 end
 
 -- Tick an option on the screen as it is: drawing the card anew would flash
@@ -1511,8 +1673,11 @@ local function selected_labels(selected)
     return #labels > 0 and table.concat(labels, ", ") or _("none")
 end
 
+-- "m2" and "f_ck" are how one types m² and f with a lowered ck.
 local function normalized_answer(value)
-    return tostring(value or ""):lower():gsub("%s+", "")
+    return (tostring(value or ""):lower():gsub("%s+", "")
+        :gsub("[\194-\244][\128-\191]*", function(char) return RAISED[char] or LOWERED[char] or char == "−" and "-" or nil end)
+        :gsub("[%^_()]", ""))
 end
 
 function KindleAnki:show_answer(selected, typed)
@@ -1546,19 +1711,16 @@ function KindleAnki:show_answer(selected, typed)
     local state = synced and {} or self.store:card_state(self.pack, card)
     local Schedule = self.store.Schedule
     local function rating_label(name, rating)
-        if self.session_mode == "browse" then return _(name) end
+        if self:is_browsing() then return _(name) end
         if synced then
             -- Anki's own label; none once it would no longer be exact.
             local label = self.anki_sync:button_label(self.pack, card, rating)
             return label and string.format("%s · %s", _(name), label) or _(name)
         end
         if rating == "again" then
-            return string.format("%s · %s", _(name), _("10 min"))
+            return string.format("%s · %s", _(name), _("soon"))
         end
-        local days = Schedule.preview_days(state.interval, rating)
-        if days == 0 then
-            return string.format("%s · %s", _(name), _("today"))
-        end
+        local days = Schedule.preview_days(state, rating)
         return string.format("%s · %s", _(name), string.format(_("%d days"), days))
     end
     local function rate(rating)
@@ -1583,13 +1745,17 @@ function KindleAnki:show_answer(selected, typed)
         { text = rating_label("Easy", "easy"), callback = rate("easy") },
     }
     local buttons
-    if self.session_mode == "browse" and not self._browse_rate_unlocked then
+    if self:is_browsing() and not self._browse_rate_unlocked then
         -- Browsing does not touch the schedule unless asked to.
-        table.insert(tools, { text = _("Rate anyway"), callback = function()
-            UIManager:show(InfoMessage:new{text = _("Rating in browse mode updates the study schedule.")})
-            self._browse_rate_unlocked = true
-            self:show_answer(selected, typed)
-        end })
+        if self.session_mode == "browse" then
+            table.insert(tools, { text = _("Rate anyway"), callback = function()
+                UIManager:show(InfoMessage:new{text = _("Rating in browse mode updates the study schedule.")})
+                self._browse_rate_unlocked = true
+                self:show_answer(selected, typed)
+            end })
+        else
+            table.insert(tools, { text = _("Study this card again"), callback = function() self:stop_card(card, false) end })
+        end
         table.insert(tools, { text = _("Exit deck"), callback = function() self:exit_session() end })
         buttons = {
             {{ text = _("Next"), callback = rate("skipped") }},
@@ -1603,18 +1769,7 @@ function KindleAnki:show_answer(selected, typed)
     local viewer_options = self:card_html_viewer_options(
         card, { "front_images", "back_images" }, prefix, true
     )
-    self.card_view = TextViewer:new{
-        title = self:card_title(),
-        text = viewer_options.text,
-        text_format = viewer_options.text_format,
-        file = viewer_options.file,
-        show_menu = false,
-        buttons_table = buttons,
-        text_type = "general",
-        -- Same as show_card: the title-bar X skips Exit deck.
-        close_callback = function() self:onFlushSettings() end,
-    }
-    UIManager:show(self.card_view)
+    self:show_card_window(card, viewer_options, buttons, function() self:show_answer(selected, typed) end)
 end
 
 function KindleAnki:rate_and_next(rating)
@@ -1630,7 +1785,25 @@ function KindleAnki:rate_and_next(rating)
         self.store:record_review(self.pack, card, rating, { as_extra = as_extra })
         self.session_tally = self.session_tally or {}
         self.session_tally[rating] = (self.session_tally[rating] or 0) + 1
+        if rating == "again" and not self:is_browsing() then
+            -- Once more at the end of this round, until it is known.
+            table.insert(self.cards, card)
+            local restore = step.take_back
+            step.take_back = function()
+                table.remove(self.cards)
+                return restore()
+            end
+        end
     end
+    self:next_card(step)
+end
+
+-- Looking through cards; nothing is due and ratings are not asked for.
+function KindleAnki:is_browsing()
+    return self.session_mode == "browse" or self.session_mode == "stopped"
+end
+
+function KindleAnki:next_card(step)
     self.steps = self.steps or {}
     table.insert(self.steps, step)
     close_widget(self.card_view)
@@ -1653,7 +1826,9 @@ function KindleAnki:undo_button()
     local step = self.steps and self.steps[#self.steps]
     if not step then return nil end
     return {
-        text = step.rating == "skipped" and _("Previous card") or _("Undo rating"),
+        text = step.rating == "skipped" and _("Previous card")
+            or (step.rating == "stopped" or step.rating == "returned") and _("Undo")
+            or _("Undo rating"),
         callback = function() self:undo_last() end,
     }
 end
@@ -1674,6 +1849,7 @@ function KindleAnki:undo_last()
         local tally = self.session_tally or {}
         tally[step.rating] = math.max(0, (tally[step.rating] or 0) - 1)
     end
+    if step.cards then self.cards = step.cards end
     table.remove(self.steps)
     close_widget(self.done_dialog)
     self.card_position = step.position
@@ -1683,6 +1859,8 @@ function KindleAnki:undo_last()
     self.selected, self.ai_history = {}, {}
     self._browse_rate_unlocked = false
     self.shown_position, self.shown_at = self.card_position, os.time()
+    -- A card can be taken out of study before its answer was looked at.
+    if step.cards and not step.answer then return self:show_card() end
     local answer = step.answer or {}
     self:show_answer(answer.selected, answer.typed)
 end
@@ -1692,7 +1870,7 @@ function KindleAnki:show_round_done()
     if self.pack.sync then return self:show_sync_round_done() end
     self.store:flush_progress()
     local summary = self.store:deck_summary(self.pack, self.deck)
-    local title = self.session_mode == "browse" and _("Browse complete")
+    local title = self:is_browsing() and _("Browse complete")
         or self.session_mode == "extra" and _("Extra study complete")
         or (self.session_mode ~= "study" or summary.today > 0) and _("Round finished")
         or _("Today's goal reached")
@@ -1972,6 +2150,9 @@ function KindleAnki:sync_done_text(result)
     local entered = (counts.applied or 0) + (counts.duplicate or 0)
     if entered > 0 then
         table.insert(lines, 1, string.format(_("%d reviews entered in Anki."), entered))
+    end
+    if (counts.stopped or 0) > 0 then
+        table.insert(lines, string.format(_("%d cards suspended in Anki."), counts.stopped))
     end
     if (counts.reviewed_elsewhere or 0) > 0 then
         table.insert(lines, string.format(

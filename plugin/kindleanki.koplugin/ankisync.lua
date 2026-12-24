@@ -337,8 +337,11 @@ function AnkiSync:sync()
         return { ok = false, error = "bad_reply" }
     end
     local summary = { ok = true, ankiweb = reply.ankiweb, cards = 0, skipped = 0, images_failed = 0, results = {} }
+    local stops = {}
+    for _, entry in ipairs(self:outbox()) do stops[entry.uid] = entry.action ~= nil end
     for _, item in ipairs(reply.results) do
         local result = tostring(item.result)
+        if stops[item.uid] and (result == "applied" or result == "duplicate") then result = "stopped" end
         summary.results[result] = (summary.results[result] or 0) + 1
     end
 
@@ -430,6 +433,10 @@ function AnkiSync:replay(pack, entry)
     local card_id, rating = tostring(entry.card), tonumber(entry.rating)
     local state = pack.states[card_id] or { count = 0 }
     pack.states[card_id] = state
+    if entry.action then
+        state.count, state.back_at = state.count + 1, nil
+        return state
+    end
     local card = self:find_card(pack, card_id)
     local button = card and type(card.buttons) == "table" and card.buttons[rating]
     local delay = button and tonumber(button.secs) or DAY
@@ -477,6 +484,24 @@ function AnkiSync:record_review(pack, card, rating, options)
     local ok, err = append_line(self.DIR .. "/outbox.jsonl", JSON.encode(entry))
     if not ok then return nil, err end
     return self:replay(pack, entry).back_at and "again" or true, entry.uid
+end
+
+-- Never show this card again: the next sync suspends it in Anki. Returns an id
+-- for undo_review.
+function AnkiSync:stop_card(pack, card)
+    ensure_directory(self.DIR)
+    local entry = {
+        uid = new_uid(),
+        card = tostring(card.anki_id),
+        action = "suspend",
+        at = string.format("%.0f", now_ms()),
+        base = tostring(card.base or "0"),
+        snapshot = pack.snapshot,
+    }
+    local ok, err = append_line(self.DIR .. "/outbox.jsonl", JSON.encode(entry))
+    if not ok then return nil, err end
+    self:replay(pack, entry)
+    return entry.uid
 end
 
 -- Take back a review Anki has not been told about yet.

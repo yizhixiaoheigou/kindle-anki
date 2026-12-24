@@ -94,6 +94,8 @@ sync. Filtered and empty decks are not listed.
   - `at`: when it was answered, epoch milliseconds, as text.
   - `took`: milliseconds spent on the card.
   - `base`: the card's `base` from the sync that delivered it.
+  - `action`: `"suspend"` instead of a `rating` when the owner never wants to
+    see the card again. Anki suspends it, even if another device reviewed it.
 
 The server has Anki sync with AnkiWeb first, enters the reviews, has Anki
 sync again if any were entered, and then answers. That can take a minute or
@@ -121,7 +123,7 @@ the whole request is refused with the error `full_sync_needed` instead.
 
 | result | meaning |
 |---|---|
-| `applied` | entered in Anki |
+| `applied` | entered in Anki (or the card suspended there) |
 | `duplicate` | was already entered by an earlier sync |
 | `reviewed_elsewhere` | the card was reviewed on another device after this one got it; that review stands |
 | `missing`, `suspended` | the card is deleted or suspended in Anki |
@@ -142,7 +144,8 @@ the deck. `skipped` counts cards a small screen cannot show, by reason.
 A card has the fields of a pack card ([PACK_FORMAT.md](PACK_FORMAT.md)):
 `type` (`short_answer` or `choice`), `front`, `back`, and where they apply
 `options`, `correct_indices`, `mode`, `expected_answers`, `front_images`,
-`back_images`. Text is plain, without HTML. Added for sync:
+`back_images`, `front_marks`, `back_marks`. Text is plain, without HTML. Added
+for sync:
 
 - `id`, `base`: return both with the review.
 - `day`: 0 is today; 1 and up are the days after `day_end`.

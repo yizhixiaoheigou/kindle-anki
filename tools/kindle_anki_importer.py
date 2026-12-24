@@ -36,6 +36,7 @@ from kindle_apkg import (
     read_export_file,
     read_media_list,
     read_models_and_decks,
+    text_marks,
 )
 from kindle_cards import (
     FORMAT_NAME,
@@ -150,10 +151,6 @@ def _joined_text(fields: list[str], indexes: tuple[int, ...]) -> str:
     return "\n".join(part for part in parts if part)
 
 
-def _joined_raw(fields: list[str], indexes: tuple[int, ...]) -> str:
-    return "".join(_field(fields, index) for index in indexes)
-
-
 def _suggest_back(names: list[str], sample: list[str]) -> list[int]:
     """Back field for an unrecognised note type: a field named like an
     answer, else the first later field with text or an image in the first
@@ -243,10 +240,10 @@ def _render_cloze(value: str, number: int, reveal: bool) -> tuple[str, list[str]
         if int(match.group(1)) != number:
             return answer
         answers.append(answer)
-        if reveal:
-            return "[" + answer + "]"
+        # Bold, as Anki shows it.
         hint = match.group(3)
-        return "[" + hint + "]" if hint else "[...]"
+        shown = answer if reveal else hint or "..."
+        return "<b>[" + shown + "]</b>"
 
     previous = None
     while previous != value:
@@ -257,7 +254,7 @@ def _render_cloze(value: str, number: int, reveal: bool) -> tuple[str, list[str]
 
 def _cloze_card(
     fields: list[str], model: KindleModel, number: int
-) -> tuple[str, str, str, str, list[str]] | str:
+) -> tuple[list[str], list[str], str, str, list[str]] | str:
     """Raw/clean front and back for one cloze card, or a skip reason."""
 
     raw_front_parts: list[str] = []
@@ -278,10 +275,9 @@ def _cloze_card(
     extra = _joined_text(fields, model.back_indexes)
     if extra:
         back_parts.append(extra)
-    raw_front = "".join(raw_front_parts)
-    raw_back = "".join(raw_back_parts) + _joined_raw(fields, model.back_indexes)
+    raw_back_parts.extend(_field(fields, index) for index in model.back_indexes)
     expected = list(dict.fromkeys(text for text in (_clean(answer) for answer in answers) if text))
-    return raw_front, raw_back, front, "\n".join(back_parts), expected
+    return raw_front_parts, raw_back_parts, front, "\n".join(back_parts), expected
 
 
 def _models(
@@ -587,13 +583,24 @@ def _has_media(value: str) -> bool:
     return bool(_MEDIA_MARKUP.search(value) or _MEDIA_SHORTCODE.search(value))
 
 
-def _clean(value: str) -> str | None:
+def _without_media(value: str) -> str:
     # Drop media tags while preserving the question, options, and explanation
     # that surround them. Referenced image files are stored separately.
-    value = _MEDIA_MARKUP.sub(" ", value)
-    value = _MEDIA_SHORTCODE.sub(" ", value)
-    text, reason = _card_text(value)
+    return _MEDIA_SHORTCODE.sub(" ", _MEDIA_MARKUP.sub(" ", value))
+
+
+def _clean(value: str) -> str | None:
+    text, reason = _card_text(_without_media(value))
     return None if reason else text
+
+
+def _add_marks(card: dict[str, Any], front_sources: list[str], back_sources: list[str]) -> None:
+    """Note on the card where its text is bold, raised or lowered."""
+
+    for side, sources in (("front", front_sources), ("back", back_sources)):
+        marks = text_marks(card[side], [_without_media(source) for source in sources])
+        if marks:
+            card[side + "_marks"] = marks
 
 
 _OPTION_LINE_START = re.compile(r"^\s*([A-Z])\s*[\.．、:：]")
@@ -906,7 +913,8 @@ def convert_card(
         rendered = _cloze_card(fields, model, card_ord + 1)
         if isinstance(rendered, str):
             return rendered
-        raw_front, raw_back, front, back, expected = rendered
+        front_sources, back_sources, front, back, expected = rendered
+        raw_front, raw_back = "".join(front_sources), "".join(back_sources)
         card_has_media = _has_media(raw_front) or _has_media(raw_back)
         front_images = _image_refs(raw_front, media_catalog)
         back_images = _image_refs(raw_back, media_catalog)
@@ -918,8 +926,9 @@ def convert_card(
         if len(expected) == 1:
             card_fields["expected_answers"] = expected
     elif model.kind == "choice":
-        raw_question = _joined_raw(fields, model.front_indexes)
-        raw_back = _joined_raw(fields, model.back_indexes)
+        front_sources = [_field(fields, index) for index in model.front_indexes]
+        back_sources = [_field(fields, index) for index in model.back_indexes]
+        raw_question, raw_back = "".join(front_sources), "".join(back_sources)
         card_has_media = _has_media(raw_question) or _has_media(raw_back)
         front_images = _image_refs(raw_question, media_catalog)
         back_images = _image_refs(raw_back, media_catalog)
@@ -962,8 +971,9 @@ def convert_card(
         front_indexes, back_indexes = model.front_indexes, model.back_indexes
         if reverse:
             front_indexes, back_indexes = back_indexes, front_indexes
-        raw_front = _joined_raw(fields, front_indexes)
-        raw_back = _joined_raw(fields, back_indexes)
+        front_sources = [_field(fields, index) for index in front_indexes]
+        back_sources = [_field(fields, index) for index in back_indexes]
+        raw_front, raw_back = "".join(front_sources), "".join(back_sources)
         card_has_media = _has_media(raw_front) or _has_media(raw_back)
         front_images = _image_refs(raw_front, media_catalog)
         back_images = _image_refs(raw_back, media_catalog)
@@ -997,6 +1007,7 @@ def convert_card(
         card_fields["front_images"] = front_images
     if back_images:
         card_fields["back_images"] = back_images
+    _add_marks(card_fields, front_sources, back_sources)
     return card_fields, card_has_media
 
 

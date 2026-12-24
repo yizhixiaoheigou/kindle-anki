@@ -152,11 +152,32 @@ starred, and browse-all are one tap away with their counts. A pack with a
 single deck opens that deck directly.
 
 On a card, **Show back** reveals the answer under the question; the four
-ratings sit in one row with the next interval on each. Again waits 10
-minutes. Hard / Good / Easy use a day-granularity SM-2 variant. At the end of
+ratings sit in one row with the next interval on each. A card rated Again
+comes back at the end of the same round, until you know it. At the end of
 a round you see how you rated the cards and can retry the missed ones.
 **Undo rating**, on the next card or at the end of the round, returns to the
 previous answer so you can rate it again, back to the start of the round.
+
+Imported packs are scheduled with FSRS, the algorithm of today's Anki, with
+its default settings and a goal of remembering 90%. A new card rated Good
+returns after about 2, 14 and 59 days; one you forget keeps part of its
+interval. Progress made with an earlier version of the plugin carries over.
+Reviews come in another order each day; new cards keep the pack's order.
+
+On a card:
+
+- Hold a word, or drag over several, to look it up in KOReader's dictionary.
+  Dictionaries are installed in KOReader itself: **magnifier menu → Dictionary
+  settings**.
+- The menu icon at the top left changes the text size, for all cards.
+- **Never show this card again**, in the same menu, takes a card out of study.
+  **Cards taken out of study** on the deck's screen brings it back. A card of
+  a synced deck is suspended in Anki at the next sync; bring it back there.
+
+Superscripts, subscripts and bold are shown as in Anki; coloured, underlined
+and highlighted text is shown bold. KOReader before v2026.07 shows no
+formatting and writes `f_(ck)`. A pack imported with an earlier version has to
+be exported and imported once more for this; its progress stays.
 
 Progress on imported packs stays on the Kindle. To study the decks in your own
 Anki and send the reviews back, see section 5.

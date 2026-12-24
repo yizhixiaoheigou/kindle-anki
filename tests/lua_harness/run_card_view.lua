@@ -222,6 +222,7 @@ local function new_plugin(card)
         flush_progress = function() plugin.flushes = plugin.flushes + 1 end,
         record_review = function(_, _, card, rating) table.insert(plugin.reviews, rating) end,
         undo_point = function() return function() table.remove(plugin.reviews) return true end end,
+        stop_card = function(_, _, card, stop) table.insert(plugin.reviews, (stop and "stop " or "return ") .. card.id) end,
         set_next_index = function() end,
         list = function() return plugin.library or {} end,
         build_session = function() return plugin.cards, {} end,
@@ -718,28 +719,36 @@ do
     check("answer shows the question above the back", last_viewer().text:find("lush", 1, true) ~= nil
         and last_viewer().text:find("茂盛的", 1, true) ~= nil)
     check("ratings share one row", #last_viewer().buttons_table[1] == 4)
-    find_button(last_viewer(), "重来 · 10 分钟").callback()
+    find_button(last_viewer(), "重来 · 稍后").callback()
+    check("a missed card waits at the end of the round", last_viewer().title:find("2 / 3", 1, true) ~= nil
+        and plugin.cards[3] == short_card)
+    plugin:show_answer(nil, nil)
+    find_button(last_viewer(), "良好 · 1 天后").callback()
+    check("and comes back in it", last_viewer().text:find("lush", 1, true) ~= nil)
     plugin:show_answer(nil, nil)
     shown = {}
     find_button(last_viewer(), "良好 · 1 天后").callback()
     local done = last_of(ButtonDialog)
-    check("round summary counts ratings", done and done.title:find("本轮评分 2 次：重来 1，困难 0，良好 1，简单 0", 1, true) ~= nil)
+    check("round summary counts ratings", done and done.title:find("本轮评分 3 次：重来 1，困难 0，良好 2，简单 0", 1, true) ~= nil)
     check("round summary offers missed cards", done and dialog_button(done, "错题再练 (1)") ~= nil)
     check("ratings were recorded", plugin.reviews[1] == "again" and plugin.reviews[2] == "good")
     check("progress is flushed at the end of a round", plugin.flushes >= 1)
 
     -- The last card has no next card to undo from: the summary offers it.
     dialog_button(done, "撤销评分").callback()
-    check("undo returns to the answer it rated", last_viewer().title:find("2 / 2", 1, true) ~= nil
-        and find_button(last_viewer(), "良好 · 1 天后") ~= nil and #plugin.reviews == 1)
+    check("undo returns to the answer it rated", last_viewer().title:find("3 / 3", 1, true) ~= nil
+        and find_button(last_viewer(), "良好 · 1 天后") ~= nil and #plugin.reviews == 2)
     find_button(last_viewer(), "简单 · 1 天后").callback()
     done = last_of(ButtonDialog)
-    check("a corrected rating is counted once", done.title:find("重来 1，困难 0，良好 0，简单 1", 1, true) ~= nil
-        and #plugin.reviews == 2)
+    check("a corrected rating is counted once", done.title:find("重来 1，困难 0，良好 1，简单 1", 1, true) ~= nil
+        and #plugin.reviews == 3)
     dialog_button(done, "撤销评分").callback()
     plugin:show_card()
     find_button(last_viewer(), "撤销评分").callback()
-    check("undo goes back to the start of the round", plugin.card_position == 1 and #plugin.reviews == 0)
+    plugin:show_card()
+    find_button(last_viewer(), "撤销评分").callback()
+    check("undo goes back to the start of the round", plugin.card_position == 1 and #plugin.reviews == 0
+        and #plugin.cards == 2)
 
     -- A choice keeps what was picked; a skip has no rating to take back.
     local choice = { id = 3, deck_id = 1, type = "choice", mode = "single", front = "Q3", back = "", options = { "x", "y" },
@@ -752,6 +761,94 @@ do
     check("the right option is marked", last_viewer().text:find("A. x  ✓", 1, true) ~= nil
         and last_viewer().text:find("B. y  ✓", 1, true) == nil)
     check("the earlier choice is still shown", last_viewer().text:find("你的选择：B", 1, true) ~= nil and #plugin.reviews == 0)
+end
+
+do
+    -- The menu behind the title bar's icon: text size, and a card to be rid of.
+    TextViewer.html_text_formats = NEW_TEXTVIEWER_FORMATS
+    local second = { id = "c9", deck_id = 1, type = "short_answer", front = "Q2", back = "A2" }
+    plugin = new_plugin(short_card)
+    plugin.cards = { short_card, second }
+    local saved, looked_up = {}, {}
+    plugin.settings = {
+        readSetting = function(_, key, default) return saved[key] or default end,
+        saveSetting = function(self, key, value) saved[key] = value return self end,
+        flush = function() end,
+    }
+    plugin.ui = { dictionary = { onLookupWord = function(_, word) table.insert(looked_up, word) end } }
+    local function size() return last_viewer().text_types[last_viewer().text_type].font_size end
+    plugin:begin_session(plugin.deck, "study")
+    check("cards start at KOReader's usual size", size() == 20)
+    last_viewer().text_selection_callback("forest")
+    last_viewer().text_selection_callback("  ")
+    check("a held word goes to the dictionary", #looked_up == 1 and looked_up[1] == "forest")
+    plugin:show_answer(nil, "typed")
+    shown = {}
+    check("the icon opens our menu", last_viewer().show_menu and last_viewer().onShowMenu() == true)
+    dialog_button(last_of(ButtonDialog), "字大一点").callback()
+    check("larger text redraws the answer as it was", saved.card_text_size == 22 and size() == 22
+        and last_viewer().text:find("typed", 1, true) ~= nil and last_viewer().text:find("茂盛的", 1, true) ~= nil)
+    for _ = 1, 3 do dialog_button(last_of(ButtonDialog), "字大一点").callback() end
+    check("the size stops at the largest", size() == 32
+        and dialog_button(last_of(ButtonDialog), "字大一点").enabled == false)
+    dialog_button(last_of(ButtonDialog), "字小一点").callback()
+    check("and goes back down", size() == 28)
+
+    -- Missed once, so it waits at the end of the round too: gone from there.
+    find_button(last_viewer(), "重来 · 稍后").callback()
+    find_button(last_viewer(), "撤销评分").callback()
+    find_button(last_viewer(), "重来 · 稍后").callback()
+    check("undo and again leave one repeat", #plugin.cards == 3)
+    plugin.card_position = 1
+    plugin:show_card()
+    last_viewer().onShowMenu()
+    dialog_button(last_of(ButtonDialog), "以后别再出这张卡").callback()
+    check("a stopped card leaves the round for good", #plugin.cards == 2 and plugin.card_position == 2
+        and plugin.reviews[#plugin.reviews] == "stop c1" and last_viewer().text:find("Q2", 1, true) ~= nil)
+    find_button(last_viewer(), "撤销").callback()
+    check("undo brings it and its repeat back, at the question", #plugin.cards == 3 and plugin.card_position == 1
+        and last_viewer().text:find("茂盛的", 1, true) == nil and plugin.reviews[#plugin.reviews] == "again")
+
+    -- The list of stopped cards: look through it, put one back.
+    plugin.cards, plugin.reviews = { short_card, second }, {}
+    plugin:begin_session(plugin.deck, "stopped")
+    plugin:show_answer(nil, nil)
+    check("stopped cards are not rated", find_button(last_viewer(), "良好") == nil
+        and find_button(last_viewer(), "仍要评分") == nil)
+    find_button(last_viewer(), "重新学这张卡").callback()
+    check("a card can go back into study", plugin.reviews[1] == "return c1" and plugin.card_position == 2)
+    plugin.summary.stopped = 2
+    shown = {}
+    plugin:open_deck_actions(plugin.deck)
+    check("the deck screen leads to them", dialog_button(last_of(ButtonDialog), "不再出的卡 (2)") ~= nil)
+    plugin.summary.stopped = 0
+    shown = {}
+    plugin:open_deck_actions(plugin.deck)
+    check("and says nothing when there are none", dialog_button(last_of(ButtonDialog), "不再出的卡 (0)") == nil)
+end
+
+do
+    -- Bold, raised and lowered text; without HTML the plain text still reads right.
+    local marked = {
+        id = "m", type = "short_answer", front = "f_(ck) ≤ 25<30 kN·m²", back = "强度 x^(a+b)",
+        front_marks = { { 1, 5, "sub" }, { 9, 2, "b" } }, back_marks = { { 0, 2, "b" }, { 4, 6, "sup" }, { 4, 6, "b" } },
+        expected_answers = { "m²" },
+    }
+    TextViewer.html_text_formats = NEW_TEXTVIEWER_FORMATS
+    plugin = new_plugin(marked)
+    plugin:show_card()
+    check("a lowered part is drawn lowered, without its brackets",
+        last_viewer().text:find('f<sub style="font-size:0.7em">ck</sub> ≤ <b>25</b>&lt;30 kN·m<sup style="font-size:0.7em">2</sup>', 1, true) ~= nil)
+    plugin:show_answer(nil, "M2")
+    check("bold and raised at once", last_viewer().text:find(
+        '-webkit-text-stroke-color:#000000">强度</span> x<b><sup style="font-size:0.7em">a+b</sup></b>', 1, true) ~= nil)
+    check("m2 is how one types m²", last_viewer().text:find("匹配正确", 1, true) ~= nil)
+    plugin:show_answer(nil, "m3")
+    check("m3 is still wrong", last_viewer().text:find("匹配正确", 1, true) == nil)
+    TextViewer.html_text_formats = nil
+    plugin = new_plugin(marked)
+    plugin:show_card()
+    check("old: marks leave the text alone", last_viewer().text:find("f_(ck) ≤ 25<30 kN·m²", 1, true) ~= nil)
 end
 
 do

@@ -22,7 +22,7 @@
 python3 -m unittest discover -s tests -p 'test_kindle_*.py'
 
 # 单个文件 / 单个测试
-python3 -m unittest tests.test_kindle_schedule
+python3 -m unittest tests.test_kindle_schedule_lua
 python3 -m unittest tests.test_kindle_cards.KindlePackTests.test_round_trip_and_rebuild_deck_card_ids
 
 # Python 转换器（标准库 + Tk；从源码运行，不再作为应用发布）
@@ -63,7 +63,7 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
 3. **KOReader 插件（`plugin/kindleanki.koplugin/`，Lua，AGPL）。**
    - `main.lua`：菜单（工具 → Kindle Anki）、两类卡片的复习界面、三种导入方式（USB、从 `:8766` 拉取、浏览器页面）和 AI 设置。
    - `store.lua`：包和学习进度存放在 `/mnt/us/kindle-anki/{packs,ai}`，同时兼容读取旧的 `/mnt/us/folo-anki/`。
-   - `schedule.lua`：按天计算的 SM-2，Again = 10 分钟。
+   - `schedule.lua`：自己写的 FSRS-6，用 Anki 的默认参数，按整天计算。Again 在本轮末尾再出一次，换一轮则 10 分钟后到期。`run_schedule.lua` 拿从 Anki 录下的作答结果对照。
    - `ai.lua`：直接 POST 到 `/v1/chat/completions`，历史条数有上限，卡片图片以 base64 发送。
    - `webserver.lua`：无认证的 `:8767` 服务，提供 `web/` 静态页面以及 `/api/info`、`/api/packs`（GET/POST/DELETE）、`/api/ai-settings`。
    - `i18n.lua`：内置的 zh_CN 翻译表。

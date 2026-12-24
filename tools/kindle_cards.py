@@ -27,6 +27,8 @@ CHOICE_MODES = {"single", "multiple"}
 MAX_OPTIONS = 64
 MAX_CARDS = 100_000
 MAX_IMAGES_PER_CARD = 8
+MARK_KINDS = {"b", "sup", "sub"}
+MAX_MARKS = 200
 
 
 class KindlePackageError(ValueError):
@@ -84,6 +86,27 @@ def _media_refs(raw: Any, label: str) -> list[dict[str, Any]]:
             raise KindlePackageError(f"{label} image {index} name must be a plain filename")
         result.append({"name": name, "width": width, "height": height})
     return result
+
+
+def _marks(raw: Any, text: str, label: str) -> list[list[Any]]:
+    """[start, length, kind] in characters of ``text``."""
+
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_MARKS:
+        raise KindlePackageError(f"{label} must be a list of at most {MAX_MARKS} marks")
+    for mark in raw:
+        if (
+            not isinstance(mark, list)
+            or len(mark) != 3
+            or any(isinstance(number, bool) or not isinstance(number, int) for number in mark[:2])
+            or mark[0] < 0
+            or mark[1] < 1
+            or mark[0] + mark[1] > len(text)
+            or mark[2] not in MARK_KINDS
+        ):
+            raise KindlePackageError(f"{label} has an invalid mark")
+    return [list(mark) for mark in raw]
 
 
 def _validate_ai(raw: Any) -> dict[str, str]:
@@ -184,6 +207,10 @@ def validate_package(package: dict[str, Any]) -> dict[str, Any]:
         for field, refs in images.items():
             if refs:
                 card[field] = refs
+        for side in ("front", "back"):
+            marks = _marks(raw_card.get(f"{side}_marks"), card[side], f"card {card_id} {side}_marks")
+            if marks:
+                card[f"{side}_marks"] = marks
         if card_type == "short_answer":
             expected = raw_card.get("expected_answers", [])
             if not isinstance(expected, list):
