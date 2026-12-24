@@ -99,7 +99,7 @@ The one current hand-off. Rewrite it in place; history goes to
     load balancing, filtered decks.
   - Anki saves each review to disk by itself, 33 ms on the VM. The Kindle waits
     180 seconds and one more per review.
-- On branch `review-project-overview`, not merged yet: fixes for the 15 faults
+- Merged to Gitea `main` 2026-12-23 with the owner's OK: fixes for the 15 faults
   an audit by another model found (GPT 6.3 Astra; each was reproduced
   first, and each has a test now).
   - Sync: an emptied collection swallowed reviews when only the deck Default was
