@@ -138,7 +138,7 @@
   .field-name { font-size: 15px; font-weight: 600; word-break: break-all; }
   .field-sample { grid-column: 1 / -1; font-size: 13px; color: var(--graphite); word-break: break-all;
     margin-top: -2px; }
-  .sides { display: flex; gap: 6px; }
+  .sides { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { position: relative; }
   .chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
   .chip span {
@@ -309,7 +309,7 @@
     </section>
 
     <section id="view-anki" role="tabpanel" aria-labelledby="tab-anki" hidden>
-      <p class="lede">在这里管理 Kindle 和 Anki 的同步：登录、选牌组、立即同步。加卡和改卡还是在 Anki 或 <a href="https://ankiweb.net/" target="_blank" rel="noopener noreferrer">AnkiWeb 官网</a>上做。</p>
+      <p class="lede">在这里管理 Kindle 和 Anki 的同步：连接、选牌组、立即同步。加卡和改卡还是在 Anki 或 <a href="https://ankiweb.net/" target="_blank" rel="noopener noreferrer">AnkiWeb 官网</a>上做。</p>
 
       <div class="form" id="anki-gate">
         <div class="code">
@@ -324,7 +324,7 @@
         <button class="btn primary" id="anki-sync">立即同步</button>
         <div class="links">
           <button class="btn quiet" id="anki-choose">选牌组</button>
-          <button class="btn quiet" id="anki-again">重新登录或换账号</button>
+          <button class="btn quiet" id="anki-again">更换连接</button>
           <button class="btn quiet leave" id="anki-leave">断开</button>
         </div>
       </div>
@@ -340,13 +340,29 @@
       </div>
 
       <div class="block" id="anki-login" hidden>
-        <p class="note info">推荐：电脑、NAS 或手机上有 Anki 的，在 Kindle 上打开「与 Anki 同步」，选第一项连接，不需要在这里登录。</p>
-        <h2 id="anki-login-title">直接登录</h2>
+        <h2 id="anki-login-title">Kindle 和哪里同步？</h2>
         <div class="form">
           <div class="sides" role="radiogroup" aria-labelledby="anki-login-title">
-            <label class="chip"><input type="radio" name="anki-where" id="anki-where-web" checked><span>AnkiWeb（非官方）</span></label>
+            <label class="chip"><input type="radio" name="anki-where" id="anki-where-mine" checked><span>我设备上的 Anki（推荐）</span></label>
+            <label class="chip"><input type="radio" name="anki-where" id="anki-where-web"><span>AnkiWeb（非官方）</span></label>
             <label class="chip"><input type="radio" name="anki-where" id="anki-where-own"><span>自己的同步服务器</span></label>
           </div>
+          <div class="form" id="anki-pair-form">
+            <div class="note info" id="anki-pair-how">电脑或 NAS：在 Anki 里打开「工具 → Kindle 同步…」，点「配对新设备」。
+安卓手机：打开手机上的 Kindle Anki，点「配对新设备」。
+iPhone 上的 Anki 不让别的程序连接，请用电脑或 NAS。</div>
+            <div>
+              <label class="field-label" for="anki-host">那里显示的地址</label>
+              <input type="text" id="anki-host" placeholder="192.168.x.x" autocomplete="off" autocapitalize="none" spellcheck="false">
+            </div>
+            <div>
+              <label class="field-label" for="anki-pair-code" id="anki-pair-label">那里显示的 6 位配对码</label>
+              <input type="text" id="anki-pair-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
+            </div>
+            <button class="btn primary" id="anki-pair">连接</button>
+          </div>
+          <div class="form" id="anki-login-form" hidden>
+          <div class="note err" id="anki-no-engine" hidden>这台 Kindle 还没装直接登录要用的同步程序 kindle-anki-engine，装法见用户指南。</div>
           <div class="note err" id="anki-risk">这不是官方提供的登录方式。AnkiWeb 的条款只允许 Anki、AnkiMobile、AnkiDroid 和 AnkiUniversal 连接。在这里登录，你的 AnkiWeb 账号可能被停用或删除，这个功能也可能随时失效。
 账号里的卡很重要的话，先在电脑的 Anki 里导出一份备份。</div>
           <div id="anki-server-row" hidden>
@@ -364,6 +380,7 @@
           </div>
           <label class="check" id="anki-accept-row"><input type="checkbox" id="anki-accept"><span>我知道这不是官方登录方式，愿意承担上面的风险</span></label>
           <button class="btn primary" id="anki-log-in">登录</button>
+          </div>
           <button class="btn quiet" id="anki-back" hidden>返回</button>
         </div>
       </div>

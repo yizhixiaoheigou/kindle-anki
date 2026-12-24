@@ -1403,6 +1403,27 @@ do
     AnkiPage.answer(plugin, login)
     state = run_job()
     check("page: cancelled on the Kindle", state.job.error == "cancelled" and state.job.text:find("Cancelled", 1, true) ~= nil)
+    Trapper.dismissableRunInSubprocess = function(_, fn) return true, fn() end
+    check("page: an Anki needs its address and, at first, a code", not AnkiPage.answer(plugin, { action = "pair", code = "123456" }).ok
+        and AnkiPage.answer(plugin, { action = "pair", host = "192.168.1.9" }).error:find("pairing code", 1, true) ~= nil and #scheduled == 0)
+    AnkiPage.answer(plugin, { action = "pair", host = " 192.168.1.9 ", code = "999" })
+    state = run_job()
+    check("page: a wrong pairing code is told there", state.job.error == "wrong_code" and last().dismiss_callback == nil
+        and state.way == "ankiweb")
+    fake.pair = function(_, host, code)
+        log.paired, log.host, log.config = true, host, { host = host, token = "t" }
+        return { { id = "7", name = "Exam", total = 3 } }
+    end
+    engine.wiped = nil
+    AnkiPage.answer(plugin, { action = "pair", host = " 192.168.1.9 ", code = "123456" })
+    state = run_job()
+    check("page: connected to the owner's Anki", state.job.ok and state.way == "anki" and state.host == "192.168.1.9"
+        and #state.decks == 1 and last().title == nil and engine.wiped == true)
+    log.moved_to = nil
+    AnkiPage.answer(plugin, { action = "pair", host = "192.168.1.30", code = "" })
+    state = run_job()
+    check("page: only the address changed", state.job.ok and log.moved_to == "192.168.1.30")
+    log.config = { direct = true, user = "me@example.com" }
     engine.wiped = nil
     state = AnkiPage.answer(plugin, { action = "disconnect" })
     check("page: disconnecting forgets the login and the decks", state.ok and engine.wiped and not state.paired

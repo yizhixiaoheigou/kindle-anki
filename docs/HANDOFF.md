@@ -132,8 +132,10 @@ The one current hand-off. Rewrite it in place; history goes to
     Anki's own sync server and real Chrome: wrong code, wrong password, empty
     account, cancelling on the Kindle, a sync refused while a card is open, and
     the reviews on the server. On `main` and on the owner's Kindle since
-    2026-12-24 (loads without errors); not used there by hand yet. Pairing with
-    the add-on is still typed on the Kindle.
+    2026-12-24 (loads without errors); not used there by hand yet.
+  - The page can also connect to an Anki on a computer, NAS or phone (pairing,
+    new address). Checked the same way against the add-on's server; not on `main`
+    or the Kindle yet.
   - Checked: 11 tests against Anki's own sync server, among them the same
     collection as the add-on after late reviews with SM-2 and FSRS, and the
     plugin with the engine end to end; the engine on the owner's Kindle with 5,003
@@ -142,10 +144,13 @@ The one current hand-off. Rewrite it in place; history goes to
     KOReader's Linux build.
   - Not checked: the real AnkiWeb, on purpose; the plugin's part on a real
     Kindle; firmware with hard-float (5.16.3 and later).
-  - With USB networking on, the owner's Kindle has no route to the internet:
-    Wi-Fi is up (`cmState` CONNECTED_LOCAL), but there is no default route. The
-    first login to AnkiWeb, tried there on 2026-12-24, ended for that reason
-    with `ankiweb_unreachable`. Whether unplugging is enough is not known yet.
+  - The first logins to AnkiWeb, tried on the owner's Kindle on 2026-12-24, ended
+    with `ankiweb_unreachable`: Wi-Fi was up, but without a default route
+    (`cmState` CONNECTED_LOCAL). The firmware could not store the result of its
+    internet check, because `/var` (64 MB in memory) was full of 621
+    `/var/tmp/fm-out-*` files, usage statistics of the Kindle's own software.
+    With those deleted and Wi-Fi switched off and on, the Kindle reaches AnkiWeb.
+    New ones still appear, so it can come back; USB networking was not the cause.
   - To release: `dist/kindle-anki-engine-kindle`, then
     `packaging/make_release_zips.sh` packs it as its own zip.
 - Known limit, phone app only: AnkiDroid does not tell other apps a card's

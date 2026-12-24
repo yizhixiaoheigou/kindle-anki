@@ -782,8 +782,9 @@
             if (anki.view === "decks") renderDecks();
             // Kept for another try only when it was not the password's fault.
             if (job.ok || job.error === "login_failed") $("anki-password").value = "";
+            if (job.ok || job.error === "wrong_code" || job.error === "pairing_closed") $("anki-pair-code").value = "";
             // The key is refused after the password was changed.
-            if (job.error === "login_failed" || job.error === "login_needed") anki.view = "login";
+            if (["login_failed", "login_needed", "not_paired"].indexOf(job.error) >= 0) openLogin();
         }
         renderAnki();
     }
@@ -823,7 +824,7 @@
         var view = !data ? "gate" : running ? null : !paired ? "login" : anki.view || "home";
         if (view === "decks" && !(data.decks && data.decks.length)) view = "home";
         ["gate", "home", "login", "decks"].forEach(function (name) { $("anki-" + name).hidden = name !== view; });
-        ["open", "sync", "choose", "again", "leave", "fetch", "log-in", "back", "decks-back"].forEach(function (name) {
+        ["open", "sync", "choose", "again", "leave", "fetch", "pair", "log-in", "back", "decks-back"].forEach(function (name) {
             $("anki-" + name).disabled = busy;
         });
         $("anki-back").hidden = !paired;
@@ -836,7 +837,6 @@
                 (data.here || []).map(function (deck) {
                     return stateRow(deckName(deck.name), deck.cards + " 张，现在可学 " + deck.today + " 张");
                 }).join("");
-            $("anki-again").hidden = data.way === "anki";
         }
         if (view === "login") renderLogin();
     }
@@ -850,7 +850,12 @@
     }
 
     function renderLogin() {
-        var own = $("anki-where-own").checked;
+        var own = $("anki-where-own").checked, mine = $("anki-where-mine").checked;
+        $("anki-pair-form").hidden = !mine;
+        $("anki-login-form").hidden = mine;
+        $("anki-pair-label").textContent = "那里显示的 6 位配对码" +
+            (anki.data.way === "anki" ? "（只是地址变了，就留空）" : "");
+        $("anki-no-engine").hidden = anki.data.engine;
         $("anki-risk").hidden = own;
         $("anki-accept-row").hidden = own;
         $("anki-server-row").hidden = !own;
@@ -874,10 +879,29 @@
         sendOrder({ action: "state" }).then(function (ok) {
             if (!ok) return;
             $("anki-code").value = "";
-            if (!anki.data.engine && !anki.data.paired) {
-                setNote("anki-result", "err", "这台 Kindle 还没装直接登录要用的同步程序。做法见用户指南的「直接登录」一节。");
-            }
         });
+    }
+
+    // The form as the Kindle is connected now, to change it.
+    function openLogin() {
+        var way = anki.data.way;
+        anki.view = "login";
+        $(way === "server" ? "anki-where-own" : way === "ankiweb" ? "anki-where-web" : "anki-where-mine").checked = true;
+        if (way === "anki") $("anki-host").value = anki.data.host || "";
+        if (way === "server") $("anki-server").value = anki.data.host || "";
+        if (anki.data.user) $("anki-user").value = anki.data.user;
+    }
+
+    function onPair() {
+        var order = { action: "pair", host: $("anki-host").value.trim(), code: $("anki-pair-code").value.trim() };
+        var missing = !order.host ? "请填写 Anki 里显示的地址。" :
+            !order.code && anki.data.way !== "anki" ? "请填写 Anki 里显示的配对码。" : "";
+        if (missing) {
+            setNote("anki-result", "err", missing);
+            return;
+        }
+        anki.view = "login";
+        sendOrder(order, "正在连接…");
     }
 
     function onLogIn() {
@@ -946,19 +970,17 @@
         onEnter("anki-code", onAnkiCode);
         $("anki-log-in").addEventListener("click", onLogIn);
         onEnter("anki-password", onLogIn);
+        $("anki-pair").addEventListener("click", onPair);
+        onEnter("anki-pair-code", onPair);
+        $("anki-where-mine").addEventListener("change", renderLogin);
         $("anki-where-web").addEventListener("change", renderLogin);
         $("anki-where-own").addEventListener("change", renderLogin);
         $("anki-sync").addEventListener("click", onSyncNow);
         $("anki-choose").addEventListener("click", onChooseDecks);
         $("anki-fetch").addEventListener("click", onFetchDecks);
         $("anki-again").addEventListener("click", function () {
+            openLogin();
             look("login");
-            if (anki.data.way === "server") {
-                $("anki-where-own").checked = true;
-                $("anki-server").value = anki.data.host || "";
-            }
-            $("anki-user").value = anki.data.user || "";
-            renderLogin();
         });
         $("anki-back").addEventListener("click", function () { look(null); });
         $("anki-decks-back").addEventListener("click", function () { look(null); });

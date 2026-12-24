@@ -680,7 +680,7 @@ function KindleAnki:show_browser_import_dialog(focus)
     local title, notes = _("Import via browser"), nil
     if focus == "anki" then
         title = _("Sync with Anki from a phone or computer")
-        notes = { code_note, _("Open the page's Anki tab and enter this code. There you can paste your password, choose decks and sync."), wifi_note }
+        notes = { code_note, _("Open the page's Anki tab and enter this code. There you can connect to Anki, paste a password, choose decks and sync."), wifi_note }
     elseif focus == "ai" then
         title = _("Set up AI from a phone or computer")
         notes = { code_note, _("Fill in the page's AI tab and enter this code. The key is saved on this Kindle only."), wifi_note }
@@ -2111,7 +2111,7 @@ function KindleAnki:ask_login(own_server, typed)
         title = own_server and _("Log in to your sync server") or _("Log in to AnkiWeb"),
         fields = fields,
         buttons = {{
-            { text = _("Paste it on a phone or computer instead"), callback = function()
+            { text = _("Fill it in on a phone or computer instead"), callback = function()
                 close_widget(dialog)
                 self:open_browser_import("anki")
             end },
@@ -2275,6 +2275,11 @@ function KindleAnki:ask_anki_pairing(host, code)
                 or _("Pairing code: click Pair a new device there") },
         },
         buttons = {{
+            { text = _("Fill it in on a phone or computer instead"), callback = function()
+                close_widget(dialog)
+                self:open_browser_import("anki")
+            end },
+        }, {
             { text = _("Cancel"), id = "close", callback = function() close_widget(dialog) end },
             { text = _("Connect"), is_enter_default = true, callback = function()
                 local fields = dialog:getFields()
@@ -2287,7 +2292,8 @@ function KindleAnki:ask_anki_pairing(host, code)
     dialog:onShowKeyboard()
 end
 
-function KindleAnki:pair_with_anki(host, code)
+-- `page`: as for log_in.
+function KindleAnki:pair_with_anki(host, code, page)
     local busy = show_busy(_("Connecting to Anki…"))
     local decks, err
     if self.anki_sync:is_paired() and not tostring(code or ""):find("%S") then
@@ -2299,6 +2305,11 @@ function KindleAnki:pair_with_anki(host, code)
         if decks and direct and not unsent then self.anki_engine:wipe() end
     end
     close_widget(busy)
+    if page then
+        if not decks then return self:tell_page(page, false, self:sync_error_text(err), err) end
+        self:refresh_library()
+        return self:tell_page(page, true, _("Connected to Anki. Now choose your decks on the page."), nil, decks)
+    end
     if not decks then
         -- Back to the form as it was: typing on a Kindle is slow.
         local refused = err == "wrong_code" or err == "pairing_closed"

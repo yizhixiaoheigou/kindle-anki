@@ -29,7 +29,7 @@
   never read the stored key, progress, or settings back. The page's Anki tab
   (`POST /api/anki`) needs the same code for everything, also for looking, and
   shares the 5 tries. With the code one can see the account name and deck names,
-  log in, sync, and disconnect. The page is plain HTTP: an AnkiWeb password typed
+  connect or log in, sync, and disconnect. The page is plain HTTP: an AnkiWeb password typed
   there crosses your Wi-Fi unencrypted, so log in on home Wi-Fi only, or type the
   password on the Kindle. The plugin does not store or log it. `DELETE /api/packs`
   shares the unauthenticated posture: anyone on the LAN can delete a pack

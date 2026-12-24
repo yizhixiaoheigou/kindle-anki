@@ -1,5 +1,6 @@
--- The "Anki" tab of the browser page (web/app.js): log in, choose decks, sync
--- and disconnect from a phone or computer, where a long password can be pasted.
+-- The "Anki" tab of the browser page (web/app.js): connect to the owner's Anki or
+-- log in, choose decks, sync and disconnect from a phone or computer, where a
+-- long password can be pasted.
 --
 -- It has no sync of its own. An order from the page runs the same steps as a
 -- tap on the Kindle (main.lua), with a `page` object that hears how it goes.
@@ -91,6 +92,17 @@ end
 local actions = {}
 
 function actions.state(plugin) return AnkiPage.state(plugin) end
+
+-- The owner's Anki on a computer, NAS or phone. Without a code only its address
+-- changed.
+function actions.pair(plugin, order)
+    local host, code, sync = trimmed(order.host), trimmed(order.code), plugin.anki_sync
+    if host == "" then return refuse(_("Fill in the address shown in Anki.")) end
+    if code == "" and (not sync:is_paired() or sync:is_direct()) then
+        return refuse(_("Fill in the pairing code shown in Anki."))
+    end
+    return start(plugin, "pair", function(page) plugin:pair_with_anki(host, code, page) end)
+end
 
 function actions.login(plugin, order)
     local user, server = trimmed(order.user), trimmed(order.server)

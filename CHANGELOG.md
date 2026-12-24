@@ -20,9 +20,10 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   your own or, unofficially, to AnkiWeb. This uses Anki's own engine in an extra
   program, `kindle-anki-engine`. AnkiWeb's terms do not allow it and your account
   may be suspended; the Kindle says so before it asks for the login.
-- The browser page has an **Anki sync** tab: log in with a pasted password,
-  choose decks, sync, and disconnect from a phone or computer. It needs the
-  4-digit code from the Kindle's screen, and shows the same notice.
+- The browser page has an **Anki sync** tab: connect to your Anki or log in with
+  a pasted password, choose decks, sync, and disconnect from a phone or
+  computer. It needs the 4-digit code from the Kindle's screen, and shows the
+  same notice before a login to AnkiWeb.
 - Decks that contain a filtered deck can be synced; the add-on used to fail.
 - Anki's default export works as it is: both converters read the new `.apkg`
   format, so *Support older Anki versions* no longer has to be checked.

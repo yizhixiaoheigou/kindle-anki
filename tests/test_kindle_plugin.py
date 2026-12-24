@@ -358,10 +358,12 @@ class BrowserImportContractTests(unittest.TestCase):
         # before it is asked for, on the page as on the Kindle.
         page = (PLUGIN / "web" / "index.html").read_text(encoding="utf-8")
         login = page.split('id="anki-login"', 1)[1].split('id="anki-log-in"', 1)[0]
-        self.assertLess(login.index("推荐：电脑、NAS"), login.index("AnkiWeb（非官方）"))
+        self.assertLess(login.index("我设备上的 Anki（推荐）"), login.index("AnkiWeb（非官方）"))
         self.assertLess(login.index("可能被停用或删除"), login.index('id="anki-password"'))
         self.assertIn("没有加密", login)
         self.assertIn('id="anki-accept"', login)
+        self.assertRegex(login, r'id="anki-where-mine" checked')
+        self.assertNotRegex(login, r'id="anki-where-web" checked')
         app = (PLUGIN / "web" / "app.js").read_text(encoding="utf-8")
         for store in ("localStorage", "sessionStorage", "document.cookie"):
             self.assertNotIn(store, app)

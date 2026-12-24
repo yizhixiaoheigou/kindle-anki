@@ -216,7 +216,9 @@ packs, which keep working as before.
 4. **Tools → Kindle Anki Sync…** shows an address. Click **Pair a new
    device** for a 6-digit code, valid for 10 minutes.
 5. On the Kindle: **Tools → Kindle Anki → Sync with Anki → Anki on a computer,
-   NAS or phone**. Enter the address and the code.
+   NAS or phone**. Enter the address and the code. To type them on a phone or
+   computer, tap **Fill it in on a phone or computer instead**, open the address
+   shown, and enter the Kindle's 4-digit code in the page's **Anki sync** tab.
 6. Choose decks (a deck includes its subdecks) and tap **Done: get these decks
    now**.
 
@@ -277,7 +279,7 @@ under "Every day" is the same.
    images and sounds; images come only for the cards that show them.
 
 **With a long password**, log in from a phone or computer. In the login window
-tap **Paste it on a phone or computer instead**, open the address shown, and
+tap **Fill it in on a phone or computer instead**, open the address shown, and
 enter the 4-digit code in the page's **Anki sync** tab. The same page chooses
 decks, syncs and disconnects, for every way to sync; later it is under **Sync
 with Anki → Manage it on a phone or computer**. Keep the Kindle awake meanwhile, and do
