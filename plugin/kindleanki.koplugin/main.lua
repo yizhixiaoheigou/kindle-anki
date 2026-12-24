@@ -1409,21 +1409,12 @@ function KindleAnki:show_card_window(card, viewer_options, buttons, again)
         },
         show_menu = true,
         onShowMenu = function() self:open_card_menu(card, again) return true end,
-        text_selection_callback = function(text) self:look_up(text) end,
         -- The title-bar X and Back close the viewer without Exit deck.
         -- UIManager:close (close_widget) does not call this, so it never
         -- runs twice or loops back into exit_session.
         close_callback = function() self:onFlushSettings() end,
     }
     UIManager:show(self.card_view)
-end
-
--- KOReader's dictionary for a word held on the card. It says so itself when
--- no dictionary is installed.
-function KindleAnki:look_up(text)
-    local dictionary = self.ui and self.ui.dictionary
-    if type(text) ~= "string" or text:match("^%s*$") or not dictionary then return end
-    dictionary:onLookupWord(text)
 end
 
 function KindleAnki:open_card_menu(card, again)
@@ -1440,7 +1431,7 @@ function KindleAnki:open_card_menu(card, again)
     end
     local stopped = self.session_mode == "stopped"
     dialog = ButtonDialog:new{
-        title = _("Card options") .. "\n" .. _("Hold a word on the card to look it up."),
+        title = _("Card options"),
         title_align = "center",
         buttons = {
             {

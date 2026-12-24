@@ -166,9 +166,6 @@ Reviews come in another order each day; new cards keep the pack's order.
 
 On a card:
 
-- Hold a word, or drag over several, to look it up in KOReader's dictionary.
-  Dictionaries are installed in KOReader itself: **magnifier menu → Dictionary
-  settings**.
 - The menu icon at the top left changes the text size, for all cards.
 - **Never show this card again**, in the same menu, takes a card out of study.
   **Cards taken out of study** on the deck's screen brings it back. A card of

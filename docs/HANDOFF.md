@@ -67,8 +67,9 @@ The one current hand-off. Rewrite it in place; history goes to
   list of improvements. (1) Raised, lowered and emphasised text, as
   `front_marks`/`back_marks` in packs and synced cards. (2) FSRS for imported
   packs, a missed card again in the same round, reviews shuffled by the day.
-  (3) Text size, KOReader's dictionary on a held word, and "Never show this
-  card again" (`action: "suspend"` in the protocol).
+  (3) Text size and "Never show this card again" (`action: "suspend"` in the
+  protocol). A dictionary on a held word was built and taken out again: the
+  owner does not want it.
   Checked: both converters on 18,000 random texts, no difference; FSRS on
   1,620 answers against Anki 26.11, 0.17% apart at most; add-on tests on
   Anki 23.10.1, 25.02.7 and 26.11; suspending through AnkiDroid 2.25.3 on

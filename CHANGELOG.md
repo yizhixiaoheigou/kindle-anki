@@ -28,8 +28,8 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   comes back at the end of the same round. Reviews are shuffled daily. Earlier
   progress carries over. A new card rated Good now returns after about 2, 14
   and 59 days (before: 1, 3 and 8).
-- On a card: hold a word for KOReader's dictionary, change the text size, or
-  **Never show this card again** (for synced decks, Anki suspends it).
+- On a card: change the text size, or **Never show this card again** (for
+  synced decks, Anki suspends it).
 - Typing `m2` counts as `m²`.
 - A failed import leaves nothing half-copied, and says why in plain words.
 - Deleting a pack while it is being studied no longer brings its progress back.

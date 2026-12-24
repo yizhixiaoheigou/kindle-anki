@@ -769,19 +769,15 @@ do
     local second = { id = "c9", deck_id = 1, type = "short_answer", front = "Q2", back = "A2" }
     plugin = new_plugin(short_card)
     plugin.cards = { short_card, second }
-    local saved, looked_up = {}, {}
+    local saved = {}
     plugin.settings = {
         readSetting = function(_, key, default) return saved[key] or default end,
         saveSetting = function(self, key, value) saved[key] = value return self end,
         flush = function() end,
     }
-    plugin.ui = { dictionary = { onLookupWord = function(_, word) table.insert(looked_up, word) end } }
     local function size() return last_viewer().text_types[last_viewer().text_type].font_size end
     plugin:begin_session(plugin.deck, "study")
     check("cards start at KOReader's usual size", size() == 20)
-    last_viewer().text_selection_callback("forest")
-    last_viewer().text_selection_callback("  ")
-    check("a held word goes to the dictionary", #looked_up == 1 and looked_up[1] == "forest")
     plugin:show_answer(nil, "typed")
     shown = {}
     check("the icon opens our menu", last_viewer().show_menu and last_viewer().onShowMenu() == true)

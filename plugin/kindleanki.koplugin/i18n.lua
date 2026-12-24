@@ -238,7 +238,6 @@ local catalogs = {
         ["Previous card"] = "上一张",
         ["Undo"] = "撤销",
         ["Card options"] = "卡片选项",
-        ["Hold a word on the card to look it up."] = "长按卡片上的文字可以查词典",
         ["Smaller text"] = "字小一点",
         ["Larger text"] = "字大一点",
         ["Size %d of %d"] = "字号 %d / %d",
