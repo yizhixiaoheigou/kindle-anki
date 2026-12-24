@@ -549,6 +549,41 @@ do
 end
 
 do
+    -- A back that says the question again: it stands above the answer anyway.
+    local question = "某工程的总工期为多少天？\n\nA.40 B.37"
+    local function answer(front, back, extra)
+        local card = { id = 9, type = "short_answer", front = front, back = back }
+        for key, value in pairs(extra or {}) do card[key] = value end
+        local plugin = new_plugin(card)
+        local blocks = plugin:card_text_blocks(card, nil, true)
+        for _, block in ipairs(blocks) do
+            if block.role == "main" then return block.text, block.marks end
+        end
+        return ""
+    end
+    check("the question is not repeated in the answer", answer(question, question .. "\n\n选 B") == "选 B")
+    check("spaces and line breaks may differ", answer(question, "某工程的总工期为多少天？\nA. 40\nB. 37\n选 B") == "选 B")
+    check("the front may end with a hint", answer(question .. "\n\n思考后翻面查看答案", question .. "\n\n答案与解析\nB") == "答案与解析\nB")
+    local _, marks = answer(question, question .. "\n选 B", { back_marks = { { 0, 3, "b" }, { 26, 1, "b" } } })
+    check("the marks move along", #marks == 1 and marks[1][1] == 2 and marks[1][2] == 1)
+    for name, sides in pairs({
+        ["a title that goes on"] = { "白雪歌送武判官归京", "白雪歌送武判官归京（岑参）\n北风卷地白草折" },
+        ["a list"] = { "春", "春\n夏\n秋\n冬" },
+        ["a filled gap"] = { question .. "\n[...]", question .. "\n40 天" },
+        ["a filled blank"] = { question .. "\n____是首都", question .. "\n巴黎是首都" },
+        ["a filled gap in a line"] = { "法国的首都是[...]，\n人口很多很多", "法国的首都是【巴黎】，\n人口很多很多" },
+        ["the question later on"] = { question, "选 B\n" .. question },
+        ["nothing but the question"] = { question, question },
+    }) do
+        check("kept whole: " .. name, answer(sides[1], sides[2]) == sides[2])
+    end
+    local choice = { type = "choice", mode = "single", options = { "40", "37" }, correct_indices = { 1 } }
+    local stem = "某工程的总工期为多少天？"
+    check("a choice loses its options, too", answer(stem, stem .. "\nA、40\nB、37\nB\n因为", choice) == "因为")
+    check("or only the question", answer(stem, stem .. "\n因为", choice) == "因为")
+end
+
+do
     -- Typing: the keyboard follows the answer's language, and nothing typed is
     -- no answer.
     local InputDialog = classes["ui/widget/inputdialog"]

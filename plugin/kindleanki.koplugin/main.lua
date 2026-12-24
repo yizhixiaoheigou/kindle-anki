@@ -1368,23 +1368,92 @@ function KindleAnki:question_fills_screen(text)
     return lines * em * 1.3 > (Screen:getHeight() - Screen:scaleBySize(120)) / 2
 end
 
--- The back of a choice often starts with a line of the right letters, which
--- the page shows larger anyway: the text without it, and its marks.
-local function without_letters(card)
-    local back = tostring(card.back or "")
-    local first = back:match("^[^\n]*")
-    if first:find("[^%a%s,，、.。]") or not first:find("%a") then return back, card.back_marks end
-    local letters, seen = {}, first:gsub("[^%a]", "")
-    for _, index in ipairs(card.correct_indices) do table.insert(letters, option_letter(index + 1)) end
-    table.sort(letters)
-    if seen:upper() ~= table.concat(letters) then return back, card.back_marks end
-    local rest = back:sub(#first + 1)
+-- A text and its marks without the first `bytes` and the space after them.
+local function cut_start(text, marks, bytes)
+    local rest = text:sub(bytes + 1)
     local blank = #rest:match("^%s*")
-    local marks, gone = {}, character_count(first) + blank
-    for _, mark in ipairs(type(card.back_marks) == "table" and card.back_marks or {}) do
-        if mark[1] >= gone then table.insert(marks, { mark[1] - gone, mark[2], mark[3] }) end
+    local gone, kept = character_count(text:sub(1, bytes + blank)), {}
+    for _index, mark in ipairs(type(marks) == "table" and marks or {}) do
+        local first, last = math.max(mark[1], gone), mark[1] + mark[2]
+        if last > first then table.insert(kept, { first - gone, last - first, mark[3] }) end
     end
-    return rest:sub(blank + 1), marks
+    return rest:sub(blank + 1), kept
+end
+
+-- The characters of a text that can be seen: { char, last byte, whether it is
+-- the first of its line }.
+local function visible_characters(text)
+    local chars, line_start = {}, true
+    for char, after in text:gmatch("([%z\1-\127\194-\244][\128-\191]*)()") do
+        if char == "\n" then
+            line_start = true
+        elseif not char:find("^%s$") and char ~= "\194\160" and char ~= "\227\128\128" then
+            table.insert(chars, { char, after - 1, line_start })
+            line_start = false
+        end
+    end
+    return chars
+end
+
+-- How many bytes at the start of `back` say the question again, or nil. Only
+-- whole lines count, so "Ode (by Keats)" after "Ode" stays. With `hint` the
+-- question may have one short last line that the back lacks, such as "Think,
+-- then turn the card"; a gap to fill in is no such line.
+local function repeated_question(question, back, hint)
+    local asked, answered = visible_characters(question), visible_characters(back)
+    local same = 0
+    while asked[same + 1] and answered[same + 1] and asked[same + 1][1] == answered[same + 1][1] do same = same + 1 end
+    -- A shorter one may as well be the first item of a list.
+    if same < 4 or answered[same + 1] and not answered[same + 1][3] then return nil end
+    local left = #asked - same
+    if left > 0 then
+        if not hint or not asked[same + 1][3] or left > 30 or same < 10 or same < 2 * left then return nil end
+        local line = {}
+        for index = same + 1, #asked do
+            if index > same + 1 and asked[index][3] then return nil end
+            table.insert(line, asked[index][1])
+        end
+        line = table.concat(line)
+        if line:find("[%[_]") or line:find("()", 1, true) or line:find("（）", 1, true) then return nil end
+        -- "____ is the capital" and "Paris is the capital" end the same.
+        local last = same + 1
+        while answered[last + 1] and not answered[last + 1][3] do last = last + 1 end
+        local alike = 0
+        while alike < left and last - alike > same and answered[last - alike]
+                and asked[#asked - alike][1] == answered[last - alike][1] do alike = alike + 1 end
+        if alike * 3 >= left then return nil end
+    end
+    return answered[same][2]
+end
+
+-- The back as the answer page shows it, and its marks: without the question,
+-- which stands above it anyway, and for a choice without a first line of just
+-- the right letters, which the page shows larger.
+local function answer_text(card)
+    local back, marks = tostring(card.back or ""), card.back_marks
+    local front = tostring(card.front or "")
+    local bytes
+    if card.type == "choice" then
+        for _index, separator in ipairs({ ".", "、", "．" }) do
+            local lines = { front }
+            for index, option in ipairs(card.options) do table.insert(lines, option_letter(index) .. separator .. option) end
+            bytes = bytes or repeated_question(table.concat(lines, "\n"), back)
+        end
+    end
+    bytes = bytes or repeated_question(front, back, true)
+    if bytes then
+        local rest, rest_marks = cut_start(back, marks, bytes)
+        -- A back that has nothing else stays, unless its pictures are drawn.
+        if rest ~= "" or textviewer_renders_html() and #(card.back_images or {}) > 0 then back, marks = rest, rest_marks end
+    end
+    if card.type ~= "choice" then return back, marks end
+    local first = back:match("^[^\n]*")
+    if first:find("[^%a%s,，、.。]") or not first:find("%a") then return back, marks end
+    local letters, seen = {}, first:gsub("[^%a]", "")
+    for _index, index in ipairs(card.correct_indices) do table.insert(letters, option_letter(index + 1)) end
+    table.sort(letters)
+    if seen:upper() ~= table.concat(letters) then return back, marks end
+    return cut_start(back, marks, #first)
 end
 
 -- The whole card as role-tagged blocks, shared by the HTML view and the
@@ -1415,9 +1484,8 @@ function KindleAnki:card_text_blocks(card, prefix, include_back, picked)
     end
     -- A side that is only images has empty text; leave its block out.
     local front = tostring(card.front or "")
-    local back, back_marks = tostring(card.back or ""), card.back_marks
-    if options then back, back_marks = without_letters(card) end
     if include_back then
+        local back, back_marks = answer_text(card)
         local question, answer = {}, {}
         if front ~= "" then table.insert(question, { role = "muted", text = front, marks = card.front_marks }) end
         if options then table.insert(question, { role = "muted", text = options, marks = options_marks }) end
@@ -1566,7 +1634,7 @@ function KindleAnki:card_texts(card, answer)
     if answer then
         -- With its text the question is known well enough without its pictures.
         texts.lead = part("muted", 0.95, card.front, card.front_marks, tostring(card.front or "") == "" and "front_images", true)
-        local back, back_marks = without_letters(card)
+        local back, back_marks = answer_text(card)
         texts.main = part("main", 1.25, back, back_marks, "back_images")
     else
         texts.lead = part("question", 1.4, card.front, card.front_marks, "front_images")

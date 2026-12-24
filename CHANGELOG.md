@@ -92,6 +92,9 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   - The end of a round shows how you rated the cards and goes on with the next
     deck, or sends the ratings to Anki.
   - Latin letters and digits in a card have a font that goes with the Chinese one.
+- When the back of a card starts with the whole question again, the answer page
+  leaves that out, so that the answer is in sight at once. This is for imported and
+  synced cards; the cards themselves do not change.
 - Screens and wording on the Kindle:
   - **Study more** goes on with cards you have not learned; it used to start
     with the ones you had just finished.
