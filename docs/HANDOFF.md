@@ -12,7 +12,7 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-24.
 | | State |
 |---|---|
 | GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under "Unreleased" in the changelog is missing there, all of Anki sync included |
-| Gitea `main` (`origin`, private hub) | `282c0ff`: all work since 0.2.0, merged with the owner's OK |
+| Gitea `main` (`origin`, private hub) | `8a5df19`: all work since 0.2.0, merged with the owner's OK |
 | The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `77a0c13`; the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
 | The owner's Mac, Windows PC, NAS | no add-on installed; the NAS has a stopped trial container with an older add-on and no data |
 | ESP32 firmware | put aside by the owner on 2026-12-24, on the local branch `esp32-firmware` only; its own hand-off is there |
@@ -108,7 +108,9 @@ those people).
 - Tested only in harnesses: zip import through `ffi/archiver` and busybox `unzip`.
 - `deepseek-flash`, the owner's choice as default model, was not checked against
   DeepSeek's list.
-- The browser page, the offline converter and the Tk app are in Chinese only.
+- The Tk app is in Chinese only, and so are the few words the converters put into
+  cards: （图片缺失） for a missing image, （图2） for an option's image.
+- The plugin starts in Chinese, whatever KOReader's language is.
 - Nothing uses `screenshots/kindle-*.jpg`, `web-*.jpg` and `converter-*.jpg` any
   more: old designs, to delete with the owner's OK.
 

@@ -79,7 +79,7 @@ Writes into `dist/release/`:
   another machine, only when `scripts/build-kindle-engine.sh kindle` has put
   it into `dist/` before.
 - `Kindle-Anki-converter-v<version>.html`: the computer converter, built by
-  `packaging/build_standalone_html.py`. It is `web/index.html` with the three
+  `packaging/build_standalone_html.py`. It is `web/index.html` with its
   scripts inlined and `KINDLE_ANKI_STANDALONE` set, so it converts and
   downloads only, with no Kindle API calls. It works from `file://` in current
   Chrome, Edge, Safari and Firefox (it needs `DecompressionStream`).

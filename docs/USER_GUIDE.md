@@ -40,10 +40,10 @@ sends nothing anywhere.
 2. Type a **pack name** if you want one. Left empty, the pack is named after
    the deck read from the file; this name labels the pack on the Kindle and
    names the zip.
-3. Tap **正面** / **背面** on the fields you want. The preview shows the first
+3. Tap **Front** / **Back** on the fields you want. The preview shows the first
    note as the Kindle will. Nothing is ticked beforehand: every note type needs
    at least one field on each side.
-4. Tap **转换并下载 .zip**. You get `name.kindle-anki.zip`.
+4. Tap **Convert and download .zip**. You get `name.kindle-anki.zip`.
 5. Copy that zip onto the Kindle over USB (any folder), then on the Kindle
    use **Tools → Kindle Anki → Import packs → A file already on this Kindle**.
 
@@ -68,16 +68,17 @@ below.
    If you scan with WeChat (or QQ, DingTalk, Alipay…), the page opens inside
    that app and says so: tap **···** at the top right and choose to open it
    in the browser (Safari on iPhone), where picking the file works better.
-4. Pick the Anki `.apkg` in the page. Every note type has a row; tap it to see
-   **all** its fields, each with an "例如 …" snippet of its real content. Tap
-   **正面** (front) or **背面** (back) on each field you want — nothing is
+4. The page is in the language of the Kindle's own screens (**Tools → Kindle Anki →
+   Language / 语言**). Pick the Anki `.apkg` in it. Every note type has a row; tap it to see
+   **all** its fields, each with an "e.g. …" snippet of its real content. Tap
+   **Front** or **Back** on each field you want — nothing is
    pre-selected. A preview below shows both sides of the first note, so a
    wrong field is easy to spot. The row then names the fields you chose.
-5. Tap **发送到 Kindle** (Send to Kindle). The conversion
+5. Tap **Send to Kindle**. The conversion
    runs inside the browser and card content stays on your device; the
    Kindle then shows "Imported …" and the pack is ready. It refuses, and
    marks the note type in red, until every note type has at least one front
-   and one back field. **下载 .zip** gives you the same pack as a file
+   and one back field. **Download .zip** gives you the same pack as a file
    instead.
 
 What converts: Basic-style notes become short-answer cards, notes with
@@ -91,8 +92,7 @@ that is only audio is skipped, and Anki's image occlusion notes are not
 supported. If nothing in the file can be converted, the page lists why each
 card was skipped and what to change.
 
-The **卡包** (Packs) tab lists what is already on the Kindle. **删除**
-(Delete) asks once more, then removes the pack together with its study
+The **Packs** tab lists what is already on the Kindle. **Delete** asks once more, then removes the pack together with its study
 progress and AI chats — the same as the plugin's own Manage packs. The
 **AI** tab saves AI settings onto the Kindle (see below).
 

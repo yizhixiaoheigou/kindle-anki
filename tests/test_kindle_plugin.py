@@ -2,6 +2,8 @@
 """Static contract checks for the KOReader plugin shipped in this route."""
 
 from pathlib import Path
+import html
+import json
 import re
 import unittest
 
@@ -262,7 +264,7 @@ class BrowserImportContractTests(unittest.TestCase):
         self.assertIn("window.KINDLE_ANKI_STANDALONE = true;", page)
         self.assertNotRegex(page, r"<script[^>]*\ssrc=")
         self.assertNotIn("<link", page)
-        for name in ("apkg.js", "convert.js", "app.js"):
+        for name in ("lang.js", "apkg.js", "convert.js", "app.js"):
             self.assertIn((PLUGIN / "web" / name).read_text(encoding="utf-8"), page)
         # Offline, the page converts and downloads only; it never calls a Kindle.
         app = (PLUGIN / "web" / "app.js").read_text(encoding="utf-8")
@@ -271,10 +273,10 @@ class BrowserImportContractTests(unittest.TestCase):
 
     def test_web_assets_ship_with_the_plugin(self) -> None:
         web = PLUGIN / "web"
-        for name in ("index.html", "apkg.js", "convert.js", "app.js"):
+        for name in ("index.html", "lang.js", "apkg.js", "convert.js", "app.js"):
             self.assertTrue((web / name).is_file(), name)
         page = (web / "index.html").read_text(encoding="utf-8")
-        for token in ("apkg.js", "convert.js", "app.js", ".apkg"):
+        for token in ("lang.js", "apkg.js", "convert.js", "app.js", ".apkg"):
             self.assertIn(token, page)
         app = (web / "app.js").read_text(encoding="utf-8")
         for token in ("/api/info", "/api/packs", ".apkg"):
@@ -292,6 +294,45 @@ class BrowserImportContractTests(unittest.TestCase):
         self.assertNotIn("XMLHttpRequest", convert)
         apkg = (web / "apkg.js").read_text(encoding="utf-8")
         self.assertIn("DecompressionStream", apkg)
+
+    def test_every_text_of_the_page_is_there_in_english(self) -> None:
+        web = PLUGIN / "web"
+        string = r'"(?:[^"\\\n]|\\.)*"'
+        chinese = re.compile("[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]")
+
+        def joined(source: str) -> str:
+            return "".join(json.loads(part) for part in re.findall(string, source))
+
+        source = (web / "lang.js").read_text(encoding="utf-8").split("var EN = {", 1)[1].split("\n    };", 1)[0]
+        pairs = re.findall(rf"^\s*({string}):\s*({string}),$", source, re.M)
+        english = {json.loads(key): json.loads(value) for key, value in pairs}
+        self.assertEqual(len(english), len(re.findall(r'^\s+(?!//)\S.*,$', source, re.M)))
+        for key, value in english.items():
+            self.assertNotRegex(value, chinese)
+            self.assertEqual(set(re.findall(r"\{(\d)", key)), set(re.findall(r"\{(\d)", value)), key)
+
+        used = set()
+        app = re.sub(r"^\s*//.*$", "", (web / "app.js").read_text(encoding="utf-8").split("*/", 1)[1], flags=re.M)
+
+        def take(match: re.Match) -> str:
+            used.add(joined(match.group(1)))
+            return "T("
+
+        app = re.sub(rf"\bT\(({string}(?:\s*\+\s*{string})*)", take, app)
+        # What is left stands in the tables, whose entries go through T() later.
+        for name in ("IN_APP = \\[", "names = \\{", "SKIP_HINTS = \\{"):
+            table = re.search(rf"var {name}.*?\n\s*[\]}}];", app, re.S).group(0)
+            used.update(text for text in map(json.loads, re.findall(string, table)) if chinese.search(text))
+            app = app.replace(table, "")
+        self.assertEqual([text for text in re.findall(string, app) if chinese.search(text)], [])
+
+        page = (web / "index.html").read_text(encoding="utf-8").split("<body>", 1)[1]
+        texts = [text.strip() for text in re.findall(r">([^<]+)<", page)]
+        texts += re.findall(r'(?:placeholder|aria-label)="([^"]+)"', page)
+        used.update(html.unescape(text) for text in texts if chinese.search(text))
+        used.add("Kindle Anki 转换器")  # the title of the offline copy
+        self.assertEqual(used - set(english), set())
+        self.assertEqual(set(english) - used, set())
 
     def test_webserver_binds_home_wifi_port_and_serves_the_page(self) -> None:
         self.assertIn("DEFAULT_PORT = 8767", self.webserver)
@@ -312,7 +353,7 @@ class BrowserImportContractTests(unittest.TestCase):
         # "offset + sent" respliced HTTP headers into script bodies over Wi-Fi.
         self.assertIn("offset = sent + 1", self.webserver)
         self.assertNotIn("offset = offset + sent", self.webserver)
-        for token in ("/api/info", "/api/packs", "index.html", "apkg.js", "convert.js", "app.js"):
+        for token in ("/api/info", "/api/packs", "index.html", "lang.js", "apkg.js", "convert.js", "app.js"):
             self.assertIn(token, self.webserver)
 
     def test_pack_management_from_the_page_reuses_store_guards(self) -> None:

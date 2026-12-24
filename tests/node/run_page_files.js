@@ -1,5 +1,6 @@
 // The page's own script with a stub of the browser: which file ends up in the
-// pack when files are changed while others are read or converted.
+// pack when files are changed while others are read or converted. And the page's
+// words in both languages.
 //   node run_page_files.js    (driven by tests/test_kindle_web_converter.py)
 const assert = require("assert");
 const fs = require("fs");
@@ -31,8 +32,29 @@ const converter = {
     openArchive: (bytes, name) => ({ from: bytes[0], name }),
     writeKindleBundle: (pack, archive, options) => Promise.resolve({ pack, archive, options }),
 };
-const page = { KindleApkg: {}, KindleAnkiConvert: converter, KINDLE_ANKI_STANDALONE: true, addEventListener() {}, setTimeout };
-const source = fs.readFileSync(path.join(__dirname, "../../plugin/kindleanki.koplugin/web/app.js"), "utf8");
+const web = path.join(__dirname, "../../plugin/kindleanki.koplugin/web");
+// lang.js in a browser set to `language`: the page's words for it.
+function words(language) {
+    const window = {}, root = { setAttribute() {} };
+    const document = {
+        documentElement: root, title: "Kindle Anki 转换器", querySelector: () => null, querySelectorAll: () => [],
+        createTreeWalker: () => ({ nextNode: () => false }),
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(web, "lang.js"), "utf8"), {
+        window, document, location: { protocol: "file:" }, navigator: { language }, NodeFilter: {},
+    });
+    return [window.KINDLE_ANKI_TEXT, root.lang, document.title];
+}
+const [english, lang, title] = words("de-DE");
+assert.deepStrictEqual([lang, title], ["en", "Kindle Anki converter"]);
+assert.strictEqual(english("{0} 张卡片，{1} 个牌组", 1, 2), "1 card, 2 decks");
+assert.strictEqual(english("已删除《{0}》。", "$& {0} <b>"), "Deleted “$& {0} <b>”.");
+assert.strictEqual(english("Basic"), "Basic");
+const [chinese, zh] = words("zh-TW");
+assert.deepStrictEqual([zh, chinese("{0} 张卡片", 1)], ["zh-CN", "1 张卡片"]);
+
+const page = { KINDLE_ANKI_TEXT: chinese, KindleApkg: {}, KindleAnkiConvert: converter, KINDLE_ANKI_STANDALONE: true, addEventListener() {}, setTimeout };
+const source = fs.readFileSync(path.join(web, "app.js"), "utf8");
 assert(source.includes("    init();"));
 vm.runInNewContext(source.replace("    init();", "    init();\n    window.probe = { onFile, state, convert, setBusy, markChanged };"), {
     window: page, location: { protocol: "file:" }, FileReader, Uint8Array, console, setTimeout, clearTimeout,

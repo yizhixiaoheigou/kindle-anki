@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 WEB = Path(__file__).resolve().parent.parent / "plugin" / "kindleanki.koplugin" / "web"
-SCRIPTS = ("apkg.js", "convert.js", "app.js")
+SCRIPTS = ("lang.js", "apkg.js", "convert.js", "app.js")
 TITLE = "Kindle Anki 转换器"
 
 
@@ -26,7 +26,7 @@ def build() -> str:
     page = page.replace("正在连接 Kindle…", "", 1)
     tags = "\n".join(f'<script src="{name}"></script>' for name in SCRIPTS)
     if page.count(tags) != 1:
-        raise SystemExit("index.html: expected the three script tags together")
+        raise SystemExit("index.html: expected the script tags together")
     inline = ["<script>window.KINDLE_ANKI_STANDALONE = true;</script>"]
     for name in SCRIPTS:
         source = (WEB / name).read_text(encoding="utf-8")

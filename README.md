@@ -41,7 +41,7 @@ reading system for jailbroken Kindles.
 - Your home Wi-Fi. Without Wi-Fi, a USB cable is enough to import cards.
 
 The Kindle's screens are in English or Chinese (**Tools → Kindle Anki → Language / 语言**).
-The page in the browser is in Chinese only for now.
+The page in the browser follows that setting.
 
 ## Install
 
@@ -104,8 +104,8 @@ removed, and this can stop working at any time. Keep a backup, and prefer the wa
 1. On the Kindle, tap **Tools → Kindle Anki → Import packs → Phone or computer browser**. A QR
    code appears.
 2. With the phone on the same Wi-Fi, scan it with the camera and pick the `.apkg` on the page.
-3. Choose which field is the front (正面) and which the back (背面), look at the preview, and tap
-   **发送到 Kindle** (send to Kindle).
+3. Choose which field is the front and which the back, look at the preview, and tap
+   **Send to Kindle**.
 
 Without Wi-Fi, double-click `Kindle-Anki-converter-v<version>.html` on a computer, convert, and
 copy the zip to the Kindle over USB: [steps](docs/USER_GUIDE.md#2-convert-on-a-computer-without-wi-fi).

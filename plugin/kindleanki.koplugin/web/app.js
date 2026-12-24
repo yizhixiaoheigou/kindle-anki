@@ -11,13 +11,15 @@
 (function () {
     "use strict";
 
+    // The words in the page's language (lang.js).
+    var T = window.KINDLE_ANKI_TEXT;
     var K = window.KindleApkg;
     var C = window.KindleAnkiConvert;
     // The offline copy, or this page opened from disk, has no Kindle behind it.
     var STANDALONE = window.KINDLE_ANKI_STANDALONE === true || location.protocol === "file:";
-    var DOWNLOAD_LABEL = STANDALONE ? "转换并下载 .zip" : "下载 .zip";
-    var USB_STEPS = "用 USB 线连上 Kindle，把这个 zip 拷进 Kindle（放哪个文件夹都行），" +
-        "再在 Kindle 上打开：工具 → Kindle Anki → 导入卡包 → Kindle 里已有的卡包文件，选中它。";
+    var DOWNLOAD_LABEL = STANDALONE ? T("转换并下载 .zip") : T("下载 .zip");
+    var USB_STEPS = T("用 USB 线连上 Kindle，把这个 zip 拷进 Kindle（放哪个文件夹都行），" +
+        "再在 Kindle 上打开：工具 → Kindle Anki → 导入卡包 → Kindle 里已有的卡包文件，选中它。");
     var state = {
         fileName: "",
         bytes: null,
@@ -61,11 +63,11 @@
     // whether it answers now, not whether it did when the page was opened.
     function callKindle(path, options) {
         return fetch(path, options).then(function (response) {
-            setStatus("ok", "已连接");
+            setStatus("ok", T("已连接"));
             return response;
         }, function (err) {
-            setStatus("down", "连不上", "连不上 Kindle。看看它是不是休眠了，或导入网页已经关闭；" +
-                "在 Kindle 上重新打开，地址和这里一致就能接着用。");
+            setStatus("down", T("连不上"), T("连不上 Kindle。看看它是不是休眠了，或导入网页已经关闭；" +
+                "在 Kindle 上重新打开，地址和这里一致就能接着用。"));
             throw err;
         });
     }
@@ -112,9 +114,10 @@
         });
         if (!app) return;
         var ios = /iPhone|iPad|iPod/i.test(ua);
-        $("inapp-title").textContent = "建议换到" + (ios ? " Safari " : "手机浏览器") + "里打开";
-        $("inapp-steps").textContent = "在" + app + "里选文件可能不方便。" +
-            "点右上角「···」，选「" + (ios ? "在 Safari 中打开" : "在浏览器打开") + "」。";
+        $("inapp-title").textContent = ios ? T("建议换到 Safari 里打开") : T("建议换到手机浏览器里打开");
+        $("inapp-steps").textContent = ios ?
+            T("在{0}里选文件可能不方便。点右上角「···」，选「在 Safari 中打开」。", T(app)) :
+            T("在{0}里选文件可能不方便。点右上角「···」，选「在浏览器打开」。", T(app));
         $("inapp").hidden = false;
     }
 
@@ -131,14 +134,14 @@
     // so a key change never overwrites the endpoint or model.
     function prefillAi(configured) {
         if (configured) {
-            $("ai-endpoint").placeholder = "保持不变";
-            $("ai-model").placeholder = $("ai-key").placeholder = $("ai-prompt").placeholder = "保持不变";
-            $("ai-state").textContent = "这台 Kindle 已经设置过 AI。只填要改的项，其他留空。";
+            $("ai-endpoint").placeholder = T("保持不变");
+            $("ai-model").placeholder = $("ai-key").placeholder = $("ai-prompt").placeholder = T("保持不变");
+            $("ai-state").textContent = T("这台 Kindle 已经设置过 AI。只填要改的项，其他留空。");
             return;
         }
         if (!$("ai-endpoint").value) $("ai-endpoint").value = AI_DEFAULTS.endpoint;
         if (!$("ai-model").value) $("ai-model").value = AI_DEFAULTS.model;
-        $("ai-state").textContent = "接口和模型已按 DeepSeek 填好，再填 API key 就行。用别家就改这两项。";
+        $("ai-state").textContent = T("接口和模型已按 DeepSeek 填好，再填 API key 就行。用别家就改这两项。");
     }
 
     var TABS = ["import", "packs", "anki", "ai"];
@@ -179,12 +182,12 @@
 
     // Convert and download only: no tabs, no send button, no Kindle API.
     function initStandalone() {
-        setStatus("ok", "只在本机转换，不上传");
+        setStatus("ok", T("只在本机转换，不上传"));
         $("tabs").hidden = true;
         $("send").hidden = true;
         $("download").className = "btn primary";
         $("download").textContent = DOWNLOAD_LABEL;
-        $("step1-hint").textContent = "选好后，给每种笔记指定正面和背面，再下载 .zip，用 USB 拷进 Kindle。";
+        $("step1-hint").textContent = T("选好后，给每种笔记指定正面和背面，再下载 .zip，用 USB 拷进 Kindle。");
     }
 
     function init() {
@@ -248,8 +251,8 @@
         $("ai-save").addEventListener("click", onSaveAiSettings);
         initAnki();
         if (typeof DecompressionStream === "undefined") {
-            setError("这个浏览器解不开 .apkg（需要较新的 Chrome、Edge、Safari 或 Firefox）。" +
-                (STANDALONE ? "用新版浏览器打开这个文件再试。" : "可以换个浏览器，或用电脑版转换器。"));
+            setError(T("这个浏览器解不开 .apkg（需要较新的 Chrome、Edge、Safari 或 Firefox）。") +
+                (STANDALONE ? T("用新版浏览器打开这个文件再试。") : T("可以换个浏览器，或用电脑版转换器。")));
         }
     }
 
@@ -266,23 +269,23 @@
         $("pack-count").textContent = packs.length ? String(packs.length) : "";
         var list = $("pack-list");
         if (!packs.length) {
-            list.innerHTML = "<li class='empty-state'>Kindle 上还没有卡包。<br>" +
-                "<button class='btn quiet' data-action='import'>导入一个</button></li>";
+            list.innerHTML = "<li class='empty-state'>" + T("Kindle 上还没有卡包。") + "<br>" +
+                "<button class='btn quiet' data-action='import'>" + T("导入一个") + "</button></li>";
             return;
         }
         list.innerHTML = packs.map(function (item, index) {
             var confirming = state.confirming === index;
             return "<li><div class='row'>" +
-                "<span class='pack'>" + esc(item.title) + "<small>" + esc(item.cards) + " 张卡片</small></span>" +
+                "<span class='pack'>" + esc(item.title) + "<small>" + T("{0} 张卡片", esc(item.cards)) + "</small></span>" +
                 (confirming ? "" :
                     "<button class='btn quiet danger' data-action='ask' data-index='" + index +
-                    "' aria-label='删除 " + esc(item.title) + "'>删除</button>") +
+                    "' aria-label='" + T("删除 {0}", esc(item.title)) + "'>" + T("删除") + "</button>") +
                 "</div>" +
                 (confirming ?
-                    "<div class='confirm'><p>学习进度和 AI 对话会一起删除，无法恢复。</p>" +
+                    "<div class='confirm'><p>" + T("学习进度和 AI 对话会一起删除，无法恢复。") + "</p>" +
                     "<div class='buttons'>" +
-                    "<button class='btn' data-action='cancel' data-index='" + index + "'>取消</button>" +
-                    "<button class='btn sure' data-action='delete' data-index='" + index + "'>删除这个卡包</button>" +
+                    "<button class='btn' data-action='cancel' data-index='" + index + "'>" + T("取消") + "</button>" +
+                    "<button class='btn sure' data-action='delete' data-index='" + index + "'>" + T("删除这个卡包") + "</button>" +
                     "</div></div>" : "") +
                 "</li>";
         }).join("");
@@ -320,15 +323,15 @@
         var fileName = item && item.name;
         if (!fileName) return;
         button.disabled = true;
-        button.textContent = "正在删除…";
+        button.textContent = T("正在删除…");
         callKindle("/api/packs?name=" + encodeURIComponent(fileName) + "&id=" + encodeURIComponent(item.id || ""), { method: "DELETE" })
             .then(function (response) { return response.json(); })
             .then(function (result) {
-                if (result.ok) setNote("pack-result", "ok", "已删除《" + item.title + "》。");
-                else setNote("pack-result", "err", "没删掉《" + item.title + "》：" + (result.error || "Kindle 没有说明原因"));
+                if (result.ok) setNote("pack-result", "ok", T("已删除《{0}》。", item.title));
+                else setNote("pack-result", "err", T("没删掉《{0}》：{1}", item.title, result.error || T("Kindle 没有说明原因")));
                 return refreshPacks();
             }).catch(function () {
-                setNote("pack-result", "err", "没删掉《" + item.title + "》：连不上 Kindle。");
+                setNote("pack-result", "err", T("没删掉《{0}》：连不上 Kindle。", item.title));
                 state.confirming = null;
                 renderPacks();
             }).then(function () { $("pack-result").focus(); });
@@ -352,15 +355,15 @@
 
     function onFile(file) {
         if (state.busy) {
-            setError("正在转换，等它完成再换文件。");
+            setError(T("正在转换，等它完成再换文件。"));
             return;
         }
         if (typeof K === "undefined" || typeof C === "undefined") {
-            setError("页面脚本没有加载完整（apkg.js 或 convert.js）。刷新本页再试。");
+            setError(T("页面脚本没有加载完整（apkg.js 或 convert.js）。刷新本页再试。"));
             return;
         }
         if (!/\.apkg$/i.test(file.name)) {
-            setError("这不是 .apkg 文件。在 Anki 里用「导出」生成 .apkg。");
+            setError(T("这不是 .apkg 文件。在 Anki 里用「导出」生成 .apkg。"));
             return;
         }
         setError("");
@@ -381,7 +384,7 @@
         showSteps(false);
         $("drop").setAttribute("data-picked", "");
         $("drop-title").textContent = file.name;
-        $("file-name").textContent = "正在读取…";
+        $("file-name").textContent = T("正在读取…");
         var reader = new FileReader();
         reader.onload = function () {
             if (outdated()) return;
@@ -390,20 +393,20 @@
             C.inspectApkg(state.bytes, file.name).then(function (info) {
                 if (outdated()) return;
                 state.inspect = info;
-                $("file-name").textContent = "换一个";
+                $("file-name").textContent = T("换一个");
                 renderModels(info);
                 showSteps(true);
             }).catch(function (err) {
                 if (outdated()) return;
-                $("file-name").textContent = "换一个";
-                setError("读不了《" + file.name + "》，可能没下载完整，或不是 Anki 导出的。" +
-                    "在 Anki 里重新导出一次，勾上「支持旧版本 Anki」再试。\n详情：" + errorText(err));
+                $("file-name").textContent = T("换一个");
+                setError(T("读不了《{0}》，可能没下载完整，或不是 Anki 导出的。" +
+                    "在 Anki 里重新导出一次，勾上「支持旧版本 Anki」再试。\n详情：{1}", file.name, errorText(err)));
             });
         };
         reader.onerror = function () {
             if (outdated()) return;
-            $("file-name").textContent = "换一个";
-            setError("浏览器读不了所选文件。");
+            $("file-name").textContent = T("换一个");
+            setError(T("浏览器读不了所选文件。"));
         };
         reader.readAsArrayBuffer(file);
     }
@@ -425,24 +428,24 @@
     function fieldRows(model, index) {
         return model.fields.map(function (name, fieldIndex) {
             var sample = fieldSample(model.sample, fieldIndex);
-            var label = esc(name || "字段" + (fieldIndex + 1));
+            var label = esc(name || T("字段{0}", fieldIndex + 1));
             function chip(side, text) {
                 return "<label class='chip'><input type='checkbox' data-model='" + index +
                     "' data-side='" + side + "' value='" + fieldIndex +
-                    "' aria-label='" + label + " 放" + text + "'><span>" + text + "</span></label>";
+                    "' aria-label='" + T("{0} 放{1}", label, text) + "'><span>" + text + "</span></label>";
             }
             return "<li><span class='field-text'><span>" + label + "</span>" +
-                (sample ? "<span class='field-sample'>例如 " + sample + "</span>" : "") + "</span>" +
-                "<span class='sides'>" + chip("front", "正面") + chip("back", "背面") + "</span></li>";
+                (sample ? "<span class='field-sample'>" + T("例如 {0}", sample) + "</span>" : "") + "</span>" +
+                "<span class='sides'>" + chip("front", T("正面")) + chip("back", T("背面")) + "</span></li>";
         }).join("");
     }
 
     function renderModels(info) {
-        $("pack-title-input").placeholder = info.suggested_title || info.title || "留空就用文件名";
+        $("pack-title-input").placeholder = info.suggested_title || info.title || T("留空就用文件名");
         state.fields = info.models.map(function () { return { front: [], back: [] }; });
         var host = $("models");
         if (!info.models.length) {
-            host.innerHTML = "<p class='note err'>这个文件里没有能识别的笔记类型。</p>";
+            host.innerHTML = "<p class='note err'>" + T("这个文件里没有能识别的笔记类型。") + "</p>";
             return;
         }
         host.innerHTML = info.models.map(function (model, index) {
@@ -477,7 +480,7 @@
             if (render) raw = render(raw);
             raw = C.formulasToHtml(raw);
             // The converter keeps an image-only field, so show that it is there.
-            return plainText(raw) || (/<\s*img\b/i.test(raw) ? "（图片）" : "");
+            return plainText(raw) || (/<\s*img\b/i.test(raw) ? T("（图片）") : "");
         }).filter(Boolean).join("\n");
     }
 
@@ -493,7 +496,7 @@
         function hide(raw) { return C.renderCloze(raw, number, false)[0]; }
         function reveal(raw) { return C.renderCloze(raw, number, true)[0]; }
         if (sideText(model, fields.front, reveal).indexOf("[image-occlusion:") >= 0) {
-            return { front: "Anki 的图片遮挡卡暂不支持，转换时会跳过。", back: "—" };
+            return { front: T("Anki 的图片遮挡卡暂不支持，转换时会跳过。"), back: "—" };
         }
         return {
             front: sideText(model, fields.front, hide),
@@ -511,22 +514,22 @@
             $("model-" + index).setAttribute("data-incomplete", complete ? "false" : "true");
             if (complete) $("model-" + index).removeAttribute("data-flagged");
             function names(list) {
-                return list.map(function (field) { return model.fields[field] || "字段" + (field + 1); }).join("、");
+                return list.map(function (field) { return model.fields[field] || T("字段{0}", field + 1); }).join(T("、"));
             }
             $("need-" + index).textContent = complete ? names(fields.front) + " / " + names(fields.back) :
-                !fields.front.length && !fields.back.length ? "还没选字段" :
-                !fields.front.length ? "还差正面字段" : "还差背面字段";
+                !fields.front.length && !fields.back.length ? T("还没选字段") :
+                !fields.front.length ? T("还差正面字段") : T("还差背面字段");
             var sides = cloze ? clozeSides(model, fields)
                 : { front: sideText(model, fields.front), back: sideText(model, fields.back) };
             var front = sides.front;
             var back = sides.back;
             var hasBack = fields.back.length > 0;
-            var emptyField = "（这个字段在第一条笔记里是空的）";
+            var emptyField = T("（这个字段在第一条笔记里是空的）");
             $("screen-" + index).innerHTML =
                 (fields.front.length ? "<div class='front'>" + esc(front || emptyField) + "</div>"
-                    : "<div class='front empty'>问题会显示在这里</div>") +
+                    : "<div class='front empty'>" + T("问题会显示在这里") + "</div>") +
                 (hasBack ? "<div class='back'>" + esc(back || emptyField) + "</div>"
-                    : "<div class='back empty'>答案会显示在这里</div>");
+                    : "<div class='back empty'>" + T("答案会显示在这里") + "</div>");
         });
     }
 
@@ -593,8 +596,8 @@
             cloze_not_found: "填空编号对不上",
         };
         return Object.keys(reasons).map(function (key) {
-            return (names[key] || key) + " " + reasons[key];
-        }).join("，");
+            return T(names[key] || key) + " " + reasons[key];
+        }).join(T("，"));
     }
 
     // What to change, for the reason that skipped the most cards. Keep in
@@ -612,14 +615,14 @@
     };
 
     function noCardsText(report) {
-        if (!report.total_cards) return "这个 .apkg 里没有卡片。在 Anki 里选中有卡片的牌组再导出。";
+        if (!report.total_cards) return T("这个 .apkg 里没有卡片。在 Anki 里选中有卡片的牌组再导出。");
         var reasons = report.skipped_reasons || {};
         var top = null;
         Object.keys(reasons).forEach(function (key) {
             if (top === null || reasons[key] > reasons[top]) top = key;
         });
-        return "没有可导入的卡片：" + (report.total_cards || 0) + " 张全部跳过（" +
-            skipSummary(reasons) + "）。" + (top && SKIP_HINTS[top] ? SKIP_HINTS[top] : "");
+        return T("没有可导入的卡片：{0} 张全部跳过（{1}）。", report.total_cards || 0, skipSummary(reasons)) +
+            (top && SKIP_HINTS[top] ? T(SKIP_HINTS[top]) : "");
     }
 
     function setBusy(label) {
@@ -627,14 +630,14 @@
         $("send").disabled = state.busy;
         $("download").disabled = state.busy;
         if (STANDALONE) $("download").textContent = label || DOWNLOAD_LABEL;
-        else $("send").textContent = label || "发送到 Kindle";
+        else $("send").textContent = label || T("发送到 Kindle");
     }
 
     // Resolves to the bundle for the current mapping, converting only when
     // the mapping or title changed since the last conversion.
     function convert() {
         if (!state.bytes || !state.inspect) {
-            return Promise.reject(new Error("先选一个能读取的 .apkg 文件。"));
+            return Promise.reject(new Error(T("先选一个能读取的 .apkg 文件。")));
         }
         var missing = incompleteModel();
         if (missing) {
@@ -645,7 +648,7 @@
             });
             openModel(missing.index);
             $("model-" + missing.index).scrollIntoView({ block: "center" });
-            return Promise.reject(new Error("「" + missing.name + "」还没选好：正面和背面字段每项至少一个。"));
+            return Promise.reject(new Error(T("「{0}」还没选好：正面和背面字段每项至少一个。", missing.name)));
         }
         if (state.bundle && !state.bundleStale) return Promise.resolve(state.bundle);
         var title = $("pack-title-input").value.trim();
@@ -668,14 +671,14 @@
 
     function conversionSummary() {
         var report = state.pack.report;
-        return report.imported_cards + " 张卡片，" + state.pack.decks.length + " 个牌组" +
-            (report.media_files ? "，图片 " + report.media_files + " 张" : "") +
-            (report.skipped_cards ? "。跳过 " + report.skipped_cards + " 张（" +
-                skipSummary(report.skipped_reasons) + "）" : "");
+        return T("{0} 张卡片，{1} 个牌组", report.imported_cards, state.pack.decks.length) +
+            (report.media_files ? T("，图片 {0} 张", report.media_files) : "") +
+            (report.skipped_cards ? T("。跳过 {0} 张（{1}）", report.skipped_cards,
+                skipSummary(report.skipped_reasons)) : "");
     }
 
     function sendBundle(bundle, replace) {
-        setBusy("正在发送到 Kindle…");
+        setBusy(T("正在发送到 Kindle…"));
         return callKindle("/api/packs?name=" + encodeURIComponent(bundle.stem) + (replace ? "&replace=1" : ""), {
             method: "POST",
             headers: { "Content-Type": "application/zip" },
@@ -683,8 +686,8 @@
         }).then(function (response) { return response.json(); }).then(function (result) {
             if (!result.ok || !result.confirm) return result;
             setBusy("");
-            if (window.confirm("新文件里少了 " + result.removed + " 张 Kindle 上已有的卡。\n仍然更新吗？" +
-                "少的这些卡和进度会被移除，另外 " + result.kept + " 张保留进度。")) {
+            if (window.confirm(T("新文件里少了 {0} 张 Kindle 上已有的卡。\n仍然更新吗？" +
+                "少的这些卡和进度会被移除，另外 {1} 张保留进度。", result.removed, result.kept))) {
                 return sendBundle(bundle, true);
             }
             return { cancelled: true };
@@ -695,25 +698,25 @@
         if (state.busy) return;
         setError("");
         setNote("report", "", "");
-        setBusy("正在转换…");
+        setBusy(T("正在转换…"));
         convert().then(function (bundle) {
             return sendBundle(bundle, false);
         }).then(function (result) {
             setBusy("");
             if (result.cancelled) {
-                setNote("report", "info", "没有更新，Kindle 上还是原来的卡包。");
+                setNote("report", "info", T("没有更新，Kindle 上还是原来的卡包。"));
             } else if (result.ok && result.existing) {
-                setNote("report", "info", "Kindle 上已经有另一个也叫《" + result.title + "》的卡包，这次没有发送。\n" +
-                    "请给这个卡包换个标题，或先在「卡包」里删除那一个。");
+                setNote("report", "info", T("Kindle 上已经有另一个也叫《{0}》的卡包，这次没有发送。\n" +
+                    "请给这个卡包换个标题，或先在「卡包」里删除那一个。", result.title));
             } else if (result.ok && result.kept) {
-                setNote("report", "ok", "已更新 Kindle 上的《" + result.title + "》：" + result.kept +
-                    " 张卡保留了进度，新增 " + result.added + " 张" +
-                    (result.removed ? "，移除 " + result.removed + " 张" : "") + "。");
+                setNote("report", "ok", T("已更新 Kindle 上的《{0}》：{1} 张卡保留了进度，新增 {2} 张",
+                    result.title, result.kept, result.added) +
+                    (result.removed ? T("，移除 {0} 张", result.removed) : "") + T("。"));
             } else if (result.ok) {
-                setNote("report", state.pack.report.skipped_cards ? "info" : "ok", "已发送到 Kindle：《" + result.title + "》，" + conversionSummary() +
-                    "。\n在 Kindle 上打开「我的卡包」就能开始学。");
+                setNote("report", state.pack.report.skipped_cards ? "info" : "ok",
+                    T("已发送到 Kindle：《{0}》，{1}。\n在 Kindle 上打开「我的卡包」就能开始学。", result.title, conversionSummary()));
             } else {
-                setNote("report", "err", "Kindle 没收下这个卡包：" + (result.error || "没有说明原因"));
+                setNote("report", "err", T("Kindle 没收下这个卡包：{0}", result.error || T("没有说明原因")));
             }
             refreshPacks();
         }).catch(function (err) {
@@ -725,7 +728,7 @@
     function onDownload() {
         if (state.busy || typeof Blob === "undefined") return;
         setError("");
-        setBusy("正在转换…");
+        setBusy(T("正在转换…"));
         convert().then(function (bundle) {
             setBusy("");
             var blob = new Blob([bundle.zipBytes], { type: "application/zip" });
@@ -736,7 +739,7 @@
             link.click();
             document.body.removeChild(link);
             setTimeout(function () { URL.revokeObjectURL(link.href); }, 5000);
-            setNote("report", "ok", "已下载 " + bundle.zipName + "：" + conversionSummary() + "。" +
+            setNote("report", "ok", T("已下载 {0}：{1}。", bundle.zipName, conversionSummary()) +
                 (STANDALONE ? "\n" + USB_STEPS : ""));
         }).catch(function (err) {
             setBusy("");
@@ -753,7 +756,7 @@
     function takeCode(response, code, answer) {
         var refused = response.status === 403 || response.status === 429;
         if (refused && acceptedCode === code) {
-            answer.error = "Kindle 上重新打开过这个网页，配对码变了。请填屏幕上的新配对码。";
+            answer.error = T("Kindle 上重新打开过这个网页，配对码变了。请填屏幕上的新配对码。");
         }
         acceptedCode = refused ? null : code;
         if (refused) anki.code = anki.data = null;
@@ -770,16 +773,16 @@
         };
         var code = acceptedCode || $("ai-code").value.trim();
         if (!/^\d{4}$/.test(code)) {
-            setNote("ai-result", "err", "填 Kindle 弹窗里显示的 4 位配对码。");
+            setNote("ai-result", "err", T("填 Kindle 弹窗里显示的 4 位配对码。"));
             $("ai-code").focus();
             return;
         }
         if (!fields.endpoint && !fields.model && !fields.api_key && !fields.system_prompt) {
-            setNote("ai-result", "err", "至少填一项再保存。没填的项保持 Kindle 上原来的值。");
+            setNote("ai-result", "err", T("至少填一项再保存。没填的项保持 Kindle 上原来的值。"));
             return;
         }
         $("ai-save").disabled = true;
-        $("ai-save").textContent = "正在保存…";
+        $("ai-save").textContent = T("正在保存…");
         callKindle("/api/ai-settings", {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Pairing-Code": code },
@@ -788,21 +791,21 @@
             return response.json().then(function (answer) { return takeCode(response, code, answer); });
         }).then(function (payload) {
             if (payload.ok) {
-                var summary = "已保存到 Kindle。";
-                if (payload.endpoint) summary += "\n接口：" + payload.endpoint;
-                if (payload.model) summary += "\n模型：" + payload.model;
-                if (payload.key_masked) summary += "\nkey：" + payload.key_masked;
+                var summary = T("已保存到 Kindle。");
+                if (payload.endpoint) summary += T("\n接口：{0}", payload.endpoint);
+                if (payload.model) summary += T("\n模型：{0}", payload.model);
+                if (payload.key_masked) summary += T("\nkey：{0}", payload.key_masked);
                 setNote("ai-result", "ok", summary);
                 $("ai-key").value = "";
                 prefillAi(true);
             } else {
-                setNote("ai-result", "err", "没保存：" + (payload.error || "Kindle 没有说明原因"));
+                setNote("ai-result", "err", T("没保存：{0}", payload.error || T("Kindle 没有说明原因")));
             }
         }).catch(function () {
-            setNote("ai-result", "err", "没保存：连不上 Kindle。");
+            setNote("ai-result", "err", T("没保存：连不上 Kindle。"));
         }).then(function () {
             $("ai-save").disabled = false;
-            $("ai-save").textContent = "保存到 Kindle";
+            $("ai-save").textContent = T("保存到 Kindle");
         });
     }
 
@@ -831,12 +834,12 @@
     function sendOrder(order, words) {
         if (anki.waiting) return Promise.resolve(false);
         anki.waiting = true;
-        setNote("anki-result", "info", words || "正在问 Kindle…");
+        setNote("anki-result", "info", words || T("正在问 Kindle…"));
         renderAnki();
         return askKindle(order).then(function (answer) {
             anki.waiting = false;
             if (!answer.ok) {
-                setNote("anki-result", "err", answer.error || "Kindle 没有说明原因");
+                setNote("anki-result", "err", answer.error || T("Kindle 没有说明原因"));
                 renderAnki();
                 return false;
             }
@@ -845,7 +848,7 @@
             return true;
         }).catch(function () {
             anki.waiting = false;
-            setNote("anki-result", "err", "没办成：连不上 Kindle。");
+            setNote("anki-result", "err", T("没办成：连不上 Kindle。"));
             renderAnki();
             return false;
         });
@@ -856,7 +859,7 @@
         anki.data = data;
         if (job && job.running) {
             anki.job = job.id;
-            setNote("anki-result", "info", (job.text || "Kindle 正在处理…") + "\n做完之前 Kindle 不会自动休眠。要停下，点一下 Kindle 的屏幕。");
+            setNote("anki-result", "info", T("{0}\n做完之前 Kindle 不会自动休眠。要停下，点一下 Kindle 的屏幕。", job.text || T("Kindle 正在处理…")));
             setTimeout(pollAnki, POLL_MS);
         } else if (job && anki.job === job.id) {
             anki.job = null;
@@ -871,7 +874,7 @@
         } else if (anki.job === "kindle") {
             // Begun on the Kindle; its own screen says how it went.
             anki.job = null;
-            setNote("anki-result", "info", "Kindle 上的同步结束了，结果看 Kindle 屏幕。");
+            setNote("anki-result", "info", T("Kindle 上的同步结束了，结果看 Kindle 屏幕。"));
         }
         renderAnki();
     }
@@ -892,7 +895,7 @@
             anki.job = null;
             anki.data = null;
             anki.code = null;
-            setNote("anki-result", "err", "Kindle 没有回应。看看 Kindle 屏幕上怎么说，再填配对码回到这里。");
+            setNote("anki-result", "err", T("Kindle 没有回应。看看 Kindle 屏幕上怎么说，再填配对码回到这里。"));
             renderAnki();
         });
     }
@@ -921,15 +924,16 @@
         if (typeof percent === "number") $("anki-progress").value = percent;
         if (view === "home") {
             $("anki-state").innerHTML =
-                stateRow("连接到", data.way === "anki" ? "Anki（" + data.host + "）" :
+                stateRow(T("连接到"), data.way === "anki" ? T("Anki（{0}）", data.host) :
                     (data.way === "server" ? data.host : "AnkiWeb") + " · " + data.user) +
-                stateRow("上次同步", data.synced || "还没有同步过") +
-                stateRow("没送出的刷题记录", data.pending ? data.pending + " 条" : data.unsent ? "有，下次同步送出" : "没有") +
+                stateRow(T("上次同步"), data.synced || T("还没有同步过")) +
+                stateRow(T("没送出的刷题记录"), data.pending ? T("{0} 条", data.pending) : data.unsent ? T("有，下次同步送出") : T("没有")) +
                 (data.here || []).map(function (deck) {
-                    return stateRow(deckName(deck.name), 
-                        (data.unfinished && deck.cards < deck.total ? deck.cards + " / " + deck.total : deck.cards) + " 张，可学 " + deck.today);
+                    return stateRow(deckName(deck.name), data.unfinished && deck.cards < deck.total ?
+                        T("{0} / {1} 张，可学 {2}", deck.cards, deck.total, deck.today) :
+                        T("{0} 张，可学 {1}", deck.cards, deck.today));
                 }).join("") +
-                (data.unfinished ? stateRow("卡片和图片", "还没取完，点「立即同步」接着取") : "");
+                (data.unfinished ? stateRow(T("卡片和图片"), T("还没取完，点「立即同步」接着取")) : "");
         }
         if (view === "login") renderLogin();
     }
@@ -938,7 +942,7 @@
         $("anki-deck-list").innerHTML = (anki.data.decks || []).map(function (deck) {
             return "<li><label class='check'><input type='checkbox' value='" + esc(deck.id) + "'" +
                 (deck.chosen ? " checked" : "") + "><span class='deck'>" + esc(deckName(deck.name)) +
-                "</span><span class='total'>" + esc(deck.total) + " 张</span></label></li>";
+                "</span><span class='total'>" + T("{0} 张", esc(deck.total)) + "</span></label></li>";
         }).join("");
     }
 
@@ -946,11 +950,11 @@
         var own = $("anki-where-own").checked, mine = $("anki-where-mine").checked;
         $("anki-pair-form").hidden = !mine;
         $("anki-login-form").hidden = mine;
-        $("anki-pair-code").placeholder = anki.data.way === "anki" ? "只是地址变了就不填" : "6 位数";
+        $("anki-pair-code").placeholder = anki.data.way === "anki" ? T("只是地址变了就不填") : T("6 位数");
         $("anki-no-engine").hidden = anki.data.engine;
         $("anki-risk").hidden = own;
         $("anki-server-row").hidden = !own;
-        $("anki-user-label").textContent = own ? "用户名" : "邮箱";
+        $("anki-user-label").textContent = own ? T("用户名") : T("邮箱");
     }
 
     function openAnki() {
@@ -977,7 +981,7 @@
     function onAnkiCode() {
         var code = $("anki-code").value.trim();
         if (!/^\d{4}$/.test(code)) {
-            setNote("anki-result", "err", "填 Kindle 弹窗里显示的 4 位配对码。");
+            setNote("anki-result", "err", T("填 Kindle 弹窗里显示的 4 位配对码。"));
             $("anki-code").focus();
             return;
         }
@@ -1001,14 +1005,14 @@
 
     function onPair() {
         var order = { action: "pair", host: $("anki-host").value.trim(), code: $("anki-pair-code").value.trim() };
-        var missing = !order.host ? "请填写 Anki 里显示的地址。" :
-            !order.code && anki.data.way !== "anki" ? "请填写 Anki 里显示的配对码。" : "";
+        var missing = !order.host ? T("请填写 Anki 里显示的地址。") :
+            !order.code && anki.data.way !== "anki" ? T("请填写 Anki 里显示的配对码。") : "";
         if (missing) {
             setNote("anki-result", "err", missing);
             return;
         }
         anki.view = "login";
-        sendOrder(order, "正在连接…");
+        sendOrder(order, T("正在连接…"));
     }
 
     function onLogIn() {
@@ -1021,29 +1025,29 @@
             password: $("anki-password").value,
             accept_risk: !own && $("anki-accept").checked,
         };
-        var missing = own && !order.server ? "请填写同步服务器的地址。" :
-            !order.user || !order.password ? "请填写账号和密码。" :
-            !own && !order.accept_risk ? "请先看完上面的提示，并勾选接受风险。" : "";
+        var missing = own && !order.server ? T("请填写同步服务器的地址。") :
+            !order.user || !order.password ? T("请填写账号和密码。") :
+            !own && !order.accept_risk ? T("请先看完上面的提示，并勾选接受风险。") : "";
         if (missing) {
             setNote("anki-result", "err", missing);
             return;
         }
         anki.view = "login";
-        sendOrder(order, "正在把登录信息交给 Kindle…");
+        sendOrder(order, T("正在把登录信息交给 Kindle…"));
     }
 
     function onChooseDecks() {
-        sendOrder({ action: "decks" }, "正在读取牌组…");
+        sendOrder({ action: "decks" }, T("正在读取牌组…"));
     }
 
     function onFetchDecks() {
         var ids = [];
         $("anki-deck-list").querySelectorAll("input:checked").forEach(function (box) { ids.push(box.value); });
         if (!ids.length) {
-            setNote("anki-result", "err", "至少选一个牌组。");
+            setNote("anki-result", "err", T("至少选一个牌组。"));
             return;
         }
-        sendOrder({ action: "sync", decks: ids, account: anki.data.account }, "正在交给 Kindle…");
+        sendOrder({ action: "sync", decks: ids, account: anki.data.account }, T("正在交给 Kindle…"));
     }
 
     function onSyncNow() {
@@ -1051,7 +1055,7 @@
             onChooseDecks();
             return;
         }
-        sendOrder({ action: "sync" }, "正在交给 Kindle…");
+        sendOrder({ action: "sync" }, T("正在交给 Kindle…"));
     }
 
     // This page may have been open since yesterday: ask how things stand first.
@@ -1063,14 +1067,14 @@
     }
 
     function confirmLeaving() {
-        var lost = anki.data.pending ? "还有 " + anki.data.pending + " 条刷题记录没有交给 Anki，断开后会丢失。\n\n" :
-            anki.data.unsent ? "上次同步的刷题记录还没送到同步服务器，断开后会丢失。\n\n" : "";
-        if (!window.confirm(lost + "断开后，Kindle 会忘掉这个账号，并移除同步来的牌组。Anki 里的卡片不受影响。\n确定断开吗？")) return;
+        var lost = anki.data.pending ? T("还有 {0} 条刷题记录没有交给 Anki，断开后会丢失。\n\n", anki.data.pending) :
+            anki.data.unsent ? T("上次同步的刷题记录还没送到同步服务器，断开后会丢失。\n\n") : "";
+        if (!window.confirm(lost + T("断开后，Kindle 会忘掉这个账号，并移除同步来的牌组。Anki 里的卡片不受影响。\n确定断开吗？"))) return;
         anki.view = null;
         sendOrder({
             action: "disconnect", account: anki.data.account, pending: anki.data.pending, unsent: anki.data.unsent,
-        }, "正在断开…").then(function (ok) {
-            if (ok) setNote("anki-result", "ok", "已断开。");
+        }, T("正在断开…")).then(function (ok) {
+            if (ok) setNote("anki-result", "ok", T("已断开。"));
             else lookAgain();
         });
     }

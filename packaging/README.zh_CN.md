@@ -76,7 +76,7 @@ packaging\build_windows.bat
 - `kindle-anki-engine-v<版本>.zip`：不靠别的 Anki 也能同步的那个程序。要先用
   `scripts/build-kindle-engine.sh kindle` 把它编译到 `dist/`，才会打包。
 - `Kindle-Anki-converter-v<版本>.html`：电脑转换器，由 `packaging/build_standalone_html.py`
-  生成。它就是 `web/index.html` 把三个脚本内联进去、再设上 `KINDLE_ANKI_STANDALONE`，所以只转换
+  生成。它就是 `web/index.html` 把几个脚本内联进去、再设上 `KINDLE_ANKI_STANDALONE`，所以只转换
   和下载，不调用任何 Kindle 接口。在新版 Chrome、Edge、Safari、Firefox 里用 `file://` 打开即可
   （需要 `DecompressionStream`）。
 - `kindle-anki-sync-v<版本>.ankiaddon`：Anki 插件，由 `packaging/build_anki_addon.py` 生成，会把 `tools/`

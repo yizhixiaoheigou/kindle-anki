@@ -65,6 +65,7 @@ local LOCAL_NAME_SUFFIXES = { ".local", ".lan", ".home", ".internal", ".home.arp
 local STATIC_FILES = {
     ["/"] = { file = "index.html", type = "text/html; charset=utf-8" },
     ["/index.html"] = { file = "index.html", type = "text/html; charset=utf-8" },
+    ["/lang.js"] = { file = "lang.js", type = "text/javascript; charset=utf-8" },
     ["/apkg.js"] = { file = "apkg.js", type = "text/javascript; charset=utf-8" },
     ["/convert.js"] = { file = "convert.js", type = "text/javascript; charset=utf-8" },
     ["/app.js"] = { file = "app.js", type = "text/javascript; charset=utf-8" },
@@ -759,9 +760,13 @@ function WebServer:send_file(client, name, content_type)
     if not file then
         return self:send_json(client, 404, { ok = false, error = "missing web asset " .. name })
     end
-    local body = file:read("*a")
+    local body = file:read("*a") or ""
     file:close()
-    return self:send_response(client, 200, content_type, body or "")
+    -- The page speaks the language of the messages it gets from here (lang.js).
+    if name == "index.html" and I18N.get_locale() == "en" then
+        body = body:gsub('<html lang="zh%-CN">', '<html lang="en">', 1)
+    end
+    return self:send_response(client, 200, content_type, body)
 end
 
 function WebServer:query_param(request, key)

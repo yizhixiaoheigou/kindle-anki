@@ -329,16 +329,29 @@ end
 
 -- Byte-exact asset checks: a status-200 check once let a corrupted body
 -- (HTTP headers spliced mid-file by a bad partial-send resume) pass.
-for _, asset in ipairs({ "index.html", "apkg.js", "convert.js", "app.js" }) do
+for _, asset in ipairs({ "index.html", "lang.js", "apkg.js", "convert.js", "app.js" }) do
     local client = connect()
     client:send("GET /" .. asset .. " HTTP/1.1\r\nHost: kindle\r\n\r\n")
     local head, body = drive(client)
     local expected = read_repo(asset)
+    -- This Kindle is set to English, and the page has to be told.
+    if asset == "index.html" then expected = expected:gsub('lang="zh%-CN"', 'lang="en"', 1) end
     check("GET /" .. asset .. " is byte-exact",
         head:find("200 OK", 1, true) ~= nil and body == expected,
         (#body) .. " vs " .. (#expected) .. " bytes")
     client:close()
     reap()
+end
+
+do
+    require("i18n").set_locale("zh_CN")
+    local client = connect()
+    client:send("GET / HTTP/1.1\r\nHost: kindle\r\n\r\n")
+    local _head, body = drive(client)
+    check("a Chinese Kindle sends the page as it is", body == read_repo("index.html"))
+    client:close()
+    reap()
+    require("i18n").set_locale("en")
 end
 
 do
