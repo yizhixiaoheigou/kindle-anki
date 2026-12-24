@@ -134,8 +134,8 @@ The one current hand-off. Rewrite it in place; history goes to
     the reviews on the server. On `main` and on the owner's Kindle since
     2026-12-24 (loads without errors); not used there by hand yet.
   - The page can also connect to an Anki on a computer, NAS or phone (pairing,
-    new address). Checked the same way against the add-on's server; not on `main`
-    or the Kindle yet.
+    new address). Checked the same way against the add-on's server. On `main` and
+    the owner's Kindle since 2026-12-24; not used there by hand yet.
   - Checked: 11 tests against Anki's own sync server, among them the same
     collection as the add-on after late reviews with SM-2 and FSRS, and the
     plugin with the engine end to end; the engine on the owner's Kindle with 5,003
