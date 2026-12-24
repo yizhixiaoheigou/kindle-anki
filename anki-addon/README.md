@@ -23,7 +23,8 @@ on the same Wi-Fi, with Anki open while the Kindle syncs.
 **Set up**
 
 1. Back up: **File → Export**, format `.colpkg`.
-2. Install the add-on and restart Anki.
+2. Install the add-on and restart Anki. If Windows asks whether Anki may use
+   the network, allow it for private networks, or the Kindle cannot connect.
 3. **Tools → Kindle Anki Sync… → Pair a new device** shows an address and a
    code.
 4. On the Kindle: **Tools → Kindle Anki → Sync with Anki**. Enter both and

@@ -224,8 +224,20 @@ The one current hand-off. Rewrite it in place; history goes to
   - Found and fixed: after a disconnect or a change to another Anki without a
     restart of KOReader, `cardstore.lua` could keep the old index in memory
     ("0 cards"), when the new one was exactly as long.
-- Not checked: a sync of a real Kindle with a computer or the NAS; Anki on
-  Windows; the Mac's firewall switched on; a real Android phone, and AnkiDroid
+- Checked the same way, same day: Anki 26.11 on the owner's Windows 11 (Chinese),
+  unpacked from the `.msi` and run without a desktop login. Install, update
+  and removal of the add-on, its window, login, pairing, pictures, reviews both
+  ways, Anki closed and opened again. Faults found and fixed, all in the add-on:
+  - its window did not open on a Chinese Windows: `lan_ip` ran the Mac's
+    `ipconfig getifaddr`, and Anki could not decode what Windows' own said;
+  - it could not be updated or removed, because `reviews.db` was open: now
+    closed on Anki's hooks for that, and opened again after an update;
+  - a port in use by another program went unnoticed there.
+  Windows' firewall lets nothing in until the owner answers its question with
+  Allow; the window and the README say so. That question was not seen in the
+  test, so the way from a device through that firewall is not checked.
+- Not checked: a sync of a real Kindle with a computer or the NAS; the
+  firewalls of Windows (above) and of the Mac; a real Android phone, and AnkiDroid
   from Google Play with its hidden folder; reviews sent back to the owner's
   AnkiWeb account; sync screens on KOReader before v2026.07. CI skips the add-on tests, because it does not
   install `anki`, and does not build the app.

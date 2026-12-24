@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import Future
 import os
 from pathlib import Path
+import sys
 import threading
 import time
 from typing import Any, Callable
@@ -46,6 +47,8 @@ ZH = {
         "在 Kindle 上：工具 → Kindle Anki → 与 Anki 同步，填这个地址：",
     "Same Wi-Fi for both, and Anki must stay open while the Kindle syncs.":
         "两边要连同一个 Wi-Fi，Kindle 同步时 Anki 要开着。",
+    "If Windows asks whether Anki may use the network, allow it, or the Kindle cannot connect.":
+        "Windows 询问是否允许 Anki 使用网络时，请点「允许」，否则 Kindle 连不上。",
     "The sync service is not running: {}": "同步服务没有启动：{}",
     "Pair a new device": "配对新设备",
     "Pairing code (10 minutes, one device): {}": "配对码（10 分钟内有效，只能用一次）：{}",
@@ -94,9 +97,8 @@ class ScaledImages(PlainImages):
 
 class Controller:
     def __init__(self) -> None:
-        USER_FILES.mkdir(exist_ok=True)
         self.devices = Devices(USER_FILES / "devices.json")
-        self.ledger = Ledger(USER_FILES / "reviews.db")
+        self.ledger: Ledger | None = None
         self.engine: Engine | None = None
         self.server: SyncServer | None = None
         self.error = ""
@@ -129,6 +131,8 @@ class Controller:
 
     def run(self, task: Callable[[Engine], Any]) -> Any:
         def work() -> Any:
+            if self.ledger is None:
+                raise ServiceError(503, "anki_busy", "Anki is not ready; try again in a moment")
             if self.engine is None or self.engine.col is not mw.col:
                 self.engine = Engine(mw.col, self.ledger, ScaledImages())
             return task(self.engine)
@@ -180,6 +184,8 @@ class Controller:
     # -- main thread ---------------------------------------------------------
 
     def open(self) -> None:
+        USER_FILES.mkdir(exist_ok=True)
+        self.ledger = Ledger(USER_FILES / "reviews.db")
         service = _RefreshingService(self.run, self.ankiweb, lambda: mw.pm.name or "")
         config = mw.addonManager.getConfig(__name__) or {}
         try:
@@ -195,6 +201,20 @@ class Controller:
             server, self.server = self.server, None
             # shutdown() waits for the accept loop only, not for requests.
             server.stop()
+        if self.ledger is not None:
+            ledger, self.ledger = self.ledger, None
+            ledger.close()
+
+    # Windows moves no folder with an open file in it, so an update or a removal
+    # of this add-on would fail.
+    def before_replacing(self, modules: list[str]) -> None:
+        if mw.addonManager.addonFromModule(__name__) in modules:
+            self.close()
+
+    def after_replacing(self, module: str) -> None:
+        # What is loaded goes on until Anki is restarted.
+        if module == mw.addonManager.addonFromModule(__name__) and mw.col is not None and self.ledger is None:
+            self.open()
 
 
 class _RefreshingService(Service):
@@ -233,6 +253,11 @@ class SyncDialog(QDialog):
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             layout.addWidget(label)
             layout.addWidget(QLabel(tr("Same Wi-Fi for both, and Anki must stay open while the Kindle syncs.")))
+            if sys.platform == "win32":
+                firewall = QLabel(tr(
+                    "If Windows asks whether Anki may use the network, allow it, or the Kindle cannot connect."))
+                firewall.setWordWrap(True)
+                layout.addWidget(firewall)
         if not mw.pm.sync_auth():
             warning = QLabel(tr(
                 "Anki is not logged in to AnkiWeb. Click Sync in the main window once, or your phone will not see the reviews."))
@@ -308,6 +333,9 @@ def setup() -> None:
     controller = Controller()
     gui_hooks.profile_did_open.append(controller.open)
     gui_hooks.profile_will_close.append(controller.close)
+    gui_hooks.addon_manager_will_install_addon.append(lambda _manager, module: controller.before_replacing([module]))
+    gui_hooks.addon_manager_did_install_addon.append(lambda _manager, module: controller.after_replacing(module))
+    gui_hooks.addons_dialog_will_delete_addons.append(lambda _dialog, modules: controller.before_replacing(modules))
     action = QAction(tr("Kindle Anki Sync…"), mw)
     qconnect(action.triggered, lambda: SyncDialog(controller).exec())
     mw.form.menuTools.addAction(action)

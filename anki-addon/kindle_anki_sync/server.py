@@ -119,6 +119,8 @@ class SyncServer:
 
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
+    # On Windows this would share the port with another program unnoticed.
+    allow_reuse_address = os.name != "nt"
     service: Any
     devices: Devices
     sync_lock: threading.Lock

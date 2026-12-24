@@ -153,7 +153,8 @@ class Ledger:
         return row[0] if row else "0"
 
     def close(self) -> None:
-        self._db.close()
+        with self._lock:
+            self._db.close()
 
 
 class PlainImages:

@@ -18,7 +18,9 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 
@@ -790,6 +792,51 @@ class ServerTests(AddonTestCase):
 
 
 @unittest.skipIf(NODE is None and not REQUIRE_ANKI, "node is not available")
+class WindowTests(AddonTestCase):
+    """gui.py with Anki's window stubbed."""
+
+    def test_its_files_are_free_while_anki_replaces_the_add_on(self) -> None:
+        # Windows neither moves nor deletes a folder with an open file in it.
+        aqt, qt, utils = (types.ModuleType(name) for name in ("aqt", "aqt.qt", "aqt.utils"))
+        for name in ("QAction QBuffer QDialog QImage QImageReader QIODevice QLabel QListWidget QListWidgetItem "
+                     "QPushButton Qt QTimer QVBoxLayout qconnect").split():
+            setattr(qt, name, type(name, (), {"__init__": lambda self, *args: None, "triggered": None}))
+        qt.qconnect = lambda *_args: None
+        utils.askUser = None
+        hooks = aqt.gui_hooks = mock.MagicMock()
+        window = aqt.mw = mock.MagicMock()
+        window.addonManager.addonFromModule = lambda module: "1234"
+        with socket.socket() as probe:
+            probe.bind(("", 0))
+            window.addonManager.getConfig.return_value = {"port": probe.getsockname()[1]}
+        with mock.patch.dict(sys.modules, {"aqt": aqt, "aqt.qt": qt, "aqt.utils": utils}):
+            from kindle_anki_sync import gui
+
+        def call(hook, *args):
+            hook.append.call_args[0][0](*args)
+
+        with mock.patch.object(gui, "USER_FILES", self.dir / "user_files"):
+            gui.setup()
+            controller = gui.controller
+            self.addCleanup(controller.close)
+            self.assertIsNone(controller.ledger)
+            call(hooks.profile_did_open)
+            ledger = controller.ledger
+            call(hooks.addon_manager_will_install_addon, None, "another")
+            self.assertIsNotNone(controller.server)
+            call(hooks.addon_manager_will_install_addon, None, "1234")
+            self.assertIsNone(controller.server)
+            with self.assertRaises(sqlite3.ProgrammingError):
+                ledger.result("x")
+            call(hooks.addon_manager_did_install_addon, None, "another")
+            self.assertIsNone(controller.server)
+            call(hooks.addon_manager_did_install_addon, None, "1234")
+            self.assertIsNotNone(controller.server)
+            self.assertIsNone(controller.ledger.result("x"))
+            call(hooks.addons_dialog_will_delete_addons, None, ["other", "1234"])
+            self.assertIsNone(controller.ledger)
+
+
 class AndroidCardsTests(AddonTestCase):
     """The Android app turns cards into Kindle cards with JavaScript; the
     add-on does it in Python. Both must give the same card."""

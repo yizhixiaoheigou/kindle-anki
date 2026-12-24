@@ -14,6 +14,7 @@ from pathlib import Path
 import secrets
 import socket
 import subprocess
+import sys
 import threading
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
@@ -54,23 +55,18 @@ def _second_octet(ip: str) -> int:
 
 
 def lan_ip() -> str:
-    for command in (
-        ["ipconfig", "getifaddr", "en0"],
-        ["ipconfig", "getifaddr", "en1"],
-    ):
+    # macOS: the Wi-Fi's own address, also while a VPN is the default route.
+    # Windows has another program called ipconfig.
+    for port in ("en0", "en1") if sys.platform == "darwin" else ():
         try:
-            value = subprocess.check_output(command, text=True, stderr=subprocess.DEVNULL).strip()
+            value = subprocess.check_output(
+                ["ipconfig", "getifaddr", port], text=True, stderr=subprocess.DEVNULL).strip()
         except (OSError, subprocess.CalledProcessError):
             continue
         if is_lan_ip(value):
             return value
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            ip = info[4][0]
-            if is_lan_ip(ip):
-                return ip
-    except OSError:
-        pass
+    # The way out comes before the other addresses, which can be those of
+    # virtual machines. Connecting UDP sends nothing.
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         sock.connect(("8.8.8.8", 80))
@@ -81,6 +77,13 @@ def lan_ip() -> str:
         pass
     finally:
         sock.close()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if is_lan_ip(ip):
+                return ip
+    except OSError:
+        pass
     return "127.0.0.1"
 
 

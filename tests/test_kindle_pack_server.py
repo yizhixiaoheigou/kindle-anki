@@ -9,12 +9,14 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.error
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
+import kindle_pack_server  # noqa: E402
 from kindle_pack_server import (  # noqa: E402
     MAX_AI_ATTEMPTS,
     is_lan_ip,
@@ -31,6 +33,20 @@ class KindlePackServerTests(unittest.TestCase):
         self.assertTrue(is_lan_ip("192.168.5.35"))
         self.assertFalse(is_lan_ip("198.18.0.1"))
         self.assertFalse(is_lan_ip("127.0.0.1"))
+
+    def test_windows_own_ipconfig_is_left_alone(self) -> None:
+        # Its Chinese answer to the Mac's options cannot be decoded in Anki.
+        garbled = UnicodeDecodeError("utf-8", b"\xb4\xed", 0, 1, "invalid start byte")
+        way_out = mock.MagicMock()
+        way_out.getsockname.return_value = ("192.168.5.75", 1)
+        others = [(None, None, None, "", ("192.168.56.1", 0))]
+        with mock.patch.object(sys, "platform", "win32"), \
+                mock.patch.object(kindle_pack_server.subprocess, "check_output", side_effect=garbled), \
+                mock.patch.object(kindle_pack_server.socket, "socket", return_value=way_out), \
+                mock.patch.object(kindle_pack_server.socket, "getaddrinfo", return_value=others):
+            self.assertEqual(kindle_pack_server.lan_ip(), "192.168.5.75")
+            way_out.getsockname.return_value = ("198.18.0.1", 1)
+            self.assertEqual(kindle_pack_server.lan_ip(), "192.168.56.1")
 
     def test_safe_zip_name_rejects_path_escape(self) -> None:
         self.assertEqual(safe_zip_name("demo.folo-kindle.zip"), "demo.folo-kindle.zip")
