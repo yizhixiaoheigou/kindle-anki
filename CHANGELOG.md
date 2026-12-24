@@ -27,6 +27,8 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - A sync shows how far it is, with a bar and about how many minutes are left, on
   the Kindle and on the page. The Kindle does not fall asleep before it is done.
   The sync menu says when the last sync was and whether anything is missing.
+- Syncing without Anki on another machine prepares cards almost four times as
+  fast on the Kindle.
 - Decks that contain a filtered deck can be synced; the add-on used to fail.
 - Anki's default export works as it is: both converters read the new `.apkg`
   format, so *Support older Anki versions* no longer has to be checked.

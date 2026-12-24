@@ -69,56 +69,97 @@ fn sides(engine: &Engine, id: i64) -> Res<(String, String)> {
     Ok((side(output.question_nodes, true)?, side(output.answer_nodes, false)?))
 }
 
-/// Returns the cards in the protocol's shape. `look_up` finds a picture by
-/// the name the card uses; the names it does not find are returned as well.
-pub fn convert(rendered: &Rendered, pictures: &HashMap<String, Picture>) -> Res<(Vec<Value>, BTreeSet<String>)> {
-    let runtime = Runtime::new()?;
-    // Old Kindles have little memory; a card's text needs a small part of this.
-    runtime.set_memory_limit(96 * 1024 * 1024);
-    runtime.set_max_stack_size(1024 * 1024);
-    let context = Context::full(&runtime)?;
-    let absent = Rc::new(RefCell::new(BTreeSet::new()));
-    let output: String = context.with(|js| -> Res<String> {
-        let known: HashMap<String, String> = pictures.iter().map(|(name, picture)| {
-            (name.clone(), json!({"name": picture.name, "width": picture.width, "height": picture.height}).to_string())
-        }).collect();
-        let missing = absent.clone();
-        let look_up = Function::new(js.clone(), move |name: String| -> String {
-            known.get(&name).cloned().unwrap_or_else(|| {
-                missing.borrow_mut().insert(name);
-                "null".into()
-            })
+/// The conversion's JavaScript. Loading it takes a Kindle a while, so one
+/// serves a whole request.
+struct Converter {
+    context: Context,
+    pictures: Rc<RefCell<HashMap<String, Picture>>>,
+    /// Names that were looked up and not found.
+    absent: Rc<RefCell<BTreeSet<String>>>,
+}
+
+impl Converter {
+    fn new() -> Res<Converter> {
+        let runtime = Runtime::new()?;
+        // Old Kindles have little memory; a card's text needs a small part of this.
+        runtime.set_memory_limit(96 * 1024 * 1024);
+        runtime.set_max_stack_size(1024 * 1024);
+        let converter = Converter { context: Context::full(&runtime)?, pictures: Rc::default(), absent: Rc::default() };
+        let (pictures, absent) = (converter.pictures.clone(), converter.absent.clone());
+        converter.context.with(|js| -> Res<()> {
+            let look_up = Function::new(js.clone(), move |name: String| -> String {
+                match pictures.borrow().get(&name) {
+                    Some(picture) => {
+                        json!({"name": picture.name, "width": picture.width, "height": picture.height}).to_string()
+                    }
+                    None => {
+                        absent.borrow_mut().insert(name);
+                        "null".into()
+                    }
+                }
+            })?;
+            let host = Object::new(js.clone())?;
+            host.set("picture", look_up)?;
+            js.globals().set("Host", host)?;
+            for script in [CONVERT, CARDS] {
+                js.eval::<(), _>(script).catch(&js).map_err(|error| Fail::new(500, "failed", error.to_string()))?;
+            }
+            Ok(())
         })?;
-        let host = Object::new(js.clone())?;
-        host.set("picture", look_up)?;
-        host.set("input", rendered.input.to_string())?;
-        js.globals().set("Host", host)?;
-        for script in [CONVERT, CARDS] {
-            js.eval::<(), _>(script).catch(&js).map_err(|error| Fail::new(500, "failed", error.to_string()))?;
+        Ok(converter)
+    }
+
+    /// For each card what it becomes, and whether a picture was missing.
+    fn run(&self, cards: Vec<&Value>, models: &Value) -> Res<Vec<(Value, bool)>> {
+        let output: String = self.context.with(|js| -> Res<String> {
+            js.globals().get::<_, Object>("Host")?.set("input", json!({"cards": cards, "models": models}).to_string())?;
+            js.eval::<String, _>(
+                "(function () {
+                    var input = JSON.parse(Host.input), missed = [];
+                    var cards = KindleAnkiCards.convertCards(input.cards, input.models, function (name) {
+                        return JSON.parse(Host.picture(name));
+                    }, missed);
+                    return JSON.stringify({ cards: cards, missed: missed });
+                })()",
+            ).catch(&js).map_err(|error| Fail::new(500, "failed", error.to_string()))
+        })?;
+        let mut output: Value = serde_json::from_str(&output)?;
+        Ok((0..cards.len()).map(|index| (output["cards"][index].take(), output["missed"][index] == json!(true))).collect())
+    }
+}
+
+/// Returns the cards in the protocol's shape. `find` gets the names of the
+/// pictures the cards show and returns those it has. Most cards show none, and
+/// only the others are converted once more, with the sizes of their pictures.
+pub fn convert(
+    rendered: &Rendered, find: impl FnOnce(Vec<String>) -> Res<HashMap<String, Picture>>,
+) -> Res<Vec<Value>> {
+    let converter = Converter::new()?;
+    let cards: Vec<&Value> = rendered.input["cards"].as_array().map(|cards| cards.iter().collect()).unwrap_or_default();
+    let models = &rendered.input["models"];
+    let mut converted = converter.run(cards.clone(), models)?;
+    let names: Vec<String> = converter.absent.take().into_iter().collect();
+    if !names.is_empty() {
+        converter.pictures.replace(find(names)?);
+        let again: Vec<usize> = (0..cards.len()).filter(|index| converted[*index].1).collect();
+        let second = converter.run(again.iter().map(|index| cards[*index]).collect(), models)?;
+        for (index, result) in again.into_iter().zip(second) {
+            converted[index] = result;
         }
-        js.eval::<String, _>(
-            "(function () {
-                var input = JSON.parse(Host.input), missed = [];
-                var cards = KindleAnkiCards.convertCards(input.cards, input.models, function (name) {
-                    return JSON.parse(Host.picture(name));
-                }, missed);
-                return JSON.stringify({ cards: cards, missed: missed });
-            })()",
-        ).catch(&js).map_err(|error| Fail::new(500, "failed", error.to_string()))
-    })?;
-    let output: Value = serde_json::from_str(&output)?;
-    let mut result = vec![];
-    for (index, id) in rendered.ids.iter().enumerate() {
-        let mut item = match &output["cards"][index] {
-            Value::Object(fields) => fields.clone(),
-            other => Map::from_iter([("skip".to_string(), other.clone())]),
+        let absent = converter.absent.borrow().len();
+        if absent > 0 {
+            eprintln!("{absent} pictures are not on the server");
+        }
+    }
+    Ok(rendered.ids.iter().zip(converted).map(|(id, (card, missed))| {
+        let mut item = match card {
+            Value::Object(fields) => fields,
+            other => Map::from_iter([("skip".to_string(), other)]),
         };
         item.insert("id".into(), json!(id.to_string()));
-        if output["missed"][index] == json!(true) {
+        if missed {
             item.insert("images_missing".into(), json!(true));
         }
-        result.push(Value::Object(item));
-    }
-    let absent = absent.borrow().clone();
-    Ok((result, absent))
+        Value::Object(item)
+    }).collect())
 }

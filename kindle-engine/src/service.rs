@@ -210,25 +210,19 @@ impl Service {
         self.same_account(body)?;
         wanted.truncate(MAX_CARDS_PER_REQUEST);
         let rendered = cards::render(&self.engine, &wanted)?;
-        // First to learn which pictures the cards name, then with their sizes.
-        let mut pictures = HashMap::new();
-        let (mut converted, mut names) = cards::convert(&rendered, &pictures)?;
-        if !names.is_empty() {
+        let converted = cards::convert(&rendered, |names| {
             let auth = self.media_auth()?;
             let usn = self.engine.ledger.setting("server_files_usn")?.and_then(|text| text.parse().ok()).unwrap_or(0);
             self.media.refresh(&mut self.engine, &auth, usn)?;
-            let all: Vec<String> = names.iter().cloned().collect();
-            self.media.fetch(&mut self.engine, &auth, &all)?;
-            for name in all {
+            self.media.fetch(&mut self.engine, &auth, &names)?;
+            let mut pictures = HashMap::new();
+            for name in names {
                 if let Some(picture) = self.media.known(&self.engine, &name)? {
                     pictures.insert(name, picture);
                 }
             }
-            (converted, names) = cards::convert(&rendered, &pictures)?;
-            if !names.is_empty() {
-                eprintln!("{} pictures are not on the server", names.len());
-            }
-        }
+            Ok(pictures)
+        })?;
         Ok(json!({"cards": converted}))
     }
 

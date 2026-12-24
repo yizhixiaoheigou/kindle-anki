@@ -285,7 +285,8 @@ class EngineTests(unittest.TestCase):
         self.upload()
         self.start()
         self.login()
-        mine = self.review(card_id)
+        # Not in the same millisecond as the desk's: that would be one review.
+        mine = self.review(card_id, ago=60)
         card = self.col.get_card(card_id)
         card.start_timer()
         self.col.sched.answerCard(card, 2)

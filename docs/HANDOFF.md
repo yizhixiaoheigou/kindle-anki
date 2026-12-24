@@ -26,12 +26,22 @@ The one current hand-off. Rewrite it in place; history goes to
     cards and 194 images in 13 minutes, no errors. The engine was at full CPU,
     1 to 2 minutes for each 200 cards.
   - Nothing kept that Kindle awake: KOReader skips its own restart of the
-    ten-minute timer while charging. On branch `review-project-overview`, not
-    installed yet: `keep_awake` in `main.lua` pauses KOReader's timer and
-    restarts the Kindle's every 4 minutes. That call was tried on the Kindle
-    itself during the sync, plugged in: three times, each back to 599 s. The
-    same branch has the progress bar, the time left and smaller steps (50 cards,
-    then what arrives in 12 s).
+    ten-minute timer while charging. `keep_awake` in `main.lua` now pauses
+    KOReader's timer and restarts the Kindle's every 4 minutes. That call was
+    tried there during the sync, plugged in: three times, each back to 599 s.
+    With the progress bar and smaller steps on Gitea `main` and on the Kindle
+    since 2026-12-24 (`d098122`); a sync with it was not run there yet.
+  - Where the engine's time went, timed on that Kindle with made-up cards:
+    Anki renders a card in 1 ms, `convert.js` took 95 ms, and every card went
+    through it twice. Now only cards with pictures do, and `convert.js` reads
+    a side once: 100 cards in 5 s instead of 19. A build with hardware floating
+    point and `opt-level` 3 gained nothing. Not merged or installed yet. The
+    changed conversion makes every synced card come once more; the old texts can
+    be studied until then.
+  - 179 of the owner's 1,536 cards hold formulas (`\(…\)`), shown as LaTeX source.
+    Nearly all use `\mathrm`, `\text`, `\times`, `\leqslant`, `\geqslant`, Greek
+    letters, and raised or lowered text, which plain characters and the marks
+    we have can show. Offered to the owner.
   - Measured on it: a synced deck of 10,000 cards opens in 0.12 s and takes 20
     ratings in under 0.1 s. Two imported packs with 8,361 cards took 5 s to list
     and 5.4 s for each save of the progress; now 0.3 s and 0.02 s, with

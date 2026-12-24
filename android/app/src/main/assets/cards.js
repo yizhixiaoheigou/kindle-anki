@@ -147,7 +147,7 @@
             try {
                 result = content(card, supported[card.model], names, catalog.files);
             } catch (error) {
-                return "failed";
+                result = "failed";
             }
             if (missed) {
                 missed.push(catalog.missed);

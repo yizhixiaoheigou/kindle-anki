@@ -248,9 +248,25 @@
         });
     }
 
+    // Every side of a card is read twice, for its text and for its marks. On a
+    // Kindle that is a third of the work, so the last few are remembered.
+    var recent = new Map();
+
+    function extractText(value) {
+        var known = recent.get(value);
+        if (!known) {
+            known = readText(value);
+            if (recent.size >= 8) {
+                recent.clear();
+            }
+            recent.set(value, known);
+        }
+        return known;
+    }
+
     // {parts, looks}: the text in pieces, and for each piece whether it stands
     // out and its raised/lowered run as [kind, number] or null.
-    function extractText(value) {
+    function readText(value) {
         var parts = [];
         var looks = [];
         var styles = [];
