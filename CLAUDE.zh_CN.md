@@ -10,10 +10,7 @@
 
 ## 当前状态
 
-- 0.2.0（标签 `v0.2.0`）已于 2026-10-21 在 GitHub 发布，CI 全绿。`origin` 是维护者私有的 Gitea，不是 GitHub。
-- 维护者的 Kindle 从 2026-12-24 起装的是当前代码；当天已在上面和真实的 AnkiWeb 双向同步成功。
-- 与用户自己的 Anki 同步（Anki 插件、NAS 容器、安卓应用和 Kindle 端）已写好，未发布。插件和容器用假牌组在 Mac、Windows、NAS 上试过，还没和真 Kindle 同步过；安卓应用还没在真手机上试过。
-- 详情与下一步见 [`docs/HANDOFF.md`](docs/HANDOFF.md)（英文），历程见 [`docs/PROJECT_HISTORY.md`](docs/PROJECT_HISTORY.md)。
+哪些已发布、已合并、已安装、已试过，以及下一步做什么，见 [`docs/HANDOFF.md`](docs/HANDOFF.md)（英文）；来龙去脉见 [`docs/PROJECT_HISTORY.md`](docs/PROJECT_HISTORY.md)。先知道两件事：`origin` 是维护者私有的 Gitea，不是 GitHub；与 Anki 同步的全部内容都比公开的 0.2.0 新。
 
 ## 命令
 

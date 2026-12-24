@@ -93,7 +93,9 @@
 从 https://github.com/yizhixiaoheigou/kindle-anki/releases/latest 下载:
 
 - `kindleanki.koplugin-v*.zip` —— 必需(插件本体)
-- `Kindle-Anki-converter-v*.zip` —— 仅当需要转换 `.apkg` 卡包(纯 Python 标准库,免安装)
+- **Source code (zip)** —— 仅当需要转换 `.apkg` 卡包:转换器在里面的 `tools/`(纯 Python 标准库,免安装)
+
+release 里的 `Kindle-Anki-converter-v*.html` 是同一个转换器,给人用的:双击打开、选好字段,就得到 zip。
 
 ### 第 2 步:安装/升级插件
 
@@ -104,7 +106,7 @@
 
 ### 第 3 步:转换卡包(用户提供 `.apkg` 时)
 
-在解压出的 converter 目录里运行(纯标准库,任何 Python 3 ≥ 3.11 都行):
+在解压出的源码目录里运行(纯标准库,任何 Python 3 ≥ 3.11 都行):
 
 ```bash
 python3 tools/kindle_anki_importer.py "/path/to/卡包.apkg" -o "/path/to/out/名字.kindle-anki.json"
@@ -112,8 +114,8 @@ python3 tools/kindle_anki_importer.py "/path/to/卡包.apkg" -o "/path/to/out/�
 
 Windows 用 `py -3` 代替 `python3`。产物:`名字.kindle-anki.json` + `名字.kindle-anki.media/` + `名字.kindle-anki.zip`。
 若牌组里没有图片/音频,则**不会**生成 `.media/` 目录,属正常,不要去设备上找它。
-若报告大量 `Skipped`,提示用户可能需要字段映射 —— 这种情况交互式 GUI 更合适
-(release 里的 `Kindle-Anki-Import.command` / `.bat`,或免安装转换器)。
+若提示文件是新版 Anki 导出格式,请用户勾选「支持旧版本 Anki」重新导出。
+若报告大量 `Skipped`,可能需要字段映射:请用户打开 release 里的 `.html` 转换器,自己选字段。
 
 ### 第 4 步:把卡包放进设备
 
@@ -145,7 +147,7 @@ Windows 用 `py -3` 代替 `python3`。产物:`名字.kindle-anki.json` + `名�
 |---|---|
 | 找不到 Kindle 挂载点 | 先按第 0 步分清:USB 到底有没有枚举到设备?**枚举到却没有盘符 = USBNetwork 模式**,让用户关掉 usbnet 后**拔插一次**;确认没枚举到,才换线/换口、解锁屏幕后拔插 |
 | 没有 `koreader/` 目录 | 未装 KOReader,回第 0 步 |
-| 电脑没有 Python | 装 https://www.python.org/downloads/ (勾 Tcl/Tk);或直接用 release 里的免安装转换器 |
+| 电脑没有 Python | 装 https://www.python.org/downloads/ (勾 Tcl/Tk);或让用户打开 release 里的 `.html` 转换器 |
 | macOS app 打不开 | 未签名:右键 → 打开 |
 | Windows SmartScreen 拦截 | 更多信息 → 仍要运行 |
 | 菜单里没有 Kindle Anki | 没有完全退出 KOReader;或插件目录层级拷错 |

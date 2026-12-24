@@ -176,6 +176,11 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
 - The owner asked for a review of the screens and of what each button leads to
   (`a05fb76`, `041b8c3`), then approved the merge to Gitea `main`.
 
+- Late reviews, checked with a shifted clock: the same answers given daily in Anki,
+  or on the Kindle and synced on day 3, leave the same intervals, due dates and
+  history. That found three faults (`373bcbc`), the worst: reviews were entered
+  although AnkiWeb asked for a full sync, where "Download" loses them.
+
 ## 2026-12-23 — what cards look like and when they return
 
 - Asked what else could be better, the owner picked three of four proposals:
@@ -206,6 +211,10 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   (since 26.08), and before 25.07.5 a late FSRS review counts days up to today.
   The last one was a fault in the version on `main`, too.
 - The phone keeps the old way: AnkiDroid's interface gives no memory state.
+- Compared with Anki 26.05 to 26.11: single answers, equal but for a day's rounding
+  on long intervals; about 8,900 sessions of random deck trees; 10 to 14 days
+  offline and one sync against daily Anki. Siblings can fall on other days, because
+  Anki picks among equally due cards by chance (`f10fa60`).
 
 ## 2026-12-23 — an audit by another model
 
@@ -219,6 +228,9 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   it one way or the other.
 - The add-on keeps the same kind of record for late reviews, because Anki saves
   the moved card, the answer and the corrected date separately.
+- Fixed in `cb62c51`. A second audit on 2026-12-24, one reader for syncing and one
+  for the rest, found 20 more (`87c422a`): above all reviews that were not at the
+  server yet and got lost when a full download replaced the collection.
 
 ## 2026-12-24 — the Kindle may sync by itself
 
@@ -234,3 +246,43 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   the engine can speak the add-on's protocol, and the plugin hardly changed.
 - Two things of our own: only images that cards show are fetched, and a
   collection is never uploaded whole.
+- The first login from the owner's Kindle failed: Wi-Fi was up without a default
+  route, because usage statistics of the Kindle's own software had filled `/var`.
+  Neither our code nor AnkiWeb was at fault.
+- The owner's password is a generated one, too long for the Kindle's keyboard. So
+  the browser page got an Anki tab: log in, choose decks, sync, disconnect
+  (`1e3f9ad`), and pair with an Anki elsewhere (`d33ca3c`).
+
+## 2026-12-24 — first real syncs, and what they showed
+
+- The owner's account, 1,536 cards and 194 images, came in 13 minutes, with no sign
+  of progress and no guard against the Kindle falling asleep. Both were added
+  (`d098122`).
+- The time went into `convert.js`, 95 ms a card, twice for each; Anki itself took
+  1 ms. Each card is now read once: 100 cards in 5 s instead of 19 (`44351ed`). A
+  build with hardware floating point gained nothing.
+- 179 of those cards hold formulas, shown as LaTeX source until then. They are now
+  written in plain characters with raised and lowered marks (`8db0190`).
+- Three cards rated on the Kindle, with the owner's OK, reached AnkiWeb and from
+  there a second Anki.
+- Big imported packs stood still for 5 s at every tenth rating, because the states
+  of untouched cards were written each time; now 0.02 s (`75ddd3c`).
+- Add-on and container were tried on the owner's Mac, Windows PC and NAS with
+  made-up decks. On a Chinese Windows the add-on's window did not open, and the
+  add-on could not be updated (`b61c7d3`).
+
+## 2026-12-24 — the screens again, and the limits of the project
+
+- The owner found the browser page ugly and too long. It was redrawn so that each
+  tab fits a phone's screen (`78a72d3`).
+- A review of the Kindle's screens, the add-on's window and the phone app gave seven
+  points; the owner chose six (`77a0c13`). The worst: closing a card could lead out
+  of Kindle Anki, and a silent computer was waited for for 3 minutes.
+- Firmware for two small ESP32 boards was built and ran on a real FoloToy AI
+  Passport. Then the owner learned that it always needs an Anki on a NAS, computer
+  or phone, since Anki's engine (20 MB) does not fit, and put it aside. It is kept
+  on the branch `esp32-firmware`.
+- Other places for Anki were looked at: Kobo, watches, HarmonyOS, desk displays, a
+  web page. Most have a project already. What sets this one apart is studying for
+  exams in peace: choice cards with explanations, offline, on e-ink, with the
+  results back in Anki. A web page to study in was considered and dropped.

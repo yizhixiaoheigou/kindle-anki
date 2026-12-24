@@ -4,7 +4,7 @@
 
 # Kindle Anki — agent 说明
 
-独立的 KOReader 插件、`.apkg` 转换器、Anki 同步插件、安卓应用，以及 Kindle 上的同步引擎。不是 ESP32 固件。不是 AnkiWeb。
+独立的 KOReader 插件、`.apkg` 转换器、Anki 同步插件、安卓应用，以及 Kindle 上的同步引擎。不是 Anki 官方产品。这里没有 ESP32 固件：它在未公开的分支 `esp32-firmware` 上，所有者决定之后才会进 `main`。
 
 ## 产品边界
 
@@ -24,7 +24,8 @@
 - 设备协议（`docs/SYNC_PROTOCOL.md`）不限于 Kindle。卡片渲染放在 Anki 这一侧，不用设备自己排期的那种方式也要保留，
   小设备才能接入。
 - 不要把 API key 写进卡包 JSON。密钥只放 KOReader 插件设置。
-- 局域网卡包服务器（`:8766`）和 Kindle 端浏览器导入页（`:8767`）无认证，只建议家里 Wi-Fi。
+- 局域网卡包服务器（`:8766`）和 Kindle 端浏览器页面（`:8767`）只用于家里 Wi-Fi。在那里传卡包不需要密码；AI 设置
+  和一切与 Anki 同步有关的操作都要 4 位配对码。
 - 双读旧路径 `/mnt/us/folo-anki/` 和 `foloanki.koplugin`。不要自动删除。不要回写已有卡包 JSON。
 
 ## 验证

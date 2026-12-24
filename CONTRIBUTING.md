@@ -4,8 +4,10 @@
 
 # Contributing
 
-This repository is a KOReader plugin and a desktop Python converter. There is
-no ESP-IDF, no `idf.py`, no firmware `validate.sh`, no BSP, and no BLE.
+The repository holds a KOReader plugin, two converters that must agree (Python and
+JavaScript), an Anki add-on, a container for a NAS, an Android app, and a sync
+engine for the Kindle. [CLAUDE.md](CLAUDE.md) describes how they fit together and
+how each is built; [AGENTS.md](AGENTS.md) has the rules.
 
 ## Checks
 
@@ -23,11 +25,16 @@ the plugin over KOReader's SSH server and restarts KOReader; `--crash-log`
 prints the end of KOReader's crash log. One-time setup is described at the top
 of the script.
 
+The add-on tests need the `anki` package and skip without it, in CI too. The app and
+the engine have their own checks: [android/README.md](android/README.md),
+[kindle-engine/README.md](kindle-engine/README.md).
+
 Do not add `tools/anki_importer.py` or `tools/folo_*.py`.
 
 ## Pull requests
 
-Title: `<type>(<scope>): …` with scopes `plugin`, `converter`, `docs`, `ci`.
+Title: `<type>(<scope>): …` with scopes such as `plugin`,
+`converter`, `sync`, `anki-addon`, `anki-server`, `android`, `engine`, `docs`, `ci`.
 
 Docs: English `.md` plus Simplified Chinese `.zh_CN.md`.
 

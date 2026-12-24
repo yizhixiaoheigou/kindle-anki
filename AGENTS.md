@@ -4,7 +4,7 @@
 
 # Kindle Anki — agent notes
 
-Standalone KOReader plugin, `.apkg` converter, Anki sync add-on, Android app, and a sync engine for the Kindle. Not ESP32 firmware. Not AnkiWeb.
+Standalone KOReader plugin, `.apkg` converter, Anki sync add-on, Android app, and a sync engine for the Kindle. Not official Anki. No ESP32 firmware here: it is on the unpublished branch `esp32-firmware` and comes into `main` only if the owner decides so.
 
 ## Product boundary
 
@@ -31,8 +31,9 @@ Standalone KOReader plugin, `.apkg` converter, Anki sync add-on, Android app, an
   rendered on the Anki side, and the way without scheduling on the device stays,
   so small devices can use it.
 - Never write API keys into pack JSON. Keys live in KOReader plugin settings.
-- LAN pack server (`:8766`) and the Kindle-side browser-import page
-  (`:8767`) are unauthenticated home-Wi-Fi only.
+- LAN pack server (`:8766`) and the Kindle-side browser page (`:8767`) are for
+  home Wi-Fi only. Packs need no password there; AI settings and everything about
+  Anki sync need the 4-digit pairing code.
 - Dual-read legacy `/mnt/us/folo-anki/` and `foloanki.koplugin`. Do not auto-delete them. Do not rewrite existing pack JSON.
 
 ## Validation

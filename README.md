@@ -178,8 +178,8 @@ Plain `http://` endpoints send the key unencrypted — prefer `https://`.
 ## Versus KAnki / anki.koplugin
 
 This tool **converts existing `.apkg`** decks (choice, cloze, images) in a phone or
-computer browser, or with the offline converter page, and reviews them in KOReader
-with its own scheduler.
+computer browser, or with the offline converter page, and reviews them in KOReader.
+It can also study the decks of your own Anki and hand the reviews back.
 
 ## Development
 
@@ -191,12 +191,22 @@ The plugin tests need `lua` with luasocket, and the browser-converter tests
 need `node`; without them those tests skip. `KINDLE_ANKI_REQUIRE_TOOLS=1`
 makes them fail instead (CI sets it). `scripts/kindle-deploy.sh <kindle-ip>`
 installs the plugin on a Kindle over KOReader's SSH server, no USB needed.
-See [CONTRIBUTING.md](CONTRIBUTING.md). Pack format: [docs/PACK_FORMAT.md](docs/PACK_FORMAT.md).
-Sync protocol, for other devices too: [docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md).
+
+## All documents
+
+| For | Document |
+|---|---|
+| Using it | [User guide](docs/USER_GUIDE.md) · [Set up with an AI's help](docs/SETUP_WITH_AI.md) · [Moving from the old plugin](docs/MIGRATION.md) |
+| Syncing without a computer | [Android phone](docs/ANDROID.md) · [NAS](docs/ANKI_ON_NAS.md) |
+| Safety | [What is open on your Wi-Fi, and where keys are kept](SECURITY.md) |
+| Changes | [Changelog](CHANGELOG.md) |
+| Building something with it | [Pack format](docs/PACK_FORMAT.md) · [Sync protocol, for other devices too](docs/SYNC_PROTOCOL.md) |
+| Working on it | [Contributing](CONTRIBUTING.md) · [Packaging](packaging/README.md) · [Add-on](anki-addon/README.md) · [Android app](android/README.md) · [Sync engine](kindle-engine/README.md) |
 
 ## License
 
 MIT. Copyright (c) 2026 yizhixiaoheigou. The KOReader plugin
-(`plugin/kindleanki.koplugin/`), the Anki add-on (`anki-addon/`) and the Android
-app (`android/`) are licensed AGPL-3.0-or-later. Third-party code and trademark notes:
+(`plugin/kindleanki.koplugin/`), the Anki add-on (`anki-addon/`), the Android
+app (`android/`) and the sync engine (`kindle-engine/`) are licensed
+AGPL-3.0-or-later. Third-party code and trademark notes:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

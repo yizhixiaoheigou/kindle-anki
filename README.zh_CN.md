@@ -144,7 +144,7 @@ AI 解析只用 Kindle 上保存的一份设置，卡包里自带的 AI 字段�
 ## 和 KAnki / anki.koplugin 的差别
 
 本工具在**手机或电脑浏览器里（或用离线转换网页）转换已有的 `.apkg`**（选择题、填空题 + 图），在 KOReader
-里用独立调度刷。
+里刷。也能直接刷你自己 Anki 里的牌组，再把成绩交回去。
 
 ## 开发
 
@@ -155,12 +155,21 @@ python3 -m unittest discover -s tests -p 'test_kindle_*.py'
 插件测试需要带 luasocket 的 `lua`，浏览器转换器测试需要 `node`，缺了会跳过。设置
 `KINDLE_ANKI_REQUIRE_TOOLS=1` 则改为直接失败（CI 已设置）。`scripts/kindle-deploy.sh <Kindle IP>`
 通过 KOReader 的 SSH 服务把插件装到 Kindle，不用插 USB。
-见 [CONTRIBUTING.zh_CN.md](CONTRIBUTING.zh_CN.md)。卡包格式：
-[docs/PACK_FORMAT.zh_CN.md](docs/PACK_FORMAT.zh_CN.md)。同步协议（别的设备也能用）：
-[docs/SYNC_PROTOCOL.zh_CN.md](docs/SYNC_PROTOCOL.zh_CN.md)。
+
+## 全部文档
+
+| 想做什么 | 看哪份 |
+|---|---|
+| 使用 | [使用指南](docs/USER_GUIDE.zh_CN.md) · [让 AI 帮忙安装](docs/SETUP_WITH_AI.zh_CN.md) · [从旧插件迁移](docs/MIGRATION.zh_CN.md) |
+| 不开电脑也能同步 | [安卓手机](docs/ANDROID.zh_CN.md) · [NAS](docs/ANKI_ON_NAS.zh_CN.md) |
+| 安全 | [哪些端口对家里 Wi-Fi 开放、密钥存在哪](SECURITY.zh_CN.md) |
+| 变化 | [更新日志](CHANGELOG.zh_CN.md) |
+| 在它上面做东西 | [卡包格式](docs/PACK_FORMAT.zh_CN.md) · [同步协议（别的设备也能用）](docs/SYNC_PROTOCOL.zh_CN.md) |
+| 参与开发 | [贡献](CONTRIBUTING.zh_CN.md) · [打包](packaging/README.zh_CN.md) · [Anki 插件](anki-addon/README.zh_CN.md) · [安卓应用](android/README.zh_CN.md) · [同步引擎](kindle-engine/README.zh_CN.md) |
 
 ## 许可证
 
 MIT。Copyright (c) 2026 yizhixiaoheigou。KOReader 插件
-（`plugin/kindleanki.koplugin/`）、Anki 插件（`anki-addon/`）和安卓应用（`android/`）采用 AGPL-3.0-or-later。
+（`plugin/kindleanki.koplugin/`）、Anki 插件（`anki-addon/`）、安卓应用（`android/`）和同步引擎（`kindle-engine/`）采用
+AGPL-3.0-or-later。
 第三方代码与商标说明：[THIRD_PARTY_NOTICES.zh_CN.md](THIRD_PARTY_NOTICES.zh_CN.md)。

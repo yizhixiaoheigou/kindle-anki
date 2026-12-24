@@ -117,8 +117,11 @@ part). Never touch the system partition; never delete user data.**
 From https://github.com/yizhixiaoheigou/kindle-anki/releases/latest:
 
 - `kindleanki.koplugin-v*.zip` — required (the plugin)
-- `Kindle-Anki-converter-v*.zip` — only when converting `.apkg` decks
-  (pure-stdlib Python, nothing to install)
+- **Source code (zip)** — only when converting `.apkg` decks: it contains the
+  converter in `tools/` (Python standard library only, nothing to install)
+
+The release's `Kindle-Anki-converter-v*.html` is the same converter for people:
+they double-click it, choose the fields, and get the zip.
 
 ### Step 2: install/upgrade the plugin
 
@@ -131,7 +134,7 @@ From https://github.com/yizhixiaoheigou/kindle-anki/releases/latest:
 
 ### Step 3: convert a deck (when the user provides an `.apkg`)
 
-Inside the unzipped converter directory run (stdlib only, any Python 3 ≥ 3.11):
+Inside the unzipped source folder run (stdlib only, any Python 3 ≥ 3.11):
 
 ```bash
 python3 tools/kindle_anki_importer.py "/path/to/deck.apkg" -o "/path/to/out/name.kindle-anki.json"
@@ -140,9 +143,10 @@ python3 tools/kindle_anki_importer.py "/path/to/deck.apkg" -o "/path/to/out/name
 Use `py -3` on Windows. Output: `name.kindle-anki.json` +
 `name.kindle-anki.media/` + `name.kindle-anki.zip`. If the deck has no images or
 audio, **no** `.media/` directory is produced — that is normal, do not go looking
-for it on the device. If the report shows many `Skipped` cards the deck may need
-field mapping; the GUI converter is better for that (the packaged
-`Kindle-Anki-Import.command` / `.bat`, or the drop-in converter from the release).
+for it on the device. If it says the file uses the newer Anki export format, have
+the user export again with **Support older Anki versions** ticked. If the report
+shows many `Skipped` cards the deck may need field mapping: have the user open the
+`.html` converter from the release and choose the fields there.
 
 ### Step 4: put the pack on the device
 
@@ -178,9 +182,7 @@ the device and let the user pick it via **Import packs → A file already on thi
 |---|---|
 | Kindle mount point not found | work through Step 0 first: is the device enumerated over USB at all? **Enumerated but no drive = USBNetwork mode** — have the user turn usbnet off, then **replug once**; only after ruling that out try another cable/port, or replug with the screen unlocked |
 | no `koreader/` directory | KOReader not installed — back to Step 0 |
-| computer has no Python | install from https://www.python.org/downloads/ (with Tcl/Tk), or use the packaged converter from the release |
-| macOS app won't open | unsigned: right-click → Open |
-| Windows SmartScreen block | More info → Run anyway |
+| computer has no Python | install from https://www.python.org/downloads/ (with Tcl/Tk), or have the user open the `.html` converter from the release |
 | Kindle Anki missing from the menu | KOReader was not fully restarted, or the plugin folder nesting is wrong |
 
 ### Red lines (never violate)

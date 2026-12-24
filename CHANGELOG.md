@@ -4,6 +4,8 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 
 ## Unreleased
 
+### Sync with your own Anki
+
 - Sync with your own Anki. A new add-on (`anki-addon/`) for Anki 25.07.5+
   gives your decks to the Kindle over home Wi-Fi: every card, with its state and
   the deck options. The Kindle then schedules like your Anki, with FSRS or SM-2,
@@ -11,7 +13,6 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   own days, has the last word, and syncs to AnkiWeb and the phone. **Tools → Kindle Anki → Sync with Anki**. Imported packs are
   unchanged. The protocol is open to other devices
   ([docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md)).
-
 - Android app: the Kindle syncs with AnkiDroid on your phone, with no computer
   and no AnkiWeb account ([docs/ANDROID.md](docs/ANDROID.md)).
 - Anki that is always on, for a NAS: `anki-server/` runs the official Anki with
@@ -27,55 +28,62 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - A sync shows how far it is, with a bar and about how many minutes are left, on
   the Kindle and on the page. The Kindle does not fall asleep before it is done.
   The sync menu says when the last sync was and whether anything is missing.
-- Formulas are readable: `\(f_{ck} \geqslant 20\)` is shown as f<sub>ck</sub> ≥ 20,
-  no longer as LaTeX source. Fractions are written a/b, roots √x. Synced cards
-  come once more for this; packs have to be converted and imported again.
-- Formulas in choice cards no longer decide the answer by mistake: an `A` in
-  `\(A=\pi r^2\)` is no option A, the 2 of `\(x^2\)` no second option, and the
-  bars of `\(||x||\)` separate nothing. Convert such decks again.
-- A typed `a+b/c` is no longer taken for `(a + b)/c`.
 - Sync is safer where something goes wrong: reviews not yet on the server
   survive a replaced collection and a crash, an account cannot be changed or
   left without a word about them, a picture replaced in Anki is fetched again,
   and a full Kindle is said instead of leaving half a picture.
-- Updating a pack goes back to the old version if the new one arrives damaged.
-- Choosing another file while the browser page converts no longer mixes the two.
 - Syncing without Anki on another machine prepares cards almost four times as
   fast on the Kindle.
 - Decks that contain a filtered deck can be synced; the add-on used to fail.
-- Anki's default export works as it is: both converters read the new `.apkg`
-  format, so *Support older Anki versions* no longer has to be checked.
-- Import a newer version of a pack without losing progress: each card keeps its
-  schedule, star, and AI chat. If cards would be dropped, you are asked first.
-- **Undo rating**, back to the start of the round, for packs and synced decks.
+
+### Cards and scheduling
+
 - Cards look as they do in Anki: superscripts and subscripts (`10⁻³ m²` used to
   read `10-3 m2`), and bold for bold, coloured, underlined and highlighted
   text. Import a pack once more to get this; its progress stays.
+- Formulas are readable: `\(f_{ck} \geqslant 20\)` is shown as f<sub>ck</sub> ≥ 20,
+  no longer as LaTeX source. Fractions are written a/b, roots √x. Synced cards
+  come once more for this; packs have to be converted and imported again.
+- Superscripts and subscripts in answer options, too.
 - Imported packs are scheduled with FSRS, the algorithm of today's Anki.
   A forgotten card keeps part of its interval instead of starting over, and
   comes back at the end of the same round. Reviews are shuffled daily. Earlier
   progress carries over. A new card rated Good now returns after about 2, 14
   and 59 days (before: 1, 3 and 8).
+- **Undo rating**, back to the start of the round, for packs and synced decks.
 - On a card: change the text size, or **Never show this card again** (for
   synced decks, Anki suspends it).
-- Superscripts and subscripts in answer options, too.
 - A missed card that is the last of the round no longer comes back at once, and
   leaving it out no longer ends in "Today's goal reached".
 - Typing `m2` counts as `m²`.
-- A failed import leaves nothing half-copied, and says why in plain words.
-- Deleting a pack while it is being studied no longer brings its progress back.
-- Cards you have not touched are no longer written to the settings file, and
-  those from earlier versions leave it. With 8,000 cards a Kindle stood still
-  for 5 seconds at every tenth rating. Packs also open much faster.
+- A typed `a+b/c` is no longer taken for `(a + b)/c`.
+- An ordinary note with cloze markup in it is shown as in Anki, no longer skipped.
+
+### Packs and converters
+
+- Anki's default export works as it is: both converters read the new `.apkg`
+  format, so *Support older Anki versions* no longer has to be checked.
+- Import a newer version of a pack without losing progress: each card keeps its
+  schedule, star, and AI chat. If cards would be dropped, you are asked first.
+- Updating a pack goes back to the old version if the new one arrives damaged.
+- Updating a pack no longer takes one image question for another, and survives
+  a power cut half way; so does deleting one.
 - Choice cards with all options in one field: the right answer no longer moves
   when it is a number that is also an option's text, or when an image of an
   option is missing. Convert such decks again.
-- Updating a pack no longer takes one image question for another, and survives
-  a power cut half way; so does deleting one.
+- Formulas in choice cards no longer decide the answer by mistake: an `A` in
+  `\(A=\pi r^2\)` is no option A, the 2 of `\(x^2\)` no second option, and the
+  bars of `\(||x||\)` separate nothing. Convert such decks again.
+- Choosing another file while the browser page converts no longer mixes the two.
+- A failed import leaves nothing half-copied, and says why in plain words.
+- Deleting a pack while it is being studied no longer brings its progress back.
 - The browser page deletes the pack you tapped even if another has the same file
   name, and ends a study session that is open on it.
 - Packs with Chinese names no longer share their AI chats.
 - The Python converter's zip no longer contains images of an earlier export.
+
+### Screens and speed
+
 - Screens and wording on the Kindle:
   - **Study more** goes on with cards you have not learned; it used to start
     with the ones you had just finished.
@@ -87,6 +95,15 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   - "Today's goal reached" appears only when it is.
   - The keyboard no longer covers **Save** in the AI settings (the system prompt
     is set on the browser page).
+- Cards you have not touched are no longer written to the settings file, and
+  those from earlier versions leave it. With 8,000 cards a Kindle stood still
+  for 5 seconds at every tenth rating. Packs also open much faster.
+- The browser page is redrawn: each tab fits a phone's screen, and the send button
+  stays in reach.
+- Closing a card, or tapping beside a window, leads back to the deck or the pack
+  list, no longer out of Kindle Anki.
+- A question so long that it would push the answer off the screen comes after it.
+- Typing an answer starts in Pinyin when the answer is Chinese.
 
 ## 0.2.0 — 2026-10-20
 
