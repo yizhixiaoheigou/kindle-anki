@@ -131,7 +131,8 @@ The one current hand-off. Rewrite it in place; history goes to
     disconnect. Checked in KOReader's Linux build at 600×800 with the engine,
     Anki's own sync server and real Chrome: wrong code, wrong password, empty
     account, cancelling on the Kindle, a sync refused while a card is open, and
-    the reviews on the server. Not tried on a Kindle yet. Pairing with
+    the reviews on the server. On `main` and on the owner's Kindle since
+    2026-12-24 (loads without errors); not used there by hand yet. Pairing with
     the add-on is still typed on the Kindle.
   - Checked: 11 tests against Anki's own sync server, among them the same
     collection as the add-on after late reviews with SM-2 and FSRS, and the
@@ -141,7 +142,10 @@ The one current hand-off. Rewrite it in place; history goes to
     KOReader's Linux build.
   - Not checked: the real AnkiWeb, on purpose; the plugin's part on a real
     Kindle; firmware with hard-float (5.16.3 and later).
-  - With USB networking on, the owner's Kindle has no route to the internet.
+  - With USB networking on, the owner's Kindle has no route to the internet:
+    Wi-Fi is up (`cmState` CONNECTED_LOCAL), but there is no default route. The
+    first login to AnkiWeb, tried there on 2026-12-24, ended for that reason
+    with `ankiweb_unreachable`. Whether unplugging is enough is not known yet.
   - To release: `dist/kindle-anki-engine-kindle`, then
     `packaging/make_release_zips.sh` packs it as its own zip.
 - Known limit, phone app only: AnkiDroid does not tell other apps a card's
