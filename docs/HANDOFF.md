@@ -12,7 +12,7 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-24.
 | | State |
 |---|---|
 | GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under "Unreleased" in the changelog is missing there, all of Anki sync included |
-| Gitea `main` (`origin`, private hub) | `77a0c13`: all work since 0.2.0, merged with the owner's OK |
+| Gitea `main` (`origin`, private hub) | `282c0ff`: all work since 0.2.0, merged with the owner's OK |
 | The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `77a0c13`; the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
 | The owner's Mac, Windows PC, NAS | no add-on installed; the NAS has a stopped trial container with an older add-on and no data |
 | ESP32 firmware | put aside by the owner on 2026-12-24, on the local branch `esp32-firmware` only; its own hand-off is there |
@@ -47,7 +47,9 @@ build the app or the engine.
 Each step needs the owner's go-ahead. Proposed to them on 2026-12-24, no answer
 yet: prepare the next release first.
 
-1. **Release.** Raise the plugin's version; build the engine and
+1. **Release.** README already describes the next release and its files, so it goes
+   to GitHub together with them, not before; GitHub's one-line description needs
+   sync in it too. Raise the plugin's version; build the engine and
    `make_release_zips.sh`. Create the Android signing key and keep it in two
    places outside the repository: every later version needs the same key. Publish
    the container image (`packaging/README.md`), then drop `--build` from
@@ -107,8 +109,8 @@ those people).
 - `deepseek-flash`, the owner's choice as default model, was not checked against
   DeepSeek's list.
 - The browser page, the offline converter and the Tk app are in Chinese only.
-- README's Kindle photos show the screens before the redesign; the owner declined
-  new ones for now.
+- Nothing uses `screenshots/kindle-*.jpg`, `web-*.jpg` and `converter-*.jpg` any
+  more: old designs, to delete with the owner's OK.
 
 ## Working on it
 
