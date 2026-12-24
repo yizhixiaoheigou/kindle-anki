@@ -1,6 +1,6 @@
 #!/usr/bin/env lua
 -- Whole decks on the Kindle, fetched from the real add-on and studied offline.
---   lua run_anki_whole.lua <dir> <host:port> <code> <deck>
+--   lua run_anki_whole.lua <dir> <host:port> <code> <deck> <a picture in Anki's folder>
 -- Driven by tests/test_kindle_anki_addon.py, which then looks at Anki.
 io.stdout:setvbuf("line")
 local root = (arg[0]):match("^(.*)/tests/lua_harness/[^/]+$") or "."
@@ -129,6 +129,37 @@ write(AnkiSync.DIR .. "/all-" .. deck_id .. ".json", "cut\n{\"cards\":[[")
 check("a damaged deck is left out, not a crash", #sync:list() == 0)
 sync:sync()
 check("and the next sync brings it back", #sync:list() == 1 and sync:ready_count(sync:list()[1]) == 7)
+
+-- A picture replaced in Anki under its old name, and a Kindle that is full.
+local function pictures()
+    local handle = io.popen("ls '" .. AnkiSync.DIR .. "/media'")
+    local listed = handle:read("*a")
+    handle:close()
+    return listed
+end
+sync:sync()
+fetch_all()
+local old = pictures()
+write(arg[5], read(arg[5]) .. "new")
+sync:sync()
+local open_file = io.open
+io.open = function(path, mode)
+    if not path:find("/media/.*%.tmp$") then return open_file(path, mode) end
+    return { write = function() return true end, close = function() return nil, "No space left on device" end }
+end
+step = sync:fetch_more()
+while step.ok and not step.done do step = sync:fetch_more(step) end
+check("a full Kindle is said, and no half picture is kept", not step.ok and step.error == "storage" and not pictures():find("tmp"))
+io.open = open_file
+sync:sync()
+fetch_all()
+local new = pictures()
+check("a replaced picture is fetched again, and the old one goes", new ~= old and new:match("^%S+\n$") ~= nil
+    and read(AnkiSync.DIR .. "/media/" .. new:sub(1, -2)):sub(-3) == "new")
+write(AnkiSync.DIR .. "/media/" .. new:sub(1, -2), "")
+sync:sync()
+fetch_all()
+check("so is one a power cut emptied", #read(AnkiSync.DIR .. "/media/" .. new:sub(1, -2)) > 0)
 
 sync:disconnect()
 check("disconnecting removes all of it", #sync:list() == 0 and read(AnkiSync.DIR .. "/cards-1.idx") == nil

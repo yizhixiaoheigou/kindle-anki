@@ -41,9 +41,8 @@ sends nothing anywhere.
    the deck read from the file; this name labels the pack on the Kindle and
    names the zip.
 3. Tap **正面** / **背面** on the fields you want. The preview shows the first
-   note as the Kindle will. A recognised note type starts with its usual
-   fields ticked; for any other the back starts as a field named like an
-   answer (解释, 释义, Answer, Meaning…) or else the first field with text.
+   note as the Kindle will. Nothing is ticked beforehand: every note type needs
+   at least one field on each side.
 4. Tap **转换并下载 .zip**. You get `name.kindle-anki.zip`.
 5. Copy that zip onto the Kindle over USB (any folder), then on the Kindle
    use **Tools → Kindle Anki → Import packs → A file already on this Kindle**.
@@ -262,7 +261,8 @@ connect again**, enter the new address, and leave the code empty.
   those in Anki. Text is plain, as with imported packs.
 - Formulas (`\(…\)`, `\[…\]`) are shown in plain characters with raised and
   lowered text, such as f<sub>ck</sub> ≥ 20. Fractions are written `(a + b)/c`,
-  roots `√(…)`, and formulas of several lines line by line.
+  roots `√(…)`, and formulas of several lines line by line. What has no such
+  character is named: `vec(AB)`, `overline(A + B)`.
 - **Disconnect** removes the synced decks from the Kindle, not from Anki. It warns when
   reviews have not been sent.
 - To shut a lost Kindle out: **Tools → Kindle Anki Sync… → Remove selected

@@ -256,9 +256,64 @@ FORMULAS = [
     (r"\(\begin{aligned}a &= b\\&= c\end{aligned}\)", "a = b\n= c"),
     (r"由\[E=mc^2\]得 [$]\beta[/$]，[$$]\pi[/$$]，[latex]\mu[/latex]", "由 E = mc² 得 β，π，μ"),
     (r"\({{{a\)，\(b}}\)，\(\unknown{x}\)，\(\)", "a，b，unknownx，"),
-    ("\\(" + "{" * 40 + "\\)", "\\(" + "{" * 40 + "\\)"),
+    # Different formulas must not read alike.
+    (r"\(\frac{x−y}{z}\)，\(\frac{x&minus;y}{z}\)，\(x-\frac{y}{z}\)", "(x - y)/z，(x - y)/z，x - y/z"),
+    (r"\(2\sqrt[3]{x}\)，\(2^3\sqrt{x}\)，\(1+\sqrt[3]{x}\)", "2(³√x)，2³√x，1 + ³√x"),
+    (r"\(\overline{A+B}\)，\(\overline{AB}\)，\(\overline{A}+B\)", "overline(A + B)，A\u0305B\u0305，\u0100 + B"),
+    (r"\(\vec{AB}\)，\(|\overrightarrow{AB}|\)，\(\widehat{ABC}\)", "vec(AB)，|vec(AB)|，hat(ABC)"),
+    (r"\(\frac{a}{b}!\)，\(\frac{A \cup B}{C}\)", "(a/b)!，(A∪B)/C"),
+    (r"\(1 &leq; x &le; 3\)，\(\frac{x&plus;y}{z}\)，\(a&amp;b\)，\(5 &nosuchname; 6\)", "1 ≤ x ≤ 3，(x + y)/z，ab，5&nosuchname;6"),
+    # Nested beyond reading, or too long: as it is.
+    *((formula, formula) for formula in (
+        "\\(" + "{" * 70 + "\\)", "\\(" + "^" * 600 + "x\\)", "\\(" + "\\sqrt" * 260 + " x\\)",
+        "\\(" + "a+" * 6000 + "b\\)", "\\(" * 9000,
+    )),
     (r"C:\(new)，\(没有结尾", r"C:\(new)，\(没有结尾"),
 ]
+
+
+# Question and answer, and the options that are right; None: no choice card.
+# What is right here is written down, not taken from either converter.
+LETTERED = [
+    (r"圆的面积？<br>A. \(\pi r\)<br>B. \(\pi r^2\)", answer, correct) for answer, correct in [
+        ("B", [1]), (r"B. \(\pi r^2\)", [1]), (r"A \(\pi r\)", [0]), ("A、B", [0, 1]),
+        (r"\(A=\pi r^2\)", None), (r"\[A=\pi r^2\]", None), ("A = πr²", None), (r"\(B\)", None),
+        (r"[latex]A[/latex] 是面积", None),
+    ]
+] + [(r"选<br>\(A. x\)<br>\(B. y\)", "B", None)]
+# The answer field, the option fields (or the one that holds them all), and
+# the positions of the right ones.
+NAMED_OPTIONS = [
+    (r"\(x^2\)", [r"\(x\)", r"\(x^3\)", r"\(x^2\)"], [2]),
+    (r"\(x^2\)", [r"\(x\)", "甲", r"\(x^3\)"], []),
+    (r"\(x^2\), \(x\)", [r"\(x\)", r"\(x^3\)", r"\(x^2\)"], [0, 2]),
+    (r"\(a, b\)、\(x\)", [r"\(x\)", "甲", r"\(a, b\)"], [0, 2]),
+    (r"B. \(x_1\)", ["甲", r"\(x_1\)", "丙"], [1]),
+    (r"\(B\)", ["甲", "乙"], [1]),
+    (r"\(2\)", ["甲", "乙"], []),
+    ("2", r"\(||x||\)||\(x^2\)", [1]),
+    (r"\(x^2\)", r"\(||x||\)||\(x^2\)||\(x\)", [1]),
+    ("H<sub>2</sub>O", ["CO", "甲", "H<sub>2</sub>O"], [2]),
+    ("1/2", ["1", "2", "1/2"], [2]),
+    ("a &lt; b", ["甲", "a &lt; b"], [1]),
+    ("X", ["x", "X"], [1]),
+    ("A,C", ["甲", "乙", "丙"], [0, 2]),
+    ("ACD", ["甲", "乙", "丙", "丁"], [0, 2, 3]),
+    ("第2项", ["甲", "乙"], [1]),
+]
+# What a cloze hides (number 1).
+HIDDEN = [
+    (r"已知 \(f(x)={{c1::\frac{a}{b} }}\)", ["a/b"]),
+    (r"{{c1::\(x^2\)}} 与 {{c2::a{{c1::b}}}}", ["x²", "b"]),
+    (r"\[{{c2::x}}={{c1::\sqrt{2}::提示}}\] <b>{{c1::甲<br>乙}}</b>", ["√2", "甲\n乙"]),
+    ("{{c2::甲}}", []),
+]
+
+
+def named_options(answer: str, options: list[str] | str) -> list[int]:
+    packed = isinstance(options, str)
+    sources = converter._packed_option_parts(options) if packed else options
+    return converter._correct_indices(answer, [converter._clean(source) for source in sources], packed)
 
 
 # A question with its options in one field; bold is left out, it could be the answer.
@@ -275,7 +330,7 @@ OPTIONS_MARKED = [
 
 def option_card(question: str, answer: str) -> dict:
     front, back = converter._clean(question), converter._clean(answer)
-    question_text, options, correct = converter._embedded_choice(front, back)
+    question_text, options, correct = converter._embedded_choice(front, back, [question], [answer])
     card = {"front": question_text, "back": back, "options": options, "correct_indices": correct}
     converter._add_marks(card, [question], [answer], front)
     return card
@@ -295,6 +350,21 @@ class KindlePackTests(unittest.TestCase):
         for source, text in FORMULAS:
             with self.subTest(source=source):
                 self.assertEqual(converter._clean(source), text)
+
+    def test_letters_and_numbers_in_formulas_name_no_option(self) -> None:
+        for question, answer, expected in LETTERED:
+            with self.subTest(answer=answer):
+                found = converter._embedded_choice(
+                    converter._clean(question), converter._clean(answer), [question], [answer])
+                self.assertEqual(found and found[2], expected)
+        for answer, options, positions in NAMED_OPTIONS:
+            with self.subTest(answer=answer, options=options):
+                self.assertEqual(named_options(answer, options), positions)
+
+    def test_a_cloze_in_a_formula_expects_what_the_back_shows(self) -> None:
+        for source, expected in HIDDEN:
+            with self.subTest(source=source):
+                self.assertEqual(converter._expected_answers(source, 1), expected)
 
     def test_raised_and_lowered_parts_of_options(self) -> None:
         for question, answer, expected in OPTIONS_MARKED:

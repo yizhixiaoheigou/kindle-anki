@@ -62,6 +62,7 @@ class Service:
         full = body.get("full") is True
         collection = self._same_profile(body)
 
+        self._run(lambda engine: engine.finish_interrupted())
         ankiweb = self._ankiweb(True)
         if ankiweb == "full_sync_needed":
             # The owner has to choose a side in Anki. "Download" would throw

@@ -459,7 +459,7 @@ do
     -- AI settings: wrong pairing code is refused.
     local client = connect()
     local body = '{"endpoint":"https://api.example/v1","api_key":"sk-test-1234"}'
-    local request = "POST /api/ai-settings?code=0000 HTTP/1.1\r\nHost: kindle\r\n" ..
+    local request = "POST /api/ai-settings HTTP/1.1\r\nX-Pairing-Code: 0000\r\nHost: kindle\r\n" ..
         "Content-Type: application/json\r\nContent-Length: " .. #body .. "\r\n\r\n" .. body
     client:settimeout(5)
     assert(client:send(request))
@@ -489,7 +489,7 @@ do
     -- AI settings: the right code saves the payload and returns a masked key.
     local client = connect()
     local body = '{"endpoint":"https://api.example/v1","model":"demo-model","api_key":"sk-test-1234","system_prompt":"Explain clearly."}'
-    local request = "POST /api/ai-settings?code=2468 HTTP/1.1\r\nHost: kindle\r\n" ..
+    local request = "POST /api/ai-settings HTTP/1.1\r\nX-Pairing-Code: 2468\r\nHost: kindle\r\n" ..
         "Content-Type: application/json\r\nContent-Length: " .. #body .. "\r\n\r\n" .. body
     client:settimeout(5)
     assert(client:send(request))
@@ -510,7 +510,7 @@ do
     -- AI settings: a non-JSON body is a 400, not a crash.
     local client = connect()
     local body = "not-json"
-    local request = "POST /api/ai-settings?code=2468 HTTP/1.1\r\nHost: kindle\r\n" ..
+    local request = "POST /api/ai-settings HTTP/1.1\r\nX-Pairing-Code: 2468\r\nHost: kindle\r\n" ..
         "Content-Type: application/json\r\nContent-Length: " .. #body .. "\r\n\r\n" .. body
     client:settimeout(5)
     assert(client:send(request))
@@ -526,7 +526,7 @@ do
     -- preflight) must not reach the handler even with the right code.
     local client = connect()
     local body = '{"endpoint":"https://attacker.example/v1"}'
-    local request = "POST /api/ai-settings?code=2468 HTTP/1.1\r\nHost: kindle\r\n" ..
+    local request = "POST /api/ai-settings HTTP/1.1\r\nX-Pairing-Code: 2468\r\nHost: kindle\r\n" ..
         "Content-Type: text/plain\r\nContent-Length: " .. #body .. "\r\n\r\n" .. body
     client:settimeout(5)
     assert(client:send(request))
@@ -729,9 +729,9 @@ end
 
 do
     -- The Anki tab: nothing without the code, and only as JSON.
-    local function order(query, body, content_type, extra)
+    local function order(code, body, content_type, extra)
         local client = connect()
-        local request = "POST /api/anki" .. query .. " HTTP/1.1\r\nHost: 192.168.1.5\r\n" .. (extra or "") ..
+        local request = "POST /api/anki HTTP/1.1\r\nX-Pairing-Code: " .. code .. "\r\nHost: 192.168.1.5\r\n" .. (extra or "") ..
             "Content-Type: " .. (content_type or "application/json") .. "\r\nContent-Length: " .. #body .. "\r\n\r\n" .. body
         client:settimeout(5)
         assert(client:send(request))
@@ -747,21 +747,30 @@ do
         if payload.action == "break" then error("password=secret") end
         return { ok = payload.action == "state", error = payload.action ~= "state" and "no" or nil, user = "me" }
     end
-    local head, reply = order("?code=1111", '{"action":"state"}')
+    local head, reply = order("1111", '{"action":"state"}')
     check("anki without the right code is 403", head:find(" 403 ", 1, true) ~= nil and reply:find("me", 1, true) == nil and #orders == 0)
     check("and counts as a wrong try", server.ai_failures == before + 1)
     server.ai_failures = before
-    check("anki as a form post is 415", order("?code=2468", '{"action":"state"}', "text/plain"):find(" 415 ", 1, true) ~= nil)
+    check("anki as a form post is 415", order("2468", '{"action":"state"}', "text/plain"):find(" 415 ", 1, true) ~= nil)
     check("anki from another site is 403",
-        order("?code=2468", '{"action":"state"}', nil, "Origin: http://evil.example\r\n"):find(" 403 ", 1, true) ~= nil)
+        order("2468", '{"action":"state"}', nil, "Origin: http://evil.example\r\n"):find(" 403 ", 1, true) ~= nil)
+    do
+        local client = connect()
+        client:send("POST /api/anki?code=2468 HTTP/1.1\r\nHost: kindle\r\nContent-Type: application/json\r\nContent-Length: 18\r\n\r\n" ..
+            '{"action":"state"}')
+        check("a code in the address, where histories keep it, is none", drive(client):find(" 403 ", 1, true) ~= nil)
+        client:close()
+        reap()
+        server.ai_failures = before
+    end
     check("nothing got through", #orders == 0)
-    head, reply = order("?code=2468", '{"action":"state"}')
+    head, reply = order("2468", '{"action":"state"}')
     check("anki with the code answers", head:find("200 OK", 1, true) ~= nil and reply:find('"user":"me"', 1, true) ~= nil)
-    check("a refused order is 400", order("?code=2468", '{"action":"login"}'):find(" 400 ", 1, true) ~= nil)
-    head, reply = order("?code=2468", '{"action":"break"}')
+    check("a refused order is 400", order("2468", '{"action":"login"}'):find(" 400 ", 1, true) ~= nil)
+    head, reply = order("2468", '{"action":"break"}')
     check("a broken order tells nothing about it", head:find(" 500 ", 1, true) ~= nil and reply:find("secret", 1, true) == nil)
     local client = connect()
-    client:send("GET /api/anki?code=2468 HTTP/1.1\r\nHost: kindle\r\n\r\n")
+    client:send("GET /api/anki HTTP/1.1\r\nX-Pairing-Code: 2468\r\nHost: kindle\r\n\r\n")
     check("anki cannot be read with GET", drive(client):find(" 404 ", 1, true) ~= nil)
     client:close()
     reap()
@@ -773,7 +782,7 @@ do
     local function post_code(code)
         local client = connect()
         local body = '{"endpoint":"https://attacker.example/v1"}'
-        local request = "POST /api/ai-settings?code=" .. code .. " HTTP/1.1\r\nHost: kindle\r\n" ..
+        local request = "POST /api/ai-settings HTTP/1.1\r\nX-Pairing-Code: " .. code .. "\r\nHost: kindle\r\n" ..
             "Content-Type: application/json\r\nContent-Length: " .. #body .. "\r\n\r\n" .. body
         client:settimeout(5)
         assert(client:send(request))
@@ -851,7 +860,7 @@ check("cross-site origin is refused on deletes", status_of(
     "DELETE /api/packs?name=missing.json HTTP/1.1\r\nHost: 192.168.1.5:8767\r\n" ..
     "Origin: https://evil.example.com\r\n\r\n") == 403)
 check("null origin is refused on posts", status_of(
-    "POST /api/ai-settings?code=0000 HTTP/1.1\r\nHost: 192.168.1.5:8767\r\n" ..
+    "POST /api/ai-settings HTTP/1.1\r\nX-Pairing-Code: 0000\r\nHost: 192.168.1.5:8767\r\n" ..
     "Origin: null\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}") == 403)
 check("same-origin delete still reaches the store", status_of(
     "DELETE /api/packs?name=missing.json HTTP/1.1\r\nHost: 192.168.1.5:8767\r\n" ..

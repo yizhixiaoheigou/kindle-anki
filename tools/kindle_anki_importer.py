@@ -39,6 +39,7 @@ from kindle_apkg import (
     MAX_MARKS,
     text_marks,
 )
+from kindle_math import formula_spans, has_formula, replace_formulas
 from kindle_cards import (
     FORMAT_NAME,
     FORMAT_VERSION,
@@ -85,9 +86,9 @@ _EMBEDDED_OPTION = re.compile(
     r"^\s*([A-Z])\s*[\.．、:：]\s*(.+?)\s*$", re.MULTILINE
 )
 # Answer labels at the start of the back ("A", "A、C", "B. ..."), but not an
-# English sentence that starts with "A" ("A good plan").
+# English sentence that starts with "A" ("A good plan"), nor "A = πr²".
 _ANSWER_LABELS = re.compile(
-    r"^\s*([A-Z](?:\s*[,，、/]\s*[A-Z])*)(?![^\S\n]+[a-z]{2,}(?:[\s,.;:!?'’-]|$))\s*[\.．、:：]?\s*(?:\s|$)"
+    r"^\s*([A-Z](?:\s*[,，、/]\s*[A-Z])*)(?!\s*[=<>≤≥≠≈≡+×÷∈∝])(?![^\S\n]+[a-z]{2,}(?:[\s,.;:!?'’-]|$))\s*[\.．、:：]?\s*(?:\s|$)"
 )
 # One cloze deletion with no nested "{{" or "}}" inside, so repeated passes
 # resolve nested clozes from the innermost out.
@@ -253,6 +254,39 @@ def _render_cloze(value: str, number: int, reveal: bool) -> tuple[str, list[str]
     return value, answers
 
 
+# Around a cloze's answer while its surroundings are looked at.
+_ANSWER_STARTS, _ANSWER_ENDS = "\ue000", "\ue001"
+
+
+def _expected_answers(value: str, number: int) -> list[str]:
+    """What cloze ``number`` hides, as text. Part of a formula is read as a
+    formula, like on the back."""
+
+    def replace(match: re.Match[str]) -> str:
+        answer = match.group(2)
+        return answer if int(match.group(1)) != number else _ANSWER_STARTS + answer + _ANSWER_ENDS
+
+    previous = None
+    while previous != value:
+        previous = value
+        value = _CLOZE.sub(replace, value)
+    spans = formula_spans(value)
+    found: list[str] = []
+    starts: list[int] = []
+    for match in re.finditer("[" + _ANSWER_STARTS + _ANSWER_ENDS + "]", value):
+        if match.group(0) == _ANSWER_STARTS:
+            starts.append(match.end())
+        elif starts:
+            start = starts.pop()
+            answer = re.sub("[" + _ANSWER_STARTS + _ANSWER_ENDS + "]", "", value[start:match.start()])
+            if any(first < start and match.end() <= end for first, end, _ in spans):
+                answer = "\\(" + answer + "\\)"
+            text = _clean(answer)
+            if text:
+                found.append(text.strip())
+    return found
+
+
 def _cloze_card(
     fields: list[str], model: KindleModel, number: int
 ) -> tuple[list[str], list[str], str, str, list[str]] | str:
@@ -261,12 +295,14 @@ def _cloze_card(
     raw_front_parts: list[str] = []
     raw_back_parts: list[str] = []
     answers: list[str] = []
+    expected: list[str] = []
     for index in model.front_indexes:
         hidden, found = _render_cloze(_field(fields, index), number, reveal=False)
         revealed, _ = _render_cloze(_field(fields, index), number, reveal=True)
         raw_front_parts.append(hidden)
         raw_back_parts.append(revealed)
         answers.extend(found)
+        expected.extend(_expected_answers(_field(fields, index), number))
     if not answers:
         return "cloze_not_found"
     if any(html.unescape(answer).strip().startswith(_IMAGE_OCCLUSION) for answer in answers):
@@ -277,8 +313,7 @@ def _cloze_card(
     if extra:
         back_parts.append(extra)
     raw_back_parts.extend(_field(fields, index) for index in model.back_indexes)
-    expected = list(dict.fromkeys(text for text in (_clean(answer) for answer in answers) if text))
-    return raw_front_parts, raw_back_parts, front, "\n".join(back_parts), expected
+    return raw_front_parts, raw_back_parts, front, "\n".join(back_parts), list(dict.fromkeys(expected))
 
 
 def _models(
@@ -677,7 +712,30 @@ def _split_inline_options(text: str) -> str:
     return "\n".join(lines)
 
 
-def _embedded_choice(front: str, back: str) -> tuple[str, list[str], list[int]] | None:
+_A_FORMULA = "\ufffc"
+
+
+def _embedded_choice(
+    front: str, back: str, front_sources: list[str], back_sources: list[str]
+) -> tuple[str, list[str], list[int]] | None:
+    """The question, options and right ones of a card that has them in its
+    text. The sources are the HTML of both sides: a letter inside a formula
+    names no option."""
+
+    found = _lettered_choice(front, back)
+    if not found or not any(has_formula(source) for source in [*front_sources, *back_sources]):
+        return found
+    without = _lettered_choice(*(
+        "\n".join(filter(None, (
+            _clean(replace_formulas(source, lambda *_: _A_FORMULA)) for source in sources)))
+        for sources in (front_sources, back_sources)
+    ))
+    if not without or len(without[1]) != len(found[1]) or without[2] != found[2]:
+        return None
+    return found
+
+
+def _lettered_choice(front: str, back: str) -> tuple[str, list[str], list[int]] | None:
     front = _split_inline_options(front)
     matches = list(_EMBEDDED_OPTION.finditer(front))
     if len(matches) < 2 or matches[0].group(1) != "A":
@@ -713,6 +771,8 @@ def _option_label(index: int) -> str:
     return label
 
 
+_SEPARATORS = re.compile(r"[,，;；/、\s]+")
+_LABELS = re.compile(r"[A-Z](?:[,，、/\s]*[A-Z])*")
 _POSITIONS = re.compile(r"[0-9]+(?:[\s|,，;；/、]+[0-9]+)*")
 
 
@@ -721,34 +781,57 @@ def _correct_indices(raw: str, options: list[str | None], packed: bool = False) 
     left blank: it keeps its place, but nothing refers to it. ``packed``: the
     options come from one ``||`` field, where numbers are positions."""
 
-    value = re.sub(r"<[^>]+>", " ", raw or "").strip()
-    upper = value.upper()
+    raw = raw or ""
+    value = re.sub(r"<[^>]+>", " ", raw).strip()
     if packed and _POSITIONS.fullmatch(value):
         # Before the texts: of 2||4||6||8, answer 2 is the second one, 4.
         positions = sorted({int(number) - 1 for number in re.findall(r"[0-9]+", value)})
         if all(0 <= index < len(options) and options[index] is not None for index in positions):
             return positions
 
-    # Some decks encode the answer as the option text (for example ``A,E``)
-    # rather than as the option labels.  Check delimited tokens first so that
-    # a five-option deck can use values that happen to be letters too.
-    option_by_text = {
-        re.sub(r"\s+", "", option).casefold(): index
-        for index, option in enumerate(options) if option
-    }
-    tokens = [token for token in re.split(r"[,，;；/、\s]+", value) if token]
-    token_matches = [
-        option_by_text[re.sub(r"\s+", "", token).casefold()]
-        for token in tokens
-        if re.sub(r"\s+", "", token).casefold() in option_by_text
-    ]
-    if token_matches and len(token_matches) == len(tokens):
-        return sorted(set(token_matches))
-    normalized = re.sub(r"\s+", "", value).casefold()
-    for index, option in enumerate(options):
-        if option and normalized == re.sub(r"\s+", "", option).casefold():
-            return [index]
+    # Some decks give the option's text (for example ``A,E``) rather than its
+    # label. Check that first: options can be letters too.
+    texts = [(re.sub(r"\s+", "", option), index) for index, option in enumerate(options) if option]
 
+    def named(text: str) -> int | None:
+        text = re.sub(r"\s+", "", text)
+        for option, index in texts:
+            if option == text:
+                return index
+        return next((index for option, index in texts if option.casefold() == text.casefold()), None)
+
+    formulas: list[str] = []
+
+    def numbered(start: int, end: int, _kind: str) -> str:
+        formulas.append(_clean(raw[start:end]) or "")
+        return chr(0xE000 + min(len(formulas), 6000) - 1)
+
+    # Read like the options are, and as it is written. A formula is one word.
+    shown = _clean(replace_formulas(raw, numbered)) or ""
+    if formulas:
+        shown_words = [
+            re.sub("[\ue000-\uf76f]", lambda match: formulas[ord(match.group(0)) - 0xE000]
+                   if ord(match.group(0)) - 0xE000 < len(formulas) else "", token)
+            for token in _SEPARATORS.split(shown)
+        ]
+        shown = _clean(raw) or ""
+    else:
+        shown_words = _SEPARATORS.split(shown)
+    for text, words in ((shown, shown_words), (value, _SEPARATORS.split(value))):
+        whole = named(text) if text else None
+        if whole is not None:
+            return [whole]
+        matches = [named(word) for word in words if word]
+        if matches and None not in matches:
+            return sorted({index for index in matches if index is not None})
+
+    # Labels and positions, but none from inside a formula, unless it is
+    # nothing else.
+    if formulas:
+        value = re.sub(r"<[^>]+>", " ", replace_formulas(raw, lambda *_: _A_FORMULA)).strip()
+        if _LABELS.fullmatch(shown):
+            value = shown
+    upper = value.upper()
     # Run-together labels ("ACD") only when short and every letter is an
     # option, so a word such as "MITOCHONDRIA" is not read as labels.
     condensed = upper.replace(" ", "")
@@ -776,7 +859,16 @@ def _packed_option_parts(raw: str) -> list[str]:
     """The options with their places: an empty one counts as well."""
 
     text = re.sub(r"<br\s*/?>", "\n", raw or "", flags=re.I)
-    return [part.strip() for part in re.split(r"\|\|", text)]
+    # A norm in a formula, \\(||x||\\), separates nothing.
+    parts = [""]
+    cursor = 0
+    for start, end, _ in [*formula_spans(text), (len(text), len(text), "")]:
+        first, *others = text[cursor:start].split("||")
+        parts[-1] += first
+        parts += others
+        parts[-1] += text[start:end]
+        cursor = end
+    return [part.strip() for part in parts]
 
 
 def _packed_options(raw: str) -> list[str]:
@@ -1044,7 +1136,7 @@ def convert_card(
             return "empty_front"
         if not back and not back_images:
             return "empty_back"
-        embedded = _embedded_choice(front, back)
+        embedded = _embedded_choice(front, back, front_sources, back_sources)
         if embedded:
             question, options, correct = embedded
             options_from = front

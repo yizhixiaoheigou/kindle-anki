@@ -43,80 +43,298 @@
     }
 
     // ------------------------------------------------------------------
-    // Character references (html.unescape subset)
+    // Character references (html.unescape)
     // ------------------------------------------------------------------
 
-    var ENTITIES = {
-        amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: "\u00a0",
-        iexcl: "\u00a1", cent: "\u00a2", pound: "\u00a3", curren: "\u00a4",
-        yen: "\u00a5", brvbar: "\u00a6", sect: "\u00a7", uml: "\u00a8",
-        copy: "\u00a9", ordf: "\u00aa", laquo: "\u00ab", not: "\u00ac",
-        shy: "\u00ad", reg: "\u00ae", macr: "\u00af", deg: "\u00b0",
-        plusmn: "\u00b1", sup2: "\u00b2", sup3: "\u00b3", acute: "\u00b4",
-        micro: "\u00b5", para: "\u00b6", middot: "\u00b7", cedil: "\u00b8",
-        sup1: "\u00b9", ordm: "\u00ba", raquo: "\u00bb", frac14: "\u00bc",
-        frac12: "\u00bd", frac34: "\u00be", iquest: "\u00bf",
-        Agrave: "\u00c0", Aacute: "\u00c1", Acirc: "\u00c2", Atilde: "\u00c3",
-        Auml: "\u00c4", Aring: "\u00c5", AElig: "\u00c6", Ccedil: "\u00c7",
-        Egrave: "\u00c8", Eacute: "\u00c9", Ecirc: "\u00ca", Euml: "\u00cb",
-        Igrave: "\u00cc", Iacute: "\u00cd", Icirc: "\u00ce", Iuml: "\u00cf",
-        ETH: "\u00d0", Ntilde: "\u00d1", Ograve: "\u00d2", Oacute: "\u00d3",
-        Ocirc: "\u00d4", Otilde: "\u00d5", Ouml: "\u00d6", times: "\u00d7",
-        Oslash: "\u00d8", Ugrave: "\u00d9", Uacute: "\u00da", Ucirc: "\u00db",
-        Uuml: "\u00dc", Yacute: "\u00dd", THORN: "\u00de", szlig: "\u00df",
-        agrave: "\u00e0", aacute: "\u00e1", acirc: "\u00e2", atilde: "\u00e3",
-        auml: "\u00e4", aring: "\u00e5", aelig: "\u00e6", ccedil: "\u00e7",
-        egrave: "\u00e8", eacute: "\u00e9", ecirc: "\u00ea", euml: "\u00eb",
-        igrave: "\u00ec", iacute: "\u00ed", icirc: "\u00ee", iuml: "\u00ef",
-        eth: "\u00f0", ntilde: "\u00f1", ograve: "\u00f2", oacute: "\u00f3",
-        ocirc: "\u00f4", otilde: "\u00f5", ouml: "\u00f6", divide: "\u00f7",
-        oslash: "\u00f8", ugrave: "\u00f9", uacute: "\u00fa", ucirc: "\u00fb",
-        uuml: "\u00fc", yacute: "\u00fd", thorn: "\u00fe", yuml: "\u00ff",
-        OElig: "\u0152", oelig: "\u0153", Scaron: "\u0160", scaron: "\u0161",
-        Yuml: "\u0178", fnof: "\u0192", circ: "\u02c6", tilde: "\u02dc",
-        ensp: "\u2002", emsp: "\u2003", thinsp: "\u2009", zwnj: "\u200c",
-        zwj: "\u200d", lrm: "\u200e", rlm: "\u200f", ndash: "\u2013",
-        mdash: "\u2014", lsquo: "\u2018", rsquo: "\u2019", sbquo: "\u201a",
-        ldquo: "\u201c", rdquo: "\u201d", bdquo: "\u201e", dagger: "\u2020",
-        Dagger: "\u2021", bull: "\u2022", hellip: "\u2026", permil: "\u2030",
-        prime: "\u2032", Prime: "\u2033", lsaquo: "\u2039", rsaquo: "\u203a",
-        oline: "\u203e", frasl: "\u2044", euro: "\u20ac", image: "\u2111",
-        weierp: "\u2118", real: "\u211c", trade: "\u2122", alefsym: "\u2135",
-        larr: "\u2190", uarr: "\u2191", rarr: "\u2192", darr: "\u2193",
-        harr: "\u2194", crarr: "\u21b5", lArr: "\u21d0", uArr: "\u21d1",
-        rArr: "\u21d2", dArr: "\u21d3", hArr: "\u21d4", forall: "\u2200",
-        part: "\u2202", exist: "\u2203", empty: "\u2205", nabla: "\u2207",
-        isin: "\u2208", notin: "\u2209", ni: "\u220b", prod: "\u220f",
-        sum: "\u2211", minus: "\u2212", lowast: "\u2217", radic: "\u221a",
-        prop: "\u221d", infin: "\u221e", ang: "\u2220", and: "\u2227",
-        or: "\u2228", cap: "\u2229", cup: "\u222a", int: "\u222b",
-        there4: "\u2234", sim: "\u223c", cong: "\u2245", asymp: "\u2248",
-        ne: "\u2260", equiv: "\u2261", le: "\u2264", ge: "\u2265",
-        sub: "\u2282", sup: "\u2283", nsub: "\u2284", sube: "\u2286",
-        supe: "\u2287", oplus: "\u2295", otimes: "\u2297", perp: "\u22a5",
-        sdot: "\u22c5", lceil: "\u2308", rceil: "\u2309", lfloor: "\u230a",
-        rfloor: "\u230b", lang: "\u2329", rang: "\u232a", loz: "\u25ca",
-        spades: "\u2660", clubs: "\u2663", hearts: "\u2665", diams: "\u2666",
-        alpha: "\u03b1", beta: "\u03b2", gamma: "\u03b3", delta: "\u03b4",
-        epsilon: "\u03b5", zeta: "\u03b6", eta: "\u03b7", theta: "\u03b8",
-        iota: "\u03b9", kappa: "\u03ba", lambda: "\u03bb", mu: "\u03bc",
-        nu: "\u03bd", xi: "\u03be", omicron: "\u03bf", pi: "\u03c0",
-        rho: "\u03c1", sigmaf: "\u03c2", sigma: "\u03c3", tau: "\u03c4",
-        upsilon: "\u03c5", phi: "\u03c6", chi: "\u03c7", psi: "\u03c8",
-        omega: "\u03c9", Alpha: "\u0391", Beta: "\u0392", Gamma: "\u0393",
-        Delta: "\u0394", Theta: "\u0398", Lambda: "\u039b", Pi: "\u03a0",
-        Sigma: "\u03a3", Phi: "\u03a6", Psi: "\u03a8", Omega: "\u03a9",
-    };
+    // Every name HTML knows, each after its character's code: the table of
+    // Python's html.entities. Split up when the first one is needed.
+    var ENTITY_NAMES =
+        "9 Tab;a NewLine;21 excl;22 QUOT quot;23 num;24 dollar;25 percnt;26 AMP amp;27 apos;28 lpar;29 rpar;" +
+        "2a ast midast;2b plus;2c comma;2e period;2f sol;3a colon;3b semi;3c LT lt;3c+20d2 nvlt;3d equals;" +
+        "3d+20e5 bne;3e GT gt;3e+20d2 nvgt;3f quest;40 commat;5b lbrack lsqb;5c bsol;5d rbrack rsqb;5e Hat;" +
+        "5f UnderBar lowbar;60 DiacriticalGrave grave;66+6a fjlig;7b lbrace lcub;7c VerticalLine verbar vert;" +
+        "7d rbrace rcub;a0 NonBreakingSpace nbsp;a1 iexcl;a2 cent;a3 pound;a4 curren;a5 yen;a6 brvbar;a7 sect;" +
+        "a8 Dot DoubleDot die uml;a9 COPY copy;aa ordf;ab laquo;ac not;ad shy;ae REG circledR reg;af macr strns;" +
+        "b0 deg;b1 PlusMinus plusmn pm;b2 sup2;b3 sup3;b4 DiacriticalAcute acute;b5 micro;b6 para;" +
+        "b7 CenterDot centerdot middot;b8 Cedilla cedil;b9 sup1;ba ordm;bb raquo;bc frac14;bd frac12 half;" +
+        "be frac34;bf iquest;c0 Agrave;c1 Aacute;c2 Acirc;c3 Atilde;c4 Auml;c5 Aring angst;c6 AElig;c7 Ccedil;" +
+        "c8 Egrave;c9 Eacute;ca Ecirc;cb Euml;cc Igrave;cd Iacute;ce Icirc;cf Iuml;d0 ETH;d1 Ntilde;d2 Ograve;" +
+        "d3 Oacute;d4 Ocirc;d5 Otilde;d6 Ouml;d7 times;d8 Oslash;d9 Ugrave;da Uacute;db Ucirc;dc Uuml;dd Yacute;" +
+        "de THORN;df szlig;e0 agrave;e1 aacute;e2 acirc;e3 atilde;e4 auml;e5 aring;e6 aelig;e7 ccedil;e8 egrave;" +
+        "e9 eacute;ea ecirc;eb euml;ec igrave;ed iacute;ee icirc;ef iuml;f0 eth;f1 ntilde;f2 ograve;f3 oacute;" +
+        "f4 ocirc;f5 otilde;f6 ouml;f7 div divide;f8 oslash;f9 ugrave;fa uacute;fb ucirc;fc uuml;fd yacute;" +
+        "fe thorn;ff yuml;100 Amacr;101 amacr;102 Abreve;103 abreve;104 Aogon;105 aogon;106 Cacute;107 cacute;" +
+        "108 Ccirc;109 ccirc;10a Cdot;10b cdot;10c Ccaron;10d ccaron;10e Dcaron;10f dcaron;110 Dstrok;111 dstrok;" +
+        "112 Emacr;113 emacr;116 Edot;117 edot;118 Eogon;119 eogon;11a Ecaron;11b ecaron;11c Gcirc;11d gcirc;" +
+        "11e Gbreve;11f gbreve;120 Gdot;121 gdot;122 Gcedil;124 Hcirc;125 hcirc;126 Hstrok;127 hstrok;128 Itilde;" +
+        "129 itilde;12a Imacr;12b imacr;12e Iogon;12f iogon;130 Idot;131 imath inodot;132 IJlig;133 ijlig;" +
+        "134 Jcirc;135 jcirc;136 Kcedil;137 kcedil;138 kgreen;139 Lacute;13a lacute;13b Lcedil;13c lcedil;" +
+        "13d Lcaron;13e lcaron;13f Lmidot;140 lmidot;141 Lstrok;142 lstrok;143 Nacute;144 nacute;145 Ncedil;" +
+        "146 ncedil;147 Ncaron;148 ncaron;149 napos;14a ENG;14b eng;14c Omacr;14d omacr;150 Odblac;151 odblac;" +
+        "152 OElig;153 oelig;154 Racute;155 racute;156 Rcedil;157 rcedil;158 Rcaron;159 rcaron;15a Sacute;" +
+        "15b sacute;15c Scirc;15d scirc;15e Scedil;15f scedil;160 Scaron;161 scaron;162 Tcedil;163 tcedil;" +
+        "164 Tcaron;165 tcaron;166 Tstrok;167 tstrok;168 Utilde;169 utilde;16a Umacr;16b umacr;16c Ubreve;" +
+        "16d ubreve;16e Uring;16f uring;170 Udblac;171 udblac;172 Uogon;173 uogon;174 Wcirc;175 wcirc;176 Ycirc;" +
+        "177 ycirc;178 Yuml;179 Zacute;17a zacute;17b Zdot;17c zdot;17d Zcaron;17e zcaron;192 fnof;1b5 imped;" +
+        "1f5 gacute;237 jmath;2c6 circ;2c7 Hacek caron;2d8 Breve breve;2d9 DiacriticalDot dot;2da ring;2db ogon;" +
+        "2dc DiacriticalTilde tilde;2dd DiacriticalDoubleAcute dblac;311 DownBreve;391 Alpha;392 Beta;393 Gamma;" +
+        "394 Delta;395 Epsilon;396 Zeta;397 Eta;398 Theta;399 Iota;39a Kappa;39b Lambda;39c Mu;39d Nu;39e Xi;" +
+        "39f Omicron;3a0 Pi;3a1 Rho;3a3 Sigma;3a4 Tau;3a5 Upsilon;3a6 Phi;3a7 Chi;3a8 Psi;3a9 Omega ohm;" +
+        "3b1 alpha;3b2 beta;3b3 gamma;3b4 delta;3b5 epsi epsilon;3b6 zeta;3b7 eta;3b8 theta;3b9 iota;3ba kappa;" +
+        "3bb lambda;3bc mu;3bd nu;3be xi;3bf omicron;3c0 pi;3c1 rho;3c2 sigmaf sigmav varsigma;3c3 sigma;3c4 tau;" +
+        "3c5 upsi upsilon;3c6 phi;3c7 chi;3c8 psi;3c9 omega;3d1 thetasym thetav vartheta;3d2 Upsi upsih;" +
+        "3d5 phiv straightphi varphi;3d6 piv varpi;3dc Gammad;3dd digamma gammad;3f0 kappav varkappa;" +
+        "3f1 rhov varrho;3f5 epsiv straightepsilon varepsilon;3f6 backepsilon bepsi;401 IOcy;402 DJcy;403 GJcy;" +
+        "404 Jukcy;405 DScy;406 Iukcy;407 YIcy;408 Jsercy;409 LJcy;40a NJcy;40b TSHcy;40c KJcy;40e Ubrcy;" +
+        "40f DZcy;410 Acy;411 Bcy;412 Vcy;413 Gcy;414 Dcy;415 IEcy;416 ZHcy;417 Zcy;418 Icy;419 Jcy;41a Kcy;" +
+        "41b Lcy;41c Mcy;41d Ncy;41e Ocy;41f Pcy;420 Rcy;421 Scy;422 Tcy;423 Ucy;424 Fcy;425 KHcy;426 TScy;" +
+        "427 CHcy;428 SHcy;429 SHCHcy;42a HARDcy;42b Ycy;42c SOFTcy;42d Ecy;42e YUcy;42f YAcy;430 acy;431 bcy;" +
+        "432 vcy;433 gcy;434 dcy;435 iecy;436 zhcy;437 zcy;438 icy;439 jcy;43a kcy;43b lcy;43c mcy;43d ncy;" +
+        "43e ocy;43f pcy;440 rcy;441 scy;442 tcy;443 ucy;444 fcy;445 khcy;446 tscy;447 chcy;448 shcy;449 shchcy;" +
+        "44a hardcy;44b ycy;44c softcy;44d ecy;44e yucy;44f yacy;451 iocy;452 djcy;453 gjcy;454 jukcy;455 dscy;" +
+        "456 iukcy;457 yicy;458 jsercy;459 ljcy;45a njcy;45b tshcy;45c kjcy;45e ubrcy;45f dzcy;2002 ensp;" +
+        "2003 emsp;2004 emsp13;2005 emsp14;2007 numsp;2008 puncsp;2009 ThinSpace thinsp;" +
+        "200a VeryThinSpace hairsp;" +
+        "200b NegativeMediumSpace NegativeThickSpace NegativeThinSpace NegativeVeryThinSpace ZeroWidthSpace;" +
+        "200c zwnj;200d zwj;200e lrm;200f rlm;2010 dash hyphen;2013 ndash;2014 mdash;2015 horbar;" +
+        "2016 Verbar Vert;2018 OpenCurlyQuote lsquo;2019 CloseCurlyQuote rsquo rsquor;201a lsquor sbquo;" +
+        "201c OpenCurlyDoubleQuote ldquo;201d CloseCurlyDoubleQuote rdquo rdquor;201e bdquo ldquor;2020 dagger;" +
+        "2021 Dagger ddagger;2022 bull bullet;2025 nldr;2026 hellip mldr;2030 permil;2031 pertenk;2032 prime;" +
+        "2033 Prime;2034 tprime;2035 backprime bprime;2039 lsaquo;203a rsaquo;203e OverBar oline;2041 caret;" +
+        "2043 hybull;2044 frasl;204f bsemi;2057 qprime;205f MediumSpace;205f+200a ThickSpace;2060 NoBreak;" +
+        "2061 ApplyFunction af;2062 InvisibleTimes it;2063 InvisibleComma ic;20ac euro;20db TripleDot tdot;" +
+        "20dc DotDot;2102 Copf complexes;2105 incare;210a gscr;210b HilbertSpace Hscr hamilt;" +
+        "210c Hfr Poincareplane;210d Hopf quaternions;210e planckh;210f hbar hslash planck plankv;" +
+        "2110 Iscr imagline;2111 Ifr Im image imagpart;2112 Laplacetrf Lscr lagran;2113 ell;2115 Nopf naturals;" +
+        "2116 numero;2117 copysr;2118 weierp wp;2119 Popf primes;211a Qopf rationals;211b Rscr realine;" +
+        "211c Re Rfr real realpart;211d Ropf reals;211e rx;2122 TRADE trade;2124 Zopf integers;2127 mho;" +
+        "2128 Zfr zeetrf;2129 iiota;212c Bernoullis Bscr bernou;212d Cayleys Cfr;212f escr;2130 Escr expectation;" +
+        "2131 Fouriertrf Fscr;2133 Mellintrf Mscr phmmat;2134 order orderof oscr;2135 alefsym aleph;2136 beth;" +
+        "2137 gimel;2138 daleth;2145 CapitalDifferentialD DD;2146 DifferentialD dd;" +
+        "2147 ExponentialE ee exponentiale;2148 ImaginaryI ii;2153 frac13;2154 frac23;2155 frac15;2156 frac25;" +
+        "2157 frac35;2158 frac45;2159 frac16;215a frac56;215b frac18;215c frac38;215d frac58;215e frac78;" +
+        "2190 LeftArrow ShortLeftArrow larr leftarrow slarr;2191 ShortUpArrow UpArrow uarr uparrow;" +
+        "2192 RightArrow ShortRightArrow rarr rightarrow srarr;2193 DownArrow ShortDownArrow darr downarrow;" +
+        "2194 LeftRightArrow harr leftrightarrow;2195 UpDownArrow updownarrow varr;" +
+        "2196 UpperLeftArrow nwarr nwarrow;2197 UpperRightArrow nearr nearrow;2198 LowerRightArrow searr searrow;" +
+        "2199 LowerLeftArrow swarr swarrow;219a nlarr nleftarrow;219b nrarr nrightarrow;" +
+        "219d rarrw rightsquigarrow;219d+338 nrarrw;219e Larr twoheadleftarrow;219f Uarr;" +
+        "21a0 Rarr twoheadrightarrow;21a1 Darr;21a2 larrtl leftarrowtail;21a3 rarrtl rightarrowtail;" +
+        "21a4 LeftTeeArrow mapstoleft;21a5 UpTeeArrow mapstoup;21a6 RightTeeArrow map mapsto;" +
+        "21a7 DownTeeArrow mapstodown;21a9 hookleftarrow larrhk;21aa hookrightarrow rarrhk;" +
+        "21ab larrlp looparrowleft;21ac looparrowright rarrlp;21ad harrw leftrightsquigarrow;" +
+        "21ae nharr nleftrightarrow;21b0 Lsh lsh;21b1 Rsh rsh;21b2 ldsh;21b3 rdsh;21b5 crarr;" +
+        "21b6 cularr curvearrowleft;21b7 curarr curvearrowright;21ba circlearrowleft olarr;" +
+        "21bb circlearrowright orarr;21bc LeftVector leftharpoonup lharu;" +
+        "21bd DownLeftVector leftharpoondown lhard;21be RightUpVector uharr upharpoonright;" +
+        "21bf LeftUpVector uharl upharpoonleft;21c0 RightVector rharu rightharpoonup;" +
+        "21c1 DownRightVector rhard rightharpoondown;21c2 RightDownVector dharr downharpoonright;" +
+        "21c3 LeftDownVector dharl downharpoonleft;21c4 RightArrowLeftArrow rightleftarrows rlarr;" +
+        "21c5 UpArrowDownArrow udarr;21c6 LeftArrowRightArrow leftrightarrows lrarr;21c7 leftleftarrows llarr;" +
+        "21c8 upuparrows uuarr;21c9 rightrightarrows rrarr;21ca ddarr downdownarrows;" +
+        "21cb ReverseEquilibrium leftrightharpoons lrhar;21cc Equilibrium rightleftharpoons rlhar;" +
+        "21cd nLeftarrow nlArr;21ce nLeftrightarrow nhArr;21cf nRightarrow nrArr;" +
+        "21d0 DoubleLeftArrow Leftarrow lArr;21d1 DoubleUpArrow Uparrow uArr;" +
+        "21d2 DoubleRightArrow Implies Rightarrow rArr;21d3 DoubleDownArrow Downarrow dArr;" +
+        "21d4 DoubleLeftRightArrow Leftrightarrow hArr iff;21d5 DoubleUpDownArrow Updownarrow vArr;21d6 nwArr;" +
+        "21d7 neArr;21d8 seArr;21d9 swArr;21da Lleftarrow lAarr;21db Rrightarrow rAarr;21dd zigrarr;" +
+        "21e4 LeftArrowBar larrb;21e5 RightArrowBar rarrb;21f5 DownArrowUpArrow duarr;21fd loarr;21fe roarr;" +
+        "21ff hoarr;2200 ForAll forall;2201 comp complement;2202 PartialD part;2202+338 npart;2203 Exists exist;" +
+        "2204 NotExists nexist nexists;2205 empty emptyset emptyv varnothing;2207 Del nabla;" +
+        "2208 Element in isin isinv;2209 NotElement notin notinva;220b ReverseElement SuchThat ni niv;" +
+        "220c NotReverseElement notni notniva;220f Product prod;2210 Coproduct coprod;2211 Sum sum;2212 minus;" +
+        "2213 MinusPlus mnplus mp;2214 dotplus plusdo;2216 Backslash setminus setmn smallsetminus ssetmn;" +
+        "2217 lowast;2218 SmallCircle compfn;221a Sqrt radic;221d Proportional prop propto varpropto vprop;" +
+        "221e infin;221f angrt;2220 ang angle;2220+20d2 nang;2221 angmsd measuredangle;2222 angsph;" +
+        "2223 VerticalBar mid shortmid smid;2224 NotVerticalBar nmid nshortmid nsmid;" +
+        "2225 DoubleVerticalBar par parallel shortparallel spar;" +
+        "2226 NotDoubleVerticalBar npar nparallel nshortparallel nspar;2227 and wedge;2228 or vee;2229 cap;" +
+        "2229+fe00 caps;222a cup;222a+fe00 cups;222b Integral int;222c Int;222d iiint tint;" +
+        "222e ContourIntegral conint oint;222f Conint DoubleContourIntegral;2230 Cconint;2231 cwint;" +
+        "2232 ClockwiseContourIntegral cwconint;2233 CounterClockwiseContourIntegral awconint;" +
+        "2234 Therefore there4 therefore;2235 Because becaus because;2236 ratio;2237 Colon Proportion;" +
+        "2238 dotminus minusd;223a mDDot;223b homtht;223c Tilde sim thicksim thksim;223c+20d2 nvsim;" +
+        "223d backsim bsim;223d+331 race;223e ac mstpos;223e+333 acE;223f acd;2240 VerticalTilde wr wreath;" +
+        "2241 NotTilde nsim;2242 EqualTilde eqsim esim;2242+338 NotEqualTilde nesim;2243 TildeEqual sime simeq;" +
+        "2244 NotTildeEqual nsime nsimeq;2245 TildeFullEqual cong;2246 simne;2247 NotTildeFullEqual ncong;" +
+        "2248 TildeTilde ap approx asymp thickapprox thkap;2249 NotTildeTilde nap napprox;224a ape approxeq;" +
+        "224b apid;224b+338 napid;224c backcong bcong;224d CupCap asympeq;224d+20d2 nvap;" +
+        "224e Bumpeq HumpDownHump bump;224e+338 NotHumpDownHump nbump;224f HumpEqual bumpe bumpeq;" +
+        "224f+338 NotHumpEqual nbumpe;2250 DotEqual doteq esdot;2250+338 nedot;2251 doteqdot eDot;" +
+        "2252 efDot fallingdotseq;2253 erDot risingdotseq;2254 Assign colone coloneq;2255 ecolon eqcolon;" +
+        "2256 ecir eqcirc;2257 circeq cire;2259 wedgeq;225a veeeq;225c triangleq trie;225f equest questeq;" +
+        "2260 NotEqual ne;2261 Congruent equiv;2261+20e5 bnequiv;2262 NotCongruent nequiv;2264 le leq;" +
+        "2264+20d2 nvle;2265 GreaterEqual ge geq;2265+20d2 nvge;2266 LessFullEqual lE leqq;2266+338 nlE nleqq;" +
+        "2267 GreaterFullEqual gE geqq;2267+338 NotGreaterFullEqual ngE ngeqq;2268 lnE lneqq;" +
+        "2268+fe00 lvertneqq lvnE;2269 gnE gneqq;2269+fe00 gvertneqq gvnE;226a Lt NestedLessLess ll;" +
+        "226a+338 NotLessLess nLtv;226a+20d2 nLt;226b Gt NestedGreaterGreater gg;226b+338 NotGreaterGreater nGtv;" +
+        "226b+20d2 nGt;226c between twixt;226d NotCupCap;226e NotLess nless nlt;226f NotGreater ngt ngtr;" +
+        "2270 NotLessEqual nle nleq;2271 NotGreaterEqual nge ngeq;2272 LessTilde lesssim lsim;" +
+        "2273 GreaterTilde gsim gtrsim;2274 NotLessTilde nlsim;2275 NotGreaterTilde ngsim;" +
+        "2276 LessGreater lessgtr lg;2277 GreaterLess gl gtrless;2278 NotLessGreater ntlg;" +
+        "2279 NotGreaterLess ntgl;227a Precedes pr prec;227b Succeeds sc succ;" +
+        "227c PrecedesSlantEqual prcue preccurlyeq;227d SucceedsSlantEqual sccue succcurlyeq;" +
+        "227e PrecedesTilde precsim prsim;227f SucceedsTilde scsim succsim;227f+338 NotSucceedsTilde;" +
+        "2280 NotPrecedes npr nprec;2281 NotSucceeds nsc nsucc;2282 sub subset;2282+20d2 NotSubset nsubset vnsub;" +
+        "2283 Superset sup supset;2283+20d2 NotSuperset nsupset vnsup;2284 nsub;2285 nsup;" +
+        "2286 SubsetEqual sube subseteq;2287 SupersetEqual supe supseteq;2288 NotSubsetEqual nsube nsubseteq;" +
+        "2289 NotSupersetEqual nsupe nsupseteq;228a subne subsetneq;228a+fe00 varsubsetneq vsubne;" +
+        "228b supne supsetneq;228b+fe00 varsupsetneq vsupne;228d cupdot;228e UnionPlus uplus;" +
+        "228f SquareSubset sqsub sqsubset;228f+338 NotSquareSubset;2290 SquareSuperset sqsup sqsupset;" +
+        "2290+338 NotSquareSuperset;2291 SquareSubsetEqual sqsube sqsubseteq;" +
+        "2292 SquareSupersetEqual sqsupe sqsupseteq;2293 SquareIntersection sqcap;2293+fe00 sqcaps;" +
+        "2294 SquareUnion sqcup;2294+fe00 sqcups;2295 CirclePlus oplus;2296 CircleMinus ominus;" +
+        "2297 CircleTimes otimes;2298 osol;2299 CircleDot odot;229a circledcirc ocir;229b circledast oast;" +
+        "229d circleddash odash;229e boxplus plusb;229f boxminus minusb;22a0 boxtimes timesb;" +
+        "22a1 dotsquare sdotb;22a2 RightTee vdash;22a3 LeftTee dashv;22a4 DownTee top;22a5 UpTee bot bottom perp;" +
+        "22a7 models;22a8 DoubleRightTee vDash;22a9 Vdash;22aa Vvdash;22ab VDash;22ac nvdash;22ad nvDash;" +
+        "22ae nVdash;22af nVDash;22b0 prurel;22b2 LeftTriangle vartriangleleft vltri;" +
+        "22b3 RightTriangle vartriangleright vrtri;22b4 LeftTriangleEqual ltrie trianglelefteq;22b4+20d2 nvltrie;" +
+        "22b5 RightTriangleEqual rtrie trianglerighteq;22b5+20d2 nvrtrie;22b6 origof;22b7 imof;" +
+        "22b8 multimap mumap;22b9 hercon;22ba intcal intercal;22bb veebar;22bd barvee;22be angrtvb;22bf lrtri;" +
+        "22c0 Wedge bigwedge xwedge;22c1 Vee bigvee xvee;22c2 Intersection bigcap xcap;22c3 Union bigcup xcup;" +
+        "22c4 Diamond diam diamond;22c5 sdot;22c6 Star sstarf;22c7 divideontimes divonx;22c8 bowtie;22c9 ltimes;" +
+        "22ca rtimes;22cb leftthreetimes lthree;22cc rightthreetimes rthree;22cd backsimeq bsime;" +
+        "22ce curlyvee cuvee;22cf curlywedge cuwed;22d0 Sub Subset;22d1 Sup Supset;22d2 Cap;22d3 Cup;" +
+        "22d4 fork pitchfork;22d5 epar;22d6 lessdot ltdot;22d7 gtdot gtrdot;22d8 Ll;22d8+338 nLl;22d9 Gg ggg;" +
+        "22d9+338 nGg;22da LessEqualGreater leg lesseqgtr;22da+fe00 lesg;22db GreaterEqualLess gel gtreqless;" +
+        "22db+fe00 gesl;22de cuepr curlyeqprec;22df cuesc curlyeqsucc;22e0 NotPrecedesSlantEqual nprcue;" +
+        "22e1 NotSucceedsSlantEqual nsccue;22e2 NotSquareSubsetEqual nsqsube;22e3 NotSquareSupersetEqual nsqsupe;" +
+        "22e6 lnsim;22e7 gnsim;22e8 precnsim prnsim;22e9 scnsim succnsim;" +
+        "22ea NotLeftTriangle nltri ntriangleleft;22eb NotRightTriangle nrtri ntriangleright;" +
+        "22ec NotLeftTriangleEqual nltrie ntrianglelefteq;22ed NotRightTriangleEqual nrtrie ntrianglerighteq;" +
+        "22ee vellip;22ef ctdot;22f0 utdot;22f1 dtdot;22f2 disin;22f3 isinsv;22f4 isins;22f5 isindot;" +
+        "22f5+338 notindot;22f6 notinvc;22f7 notinvb;22f9 isinE;22f9+338 notinE;22fa nisd;22fb xnis;22fc nis;" +
+        "22fd notnivc;22fe notnivb;2305 barwed barwedge;2306 Barwed doublebarwedge;2308 LeftCeiling lceil;" +
+        "2309 RightCeiling rceil;230a LeftFloor lfloor;230b RightFloor rfloor;230c drcrop;230d dlcrop;" +
+        "230e urcrop;230f ulcrop;2310 bnot;2312 profline;2313 profsurf;2315 telrec;2316 target;" +
+        "231c ulcorn ulcorner;231d urcorn urcorner;231e dlcorn llcorner;231f drcorn lrcorner;2322 frown sfrown;" +
+        "2323 smile ssmile;232d cylcty;232e profalar;2336 topbot;233d ovbar;233f solbar;237c angzarr;" +
+        "23b0 lmoust lmoustache;23b1 rmoust rmoustache;23b4 OverBracket tbrk;23b5 UnderBracket bbrk;" +
+        "23b6 bbrktbrk;23dc OverParenthesis;23dd UnderParenthesis;23de OverBrace;23df UnderBrace;23e2 trpezium;" +
+        "23e7 elinters;2423 blank;24c8 circledS oS;2500 HorizontalLine boxh;2502 boxv;250c boxdr;2510 boxdl;" +
+        "2514 boxur;2518 boxul;251c boxvr;2524 boxvl;252c boxhd;2534 boxhu;253c boxvh;2550 boxH;2551 boxV;" +
+        "2552 boxdR;2553 boxDr;2554 boxDR;2555 boxdL;2556 boxDl;2557 boxDL;2558 boxuR;2559 boxUr;255a boxUR;" +
+        "255b boxuL;255c boxUl;255d boxUL;255e boxvR;255f boxVr;2560 boxVR;2561 boxvL;2562 boxVl;2563 boxVL;" +
+        "2564 boxHd;2565 boxhD;2566 boxHD;2567 boxHu;2568 boxhU;2569 boxHU;256a boxvH;256b boxVh;256c boxVH;" +
+        "2580 uhblk;2584 lhblk;2588 block;2591 blk14;2592 blk12;2593 blk34;25a1 Square squ square;" +
+        "25aa FilledVerySmallSquare blacksquare squarf squf;25ab EmptyVerySmallSquare;25ad rect;25ae marker;" +
+        "25b1 fltns;25b3 bigtriangleup xutri;25b4 blacktriangle utrif;25b5 triangle utri;" +
+        "25b8 blacktriangleright rtrif;25b9 rtri triangleright;25bd bigtriangledown xdtri;" +
+        "25be blacktriangledown dtrif;25bf dtri triangledown;25c2 blacktriangleleft ltrif;25c3 ltri triangleleft;" +
+        "25ca loz lozenge;25cb cir;25ec tridot;25ef bigcirc xcirc;25f8 ultri;25f9 urtri;25fa lltri;" +
+        "25fb EmptySmallSquare;25fc FilledSmallSquare;2605 bigstar starf;2606 star;260e phone;2640 female;" +
+        "2642 male;2660 spades spadesuit;2663 clubs clubsuit;2665 hearts heartsuit;2666 diamondsuit diams;" +
+        "266a sung;266d flat;266e natur natural;266f sharp;2713 check checkmark;2717 cross;2720 malt maltese;" +
+        "2736 sext;2758 VerticalSeparator;2772 lbbrk;2773 rbbrk;27c8 bsolhsub;27c9 suphsol;" +
+        "27e6 LeftDoubleBracket lobrk;27e7 RightDoubleBracket robrk;27e8 LeftAngleBracket lang langle;" +
+        "27e9 RightAngleBracket rang rangle;27ea Lang;27eb Rang;27ec loang;27ed roang;" +
+        "27f5 LongLeftArrow longleftarrow xlarr;27f6 LongRightArrow longrightarrow xrarr;" +
+        "27f7 LongLeftRightArrow longleftrightarrow xharr;27f8 DoubleLongLeftArrow Longleftarrow xlArr;" +
+        "27f9 DoubleLongRightArrow Longrightarrow xrArr;27fa DoubleLongLeftRightArrow Longleftrightarrow xhArr;" +
+        "27fc longmapsto xmap;27ff dzigrarr;2902 nvlArr;2903 nvrArr;2904 nvHarr;2905 Map;290c lbarr;" +
+        "290d bkarow rbarr;290e lBarr;290f dbkarow rBarr;2910 RBarr drbkarow;2911 DDotrahd;2912 UpArrowBar;" +
+        "2913 DownArrowBar;2916 Rarrtl;2919 latail;291a ratail;291b lAtail;291c rAtail;291d larrfs;291e rarrfs;" +
+        "291f larrbfs;2920 rarrbfs;2923 nwarhk;2924 nearhk;2925 hksearow searhk;2926 hkswarow swarhk;2927 nwnear;" +
+        "2928 nesear toea;2929 seswar tosa;292a swnwar;2933 rarrc;2933+338 nrarrc;2935 cudarrr;2936 ldca;" +
+        "2937 rdca;2938 cudarrl;2939 larrpl;293c curarrm;293d cularrp;2945 rarrpl;2948 harrcir;2949 Uarrocir;" +
+        "294a lurdshar;294b ldrushar;294e LeftRightVector;294f RightUpDownVector;2950 DownLeftRightVector;" +
+        "2951 LeftUpDownVector;2952 LeftVectorBar;2953 RightVectorBar;2954 RightUpVectorBar;" +
+        "2955 RightDownVectorBar;2956 DownLeftVectorBar;2957 DownRightVectorBar;2958 LeftUpVectorBar;" +
+        "2959 LeftDownVectorBar;295a LeftTeeVector;295b RightTeeVector;295c RightUpTeeVector;" +
+        "295d RightDownTeeVector;295e DownLeftTeeVector;295f DownRightTeeVector;2960 LeftUpTeeVector;" +
+        "2961 LeftDownTeeVector;2962 lHar;2963 uHar;2964 rHar;2965 dHar;2966 luruhar;2967 ldrdhar;2968 ruluhar;" +
+        "2969 rdldhar;296a lharul;296b llhard;296c rharul;296d lrhard;296e UpEquilibrium udhar;" +
+        "296f ReverseUpEquilibrium duhar;2970 RoundImplies;2971 erarr;2972 simrarr;2973 larrsim;2974 rarrsim;" +
+        "2975 rarrap;2976 ltlarr;2978 gtrarr;2979 subrarr;297b suplarr;297c lfisht;297d rfisht;297e ufisht;" +
+        "297f dfisht;2985 lopar;2986 ropar;298b lbrke;298c rbrke;298d lbrkslu;298e rbrksld;298f lbrksld;" +
+        "2990 rbrkslu;2991 langd;2992 rangd;2993 lparlt;2994 rpargt;2995 gtlPar;2996 ltrPar;299a vzigzag;" +
+        "299c vangrt;299d angrtvbd;29a4 ange;29a5 range;29a6 dwangle;29a7 uwangle;29a8 angmsdaa;29a9 angmsdab;" +
+        "29aa angmsdac;29ab angmsdad;29ac angmsdae;29ad angmsdaf;29ae angmsdag;29af angmsdah;29b0 bemptyv;" +
+        "29b1 demptyv;29b2 cemptyv;29b3 raemptyv;29b4 laemptyv;29b5 ohbar;29b6 omid;29b7 opar;29b9 operp;" +
+        "29bb olcross;29bc odsold;29be olcir;29bf ofcir;29c0 olt;29c1 ogt;29c2 cirscir;29c3 cirE;29c4 solb;" +
+        "29c5 bsolb;29c9 boxbox;29cd trisb;29ce rtriltri;29cf LeftTriangleBar;29cf+338 NotLeftTriangleBar;" +
+        "29d0 RightTriangleBar;29d0+338 NotRightTriangleBar;29dc iinfin;29dd infintie;29de nvinfin;29e3 eparsl;" +
+        "29e4 smeparsl;29e5 eqvparsl;29eb blacklozenge lozf;29f4 RuleDelayed;29f6 dsol;2a00 bigodot xodot;" +
+        "2a01 bigoplus xoplus;2a02 bigotimes xotime;2a04 biguplus xuplus;2a06 bigsqcup xsqcup;2a0c iiiint qint;" +
+        "2a0d fpartint;2a10 cirfnint;2a11 awint;2a12 rppolint;2a13 scpolint;2a14 npolint;2a15 pointint;" +
+        "2a16 quatint;2a17 intlarhk;2a22 pluscir;2a23 plusacir;2a24 simplus;2a25 plusdu;2a26 plussim;" +
+        "2a27 plustwo;2a29 mcomma;2a2a minusdu;2a2d loplus;2a2e roplus;2a2f Cross;2a30 timesd;2a31 timesbar;" +
+        "2a33 smashp;2a34 lotimes;2a35 rotimes;2a36 otimesas;2a37 Otimes;2a38 odiv;2a39 triplus;2a3a triminus;" +
+        "2a3b tritime;2a3c intprod iprod;2a3f amalg;2a40 capdot;2a42 ncup;2a43 ncap;2a44 capand;2a45 cupor;" +
+        "2a46 cupcap;2a47 capcup;2a48 cupbrcap;2a49 capbrcup;2a4a cupcup;2a4b capcap;2a4c ccups;2a4d ccaps;" +
+        "2a50 ccupssm;2a53 And;2a54 Or;2a55 andand;2a56 oror;2a57 orslope;2a58 andslope;2a5a andv;2a5b orv;" +
+        "2a5c andd;2a5d ord;2a5f wedbar;2a66 sdote;2a6a simdot;2a6d congdot;2a6d+338 ncongdot;2a6e easter;" +
+        "2a6f apacir;2a70 apE;2a70+338 napE;2a71 eplus;2a72 pluse;2a73 Esim;2a74 Colone;2a75 Equal;" +
+        "2a77 ddotseq eDDot;2a78 equivDD;2a79 ltcir;2a7a gtcir;2a7b ltquest;2a7c gtquest;" +
+        "2a7d LessSlantEqual leqslant les;2a7d+338 NotLessSlantEqual nleqslant nles;" +
+        "2a7e GreaterSlantEqual geqslant ges;2a7e+338 NotGreaterSlantEqual ngeqslant nges;2a7f lesdot;" +
+        "2a80 gesdot;2a81 lesdoto;2a82 gesdoto;2a83 lesdotor;2a84 gesdotol;2a85 lap lessapprox;" +
+        "2a86 gap gtrapprox;2a87 lne lneq;2a88 gne gneq;2a89 lnap lnapprox;2a8a gnap gnapprox;" +
+        "2a8b lEg lesseqqgtr;2a8c gEl gtreqqless;2a8d lsime;2a8e gsime;2a8f lsimg;2a90 gsiml;2a91 lgE;2a92 glE;" +
+        "2a93 lesges;2a94 gesles;2a95 els eqslantless;2a96 egs eqslantgtr;2a97 elsdot;2a98 egsdot;2a99 el;" +
+        "2a9a eg;2a9d siml;2a9e simg;2a9f simlE;2aa0 simgE;2aa1 LessLess;2aa1+338 NotNestedLessLess;" +
+        "2aa2 GreaterGreater;2aa2+338 NotNestedGreaterGreater;2aa4 glj;2aa5 gla;2aa6 ltcc;2aa7 gtcc;2aa8 lescc;" +
+        "2aa9 gescc;2aaa smt;2aab lat;2aac smte;2aac+fe00 smtes;2aad late;2aad+fe00 lates;2aae bumpE;" +
+        "2aaf PrecedesEqual pre preceq;2aaf+338 NotPrecedesEqual npre npreceq;2ab0 SucceedsEqual sce succeq;" +
+        "2ab0+338 NotSucceedsEqual nsce nsucceq;2ab3 prE;2ab4 scE;2ab5 precneqq prnE;2ab6 scnE succneqq;" +
+        "2ab7 prap precapprox;2ab8 scap succapprox;2ab9 precnapprox prnap;2aba scnap succnapprox;2abb Pr;2abc Sc;" +
+        "2abd subdot;2abe supdot;2abf subplus;2ac0 supplus;2ac1 submult;2ac2 supmult;2ac3 subedot;2ac4 supedot;" +
+        "2ac5 subE subseteqq;2ac5+338 nsubE nsubseteqq;2ac6 supE supseteqq;2ac6+338 nsupE nsupseteqq;2ac7 subsim;" +
+        "2ac8 supsim;2acb subnE subsetneqq;2acb+fe00 varsubsetneqq vsubnE;2acc supnE supsetneqq;" +
+        "2acc+fe00 varsupsetneqq vsupnE;2acf csub;2ad0 csup;2ad1 csube;2ad2 csupe;2ad3 subsup;2ad4 supsub;" +
+        "2ad5 subsub;2ad6 supsup;2ad7 suphsub;2ad8 supdsub;2ad9 forkv;2ada topfork;2adb mlcp;" +
+        "2ae4 Dashv DoubleLeftTee;2ae6 Vdashl;2ae7 Barv;2ae8 vBar;2ae9 vBarv;2aeb Vbar;2aec Not;2aed bNot;" +
+        "2aee rnmid;2aef cirmid;2af0 midcir;2af1 topcir;2af2 nhpar;2af3 parsim;2afd parsl;2afd+20e5 nparsl;" +
+        "fb00 fflig;fb01 filig;fb02 fllig;fb03 ffilig;fb04 ffllig;1d49c Ascr;1d49e Cscr;1d49f Dscr;1d4a2 Gscr;" +
+        "1d4a5 Jscr;1d4a6 Kscr;1d4a9 Nscr;1d4aa Oscr;1d4ab Pscr;1d4ac Qscr;1d4ae Sscr;1d4af Tscr;1d4b0 Uscr;" +
+        "1d4b1 Vscr;1d4b2 Wscr;1d4b3 Xscr;1d4b4 Yscr;1d4b5 Zscr;1d4b6 ascr;1d4b7 bscr;1d4b8 cscr;1d4b9 dscr;" +
+        "1d4bb fscr;1d4bd hscr;1d4be iscr;1d4bf jscr;1d4c0 kscr;1d4c1 lscr;1d4c2 mscr;1d4c3 nscr;1d4c5 pscr;" +
+        "1d4c6 qscr;1d4c7 rscr;1d4c8 sscr;1d4c9 tscr;1d4ca uscr;1d4cb vscr;1d4cc wscr;1d4cd xscr;1d4ce yscr;" +
+        "1d4cf zscr;1d504 Afr;1d505 Bfr;1d507 Dfr;1d508 Efr;1d509 Ffr;1d50a Gfr;1d50d Jfr;1d50e Kfr;1d50f Lfr;" +
+        "1d510 Mfr;1d511 Nfr;1d512 Ofr;1d513 Pfr;1d514 Qfr;1d516 Sfr;1d517 Tfr;1d518 Ufr;1d519 Vfr;1d51a Wfr;" +
+        "1d51b Xfr;1d51c Yfr;1d51e afr;1d51f bfr;1d520 cfr;1d521 dfr;1d522 efr;1d523 ffr;1d524 gfr;1d525 hfr;" +
+        "1d526 ifr;1d527 jfr;1d528 kfr;1d529 lfr;1d52a mfr;1d52b nfr;1d52c ofr;1d52d pfr;1d52e qfr;1d52f rfr;" +
+        "1d530 sfr;1d531 tfr;1d532 ufr;1d533 vfr;1d534 wfr;1d535 xfr;1d536 yfr;1d537 zfr;1d538 Aopf;1d539 Bopf;" +
+        "1d53b Dopf;1d53c Eopf;1d53d Fopf;1d53e Gopf;1d540 Iopf;1d541 Jopf;1d542 Kopf;1d543 Lopf;1d544 Mopf;" +
+        "1d546 Oopf;1d54a Sopf;1d54b Topf;1d54c Uopf;1d54d Vopf;1d54e Wopf;1d54f Xopf;1d550 Yopf;1d552 aopf;" +
+        "1d553 bopf;1d554 copf;1d555 dopf;1d556 eopf;1d557 fopf;1d558 gopf;1d559 hopf;1d55a iopf;1d55b jopf;" +
+        "1d55c kopf;1d55d lopf;1d55e mopf;1d55f nopf;1d560 oopf;1d561 popf;1d562 qopf;1d563 ropf;1d564 sopf;" +
+        "1d565 topf;1d566 uopf;1d567 vopf;1d568 wopf;1d569 xopf;1d56a yopf;1d56b zopf";
+    var ENTITIES = null;
+    // Windows' characters under numbers that stand for nothing else.
+    var FROM_128 = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ";
+
+    function namedEntity(name) {
+        if (!ENTITIES) {
+            ENTITIES = Object.create(null);
+            ENTITY_NAMES.split(";").forEach(function (entry) {
+                var names = entry.split(" ");
+                var text = names[0].split("+").map(function (code) {
+                    return String.fromCodePoint(parseInt(code, 16));
+                }).join("");
+                for (var i = 1; i < names.length; i++) {
+                    ENTITIES[names[i]] = text;
+                }
+            });
+        }
+        return ENTITIES[name];
+    }
+
+    var ENTITY = /&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g;
 
     function decodeEntities(value) {
-        return value.replace(/&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/g,
+        return value.replace(ENTITY,
             function (whole, body) {
                 if (body.charAt(0) === "#") {
                     var code = body.charAt(1) === "x" || body.charAt(1) === "X"
                         ? parseInt(body.slice(2), 16)
                         : parseInt(body.slice(1), 10);
-                    if (!isFinite(code) || code < 0 || code > 0x10FFFF) {
+                    if (!isFinite(code) || code <= 0 || code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF)) {
                         return "\uFFFD";
+                    }
+                    if (code >= 128 && code < 160) {
+                        return FROM_128.charAt(code - 128);
                     }
                     try {
                         return String.fromCodePoint(code);
@@ -124,7 +342,7 @@
                         return "\uFFFD";
                     }
                 }
-                return body in ENTITIES ? ENTITIES[body] : whole;
+                return namedEntity(body) || whole;
             });
     }
 
@@ -248,6 +466,7 @@
         widetilde: "\u0303", dot: "\u0307", ddot: "\u0308", vec: "\u20d7", overrightarrow: "\u20d7",
         acute: "\u0301", grave: "\u0300", check: "\u030c", breve: "\u0306",
     };
+    var SAID = wordTable("bar overline widehat hat widetilde tilde overrightarrow vec".split(" "));
     var FRACTIONS = wordSet("frac dfrac tfrac cfrac");
     var FONTS = wordSet("mathrm mathit mathsf mathtt mathcal mathscr mathfrak mathnormal");
     var BOLD_MATH = wordSet("mathbf boldsymbol bm pmb");
@@ -269,11 +488,14 @@
     var RELATIONS = "=<>≤≥≠≈≡≅~≃∝≪≫≐≲≳≺≻→←↔⇒⇐⇔↦⇌∈∉∋⊂⊃⊆⊇⊈";
     var OPENING = "([{⟨⌊⌈|‖,;:，；：、（";
     var CLOSING = ")]}⟩⌋⌉|‖,.;:!?%′°，。；：、）";
-    var COMPOUND = " \n·/,;" + BINARY + RELATIONS;
+    var AFTER_ALL = "!′";
+    var COMPOUND = " \n·/,;⊕⊗∪∩∧∨∘⋆" + BINARY + RELATIONS;
     var DIGITS = "0123456789.";
+    var SAME = wordTable("− - ⋅ · ∗ *".split(" "));
     var RAISED = scriptTable("0123456789+-=()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ");
     var LOWERED = scriptTable("0123456789+-=()", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎");
-    var DEEPEST = 30;
+    var DEEPEST = 60;
+    var LONGEST_FORMULA = 10000;
 
     // Pieces of a formula are [kind, text, HTML].
     function atom(text, kind) {
@@ -308,6 +530,10 @@
         return end[end.length - 1] || "";
     }
 
+    function lastSolid(piece) {
+        return lastOf(piece.replace(/ +$/, ""));
+    }
+
     function bracketed(text) {
         if (text.charAt(0) !== "(" || text.charAt(text.length - 1) !== ")") {
             return false;
@@ -340,6 +566,7 @@
     function joined(items, tight) {
         var text = "";
         var markup = "";
+        var solid = "";
         var pending = false;
         var operators = BINARY + RELATIONS;
 
@@ -351,7 +578,8 @@
             if (kind === "relation" || kind === "binary" || kind === "space" || kind === "break") {
                 return false;
             }
-            return kind !== "atom" || (items[at][1] !== "" && (CLOSING + " \n").indexOf(firstOf(items[at][1])) < 0);
+            var first = firstOf(items[at][1]);
+            return kind !== "atom" || (first !== "" && (AFTER_ALL.indexOf(first) >= 0 || (CLOSING + " \n").indexOf(first) < 0));
         }
 
         items.forEach(function (item, at) {
@@ -371,10 +599,9 @@
                 return;
             }
             if ((kind === "relation" || kind === "binary") && !tight) {
-                var before = lastOf(text.replace(/ +$/, ""));
                 pending = false;
                 if (kind === "relation" || attached ||
-                        (last === " " && before !== "" && (OPENING + operators).indexOf(before) < 0)) {
+                        (last === " " && solid !== "" && (OPENING + operators).indexOf(solid) < 0)) {
                     if (!apart) {
                         piece = " " + piece;
                         source = " " + source;
@@ -384,20 +611,21 @@
                 }
                 text += piece;
                 markup += source;
+                solid = lastSolid(piece);
                 return;
             }
             if (kind === "fraction" || kind === "root") {
                 if (kind === "fraction" && allIn(piece, DIGITS + "/") && last !== "" && DIGITS.indexOf(last) >= 0 && !tight) {
                     piece = " " + piece;
                     source = " " + source;
-                } else if (touches(at + 1) || (attached && kind === "fraction")) {
+                } else if (touches(at + 1) || (attached && (kind === "fraction" || piece.charAt(0) !== "√"))) {
                     piece = "(" + piece + ")";
                     source = "(" + source + ")";
                 }
             }
             if (pending && kind !== "script") {
                 pending = false;
-                if ((CLOSING + " ").indexOf(firstOf(piece)) < 0 && (kind !== "atom" || "([{".indexOf(firstOf(piece)) < 0)) {
+                if ((CLOSING + " ·/").indexOf(firstOf(piece)) < 0 && (kind !== "atom" || "([{".indexOf(firstOf(piece)) < 0)) {
                     piece = " " + piece;
                     source = " " + source;
                 }
@@ -411,6 +639,7 @@
             }
             text += piece;
             markup += source;
+            solid = lastSolid(piece) || solid;
         });
         return ["atom", text, markup];
     }
@@ -442,10 +671,10 @@
         return ["script", flat, "<" + kind + ">" + atom(text)[2] + "</" + kind + ">"];
     }
 
-    function MathParser(source) {
+    function MathParser(source, depth) {
         this.source = Array.from(source);
         this.at = 0;
-        this.depth = 0;
+        this.depth = depth || 0;
     }
 
     MathParser.prototype = {
@@ -509,6 +738,13 @@
             return found;
         },
 
+        deeper: function () {
+            this.depth += 1;
+            if (this.depth > DEEPEST) {
+                throw new RangeError("too deep");
+            }
+        },
+
         argument: function () {
             this.skipBlanks();
             if (this.char() === "{") {
@@ -518,7 +754,10 @@
             if (this.char() === "}" || this.char() === "&" || this.char() === "") {
                 return [];
             }
-            return this.next();
+            this.deeper();
+            var items = this.next();
+            this.depth -= 1;
+            return items;
         },
 
         words: function () {
@@ -528,10 +767,7 @@
         },
 
         sequence: function (until) {
-            this.depth += 1;
-            if (this.depth > DEEPEST) {
-                throw new RangeError("too deep");
-            }
+            this.deeper();
             var items = [];
             while (this.char()) {
                 if (this.char() === "}") {
@@ -582,7 +818,7 @@
             if (char === "," && this.blank()) {
                 return [atom(","), atom(" ", "space")];
             }
-            return [symbol(char)];
+            return [symbol(SAME[char] || char)];
         },
 
         run: function (name) {
@@ -628,7 +864,7 @@
                 return [["fraction", first[1] + "/" + second[1], first[2] + "/" + second[2]]];
             }
             if (Object.prototype.hasOwnProperty.call(ACCENTS, name)) {
-                return this.accent(ACCENTS[name], name === "bar" || name === "overline");
+                return this.accent(name);
             }
             switch (name) {
             case "hspace": case "vspace": case "mspace":
@@ -689,23 +925,25 @@
                 text = "(" + text + ")";
                 markup = "(" + markup + ")";
             }
-            var raised = script("sup", new MathParser(degree).sequence("end"));
+            var raised = script("sup", new MathParser(degree, this.depth).sequence("end"));
             return [["root", raised[1] + "√" + text, raised[2] + "√" + markup]];
         },
 
-        accent: function (mark, overAll) {
+        accent: function (name) {
             var items = this.argument();
             if (!items.length) {
                 return [];
             }
-            function single(item) { return Array.from(item[1]).length === 1; }
-            if (single(items[0]) && items.slice(1).every(isScript)) {
-                return [atom((items[0][1] + mark).normalize("NFC"))].concat(items.slice(1));
+            if (Array.from(items[0][1]).length === 1 && items.slice(1).every(isScript)) {
+                return [atom((items[0][1] + ACCENTS[name]).normalize("NFC"))].concat(items.slice(1));
             }
-            if (overAll && items.every(function (item) { return isAtom(item) && single(item); })) {
-                return [atom(items.map(function (item) { return item[1] + "\u0305"; }).join(""))];
+            var part = joined(items);
+            if ((name === "bar" || name === "overline") && /^[A-Za-z0-9.]+$/.test(part[1])) {
+                return [atom(part[1].replace(/[\s\S]/g, "$&\u0305"))];
             }
-            return items;
+            name = SAID[name] || name;
+            return bracketed(part[1]) ? [["word", name + part[1], name + part[2]]]
+                : [["word", name + "(" + part[1] + ")", name + "(" + part[2] + ")"]];
         },
 
         table: function (name) {
@@ -767,34 +1005,78 @@
     };
 
     // Anki's MathJax, and the older LaTeX in its three forms.
-    var FORMULA = new RegExp("\\\\\\(([\\s\\S]*?)\\\\\\)|\\\\\\[([\\s\\S]*?)\\\\\\]|\\[\\$\\]([\\s\\S]*?)\\[/\\$\\]" +
-        "|\\[\\$\\$\\]([\\s\\S]*?)\\[/\\$\\$\\]|\\[latex\\]([\\s\\S]*?)\\[/latex\\]", "g");
-    var FORMULA_TEST = new RegExp(FORMULA.source);
+    var OPENED = /\\\(|\\\[|\[\$\]|\[\$\$\]|\[latex\]/;
+    var CLOSED_BY = { "\\(": "\\)", "\\[": "\\]", "[$]": "[/$]", "[$$]": "[/$$]", "[latex]": "[/latex]" };
     var AFTER_LABEL = /(?:^|[\s>;])[A-Z][.．、:：]$/;
 
+    // Where each formula starts and ends, and what opens it.
+    function formulaSpans(source) {
+        var opening = new RegExp(OPENED.source, "g");
+        var spans = [];
+        var unclosed = Object.create(null);
+        var opened;
+        while ((opened = opening.exec(source)) !== null) {
+            var kind = opened[0];
+            if (!unclosed[kind]) {
+                var end = source.indexOf(CLOSED_BY[kind], opening.lastIndex);
+                if (end < 0) {
+                    unclosed[kind] = true;
+                } else {
+                    opening.lastIndex = end + CLOSED_BY[kind].length;
+                    spans.push([opened.index, opening.lastIndex, kind]);
+                }
+            }
+        }
+        return spans;
+    }
+
+    function hasFormula(source) {
+        return OPENED.test(source) && formulaSpans(source).length > 0;
+    }
+
+    function replaceFormulas(source, replacement) {
+        var result = "";
+        var cursor = 0;
+        formulaSpans(source).forEach(function (span) {
+            result += source.slice(cursor, span[0]) + replacement(span[0], span[1], span[2]);
+            cursor = span[1];
+        });
+        return result + source.slice(cursor);
+    }
+
+    // The HTML for what stands between the delimiters, or null.
+    function formulaMarkup(source) {
+        if (Array.from(source).length > LONGEST_FORMULA) {
+            return null;
+        }
+        source = source.replace(/<\s*\/?\s*(?:br|div|p)\b[^>]*>/gi, " ").replace(/<[a-zA-Z/!][^>]*>/g, "")
+            .replace(ENTITY, function (whole) {
+                var text = decodeEntities(whole);
+                return text === whole && whole.length > 3 ? "\\" + whole : text;
+            });
+        try {
+            return trimSpaces(joined(new MathParser(source).sequence("end"))[2]);
+        } catch (error) {
+            if (!(error instanceof RangeError)) {
+                throw error;
+            }
+            return null;
+        }
+    }
+
     function formulasToHtml(value) {
-        if (!FORMULA_TEST.test(value)) {
+        if (!OPENED.test(value)) {
             return value;
         }
-        return value.replace(FORMULA, function (whole, inline, display, short, shortDisplay, latex, at) {
-            var source = [inline, display, short, shortDisplay, latex].filter(function (group) {
-                return group !== undefined;
-            })[0];
-            source = decodeEntities(source.replace(/<\s*\/?\s*(?:br|div|p)\b[^>]*>/gi, " ").replace(/<[a-zA-Z/!][^>]*>/g, ""));
-            var markup;
-            try {
-                markup = joined(new MathParser(source).sequence("end"))[2];
-            } catch (error) {
-                if (!(error instanceof RangeError)) {
-                    throw error;
-                }
-                return whole;
+        return replaceFormulas(value, function (start, end, kind) {
+            var markup = formulaMarkup(value.slice(start + kind.length, end - CLOSED_BY[kind].length));
+            if (markup === null) {
+                return value.slice(start, end);
             }
-            markup = trimSpaces(markup);
-            if (display !== undefined) {
+            if (kind === "\\[") {
                 return " " + markup + " ";
             }
-            return (AFTER_LABEL.test(value.slice(Math.max(0, at - 3), at)) ? " " : "") + markup;
+            return (AFTER_LABEL.test(value.slice(Math.max(0, start - 3), start)) ? " " : "") + markup;
         });
     }
 
@@ -996,7 +1278,7 @@
     // points), kind "b", "sup" or "sub". Port of text_marks: the text and its
     // HTML sources differ in spaces only, or one is a part of the other.
     function textMarks(text, sources) {
-        if (!sources.some(function (source) { return MAY_HAVE_MARKS.test(source) || FORMULA_TEST.test(source); })) {
+        if (!sources.some(function (source) { return MAY_HAVE_MARKS.test(source) || hasFormula(source); })) {
             return [];
         }
         var solid = [];
@@ -1105,8 +1387,8 @@
     var IMAGE_SHORTCODE_TEST = /\[ankiimage:([^\]]+)\]/i;
     var EMBEDDED_OPTION = /^\s*([A-Z])\s*[\.．、:：]\s*(.+?)\s*$/gm;
     // Answer labels at the start of the back ("A", "A、C", "B. ..."), but not
-    // an English sentence that starts with "A" ("A good plan").
-    var ANSWER_LABELS = /^\s*([A-Z](?:\s*[,，、/]\s*[A-Z])*)(?![^\S\n]+[a-z]{2,}(?:[\s,.;:!?'’-]|$))\s*[\.．、:：]?\s*(?:\s|$)/;
+    // an English sentence that starts with "A" ("A good plan"), nor "A = πr²".
+    var ANSWER_LABELS = /^\s*([A-Z](?:\s*[,，、/]\s*[A-Z])*)(?!\s*[=<>≤≥≠≈≡+×÷∈∝])(?![^\S\n]+[a-z]{2,}(?:[\s,.;:!?'’-]|$))\s*[\.．、:：]?\s*(?:\s|$)/;
     // One cloze deletion with no nested "{{" or "}}" inside, so repeated
     // passes resolve nested clozes from the innermost out.
     var CLOZE = /\{\{c(\d+)::((?:(?!\{\{|\}\})[\s\S])*?)(?:::((?:(?!\{\{|\}\})[\s\S])*?))?\}\}/g;
@@ -1406,17 +1688,50 @@
         return [value, answers];
     }
 
+    // What the cloze hides, as text; part of a formula is read as a formula.
+    // Port of _expected_answers.
+    function expectedAnswers(value, number) {
+        var previous = null;
+        while (previous !== value) {
+            previous = value;
+            value = value.replace(CLOZE, function (whole, clozeNumber, answer) {
+                return parseInt(clozeNumber, 10) === number ? "\ue000" + answer + "\ue001" : answer;
+            });
+        }
+        var spans = formulaSpans(value);
+        var found = [];
+        var starts = [];
+        for (var at = 0; at < value.length; at++) {
+            if (value.charAt(at) === "\ue000") {
+                starts.push(at + 1);
+            } else if (value.charAt(at) === "\ue001" && starts.length) {
+                var start = starts.pop();
+                var answer = value.slice(start, at).replace(/[\ue000\ue001]/g, "");
+                if (spans.some(function (span) { return span[0] < start && at + 1 <= span[1]; })) {
+                    answer = "\\(" + answer + "\\)";
+                }
+                var text = clean(answer);
+                if (text) {
+                    found.push(text.trim());
+                }
+            }
+        }
+        return found;
+    }
+
     // Raw/clean front and back for one cloze card, or a skip reason string.
     function clozeCard(fields, model, number) {
         var rawFrontParts = [];
         var rawBackParts = [];
         var answers = [];
+        var expected = [];
         model.frontIndexes.forEach(function (index) {
             var hidden = renderCloze(field(fields, index), number, false);
             var revealed = renderCloze(field(fields, index), number, true);
             rawFrontParts.push(hidden[0]);
             rawBackParts.push(revealed[0]);
             answers = answers.concat(hidden[1]);
+            expected = expected.concat(expectedAnswers(field(fields, index), number));
         });
         if (!answers.length) {
             return "cloze_not_found";
@@ -1432,19 +1747,12 @@
         if (extra) {
             backParts.push(extra);
         }
-        var expected = [];
-        answers.forEach(function (answer) {
-            var text = clean(answer);
-            if (text && expected.indexOf(text) < 0) {
-                expected.push(text);
-            }
-        });
         return {
             frontSources: rawFrontParts,
             backSources: rawBackParts.concat(fieldsAt(fields, model.backIndexes)),
             front: front,
             back: backParts.join("\n"),
-            expected: expected,
+            expected: Array.from(new Set(expected)),
         };
     }
 
@@ -1938,6 +2246,9 @@
         return label;
     }
 
+    var A_FORMULA = "\ufffc";
+    var SEPARATORS = /[,，;；\/、\s]+/;
+    var LABELS = /^[A-Z](?:[,，、\/\s]*[A-Z])*$/;
     var POSITIONS = /^[0-9]+(?:[\s|,，;；\/、]+[0-9]+)*$/;
 
     // Which of `options` the answer field names. Null is an option field left
@@ -1945,8 +2256,8 @@
     // options come from one || field, where numbers are positions.
     // Port of _correct_indices.
     function correctIndices(raw, options, packed) {
-        var value = String(raw == null ? "" : raw).replace(/<[^>]+>/g, " ").trim();
-        var upper = value.toUpperCase();
+        raw = String(raw == null ? "" : raw);
+        var value = raw.replace(/<[^>]+>/g, " ").trim();
         function offered(index) {
             return index >= 0 && index < options.length && options[index] !== null;
         }
@@ -1960,30 +2271,52 @@
             }
         }
 
-        var optionByText = {};
-        for (var o = 0; o < options.length; o++) {
-            if (options[o]) {
-                optionByText[options[o].replace(/\s+/g, "").toLowerCase()] = o;
+        var texts = [];
+        options.forEach(function (option, index) {
+            if (option) {
+                texts.push([option.replace(/\s+/g, ""), index]);
             }
+        });
+        function named(text) {
+            text = text.replace(/\s+/g, "");
+            var same = texts.filter(function (item) { return item[0] === text; })[0] ||
+                texts.filter(function (item) { return item[0].toLowerCase() === text.toLowerCase(); })[0];
+            return same ? same[1] : -1;
         }
-        var tokens = value.split(/[,，;；/、\s]+/).filter(Boolean);
-        var tokenMatches = [];
-        for (var t = 0; t < tokens.length; t++) {
-            var key = tokens[t].replace(/\s+/g, "").toLowerCase();
-            if (key in optionByText) {
-                tokenMatches.push(optionByText[key]);
+
+        var formulas = [];
+        var shown = clean(replaceFormulas(raw, function (start, end) {
+            formulas.push(clean(raw.slice(start, end)) || "");
+            return String.fromCharCode(0xE000 + Math.min(formulas.length, 6000) - 1);
+        })) || "";
+        var shownWords = shown.split(SEPARATORS);
+        if (formulas.length) {
+            shownWords = shownWords.map(function (word) {
+                return word.replace(/[\ue000-\uf76f]/g, function (char) {
+                    return formulas[char.charCodeAt(0) - 0xE000] || "";
+                });
+            });
+            shown = clean(raw) || "";
+        }
+        var readings = [[shown, shownWords], [value, value.split(SEPARATORS)]];
+        for (var r = 0; r < readings.length; r++) {
+            var whole = readings[r][0] ? named(readings[r][0]) : -1;
+            if (whole >= 0) {
+                return [whole];
             }
-        }
-        if (tokenMatches.length && tokenMatches.length === tokens.length) {
-            return sortedUnique(tokenMatches);
-        }
-        var normalized = value.replace(/\s+/g, "").toLowerCase();
-        for (var n = 0; n < options.length; n++) {
-            if (options[n] && normalized === options[n].replace(/\s+/g, "").toLowerCase()) {
-                return [n];
+            var matches = readings[r][1].filter(Boolean).map(named);
+            if (matches.length && matches.indexOf(-1) < 0) {
+                return sortedUnique(matches);
             }
         }
 
+        // Labels and positions, but none from inside a formula, unless it is
+        // nothing else.
+        if (formulas.length) {
+            value = LABELS.test(shown) ? shown
+                : replaceFormulas(raw, function () { return A_FORMULA; }).replace(/<[^>]+>/g, " ").trim();
+        }
+        var upper = value.toUpperCase();
         // Run-together labels ("ACD") only when short and every letter is an
         // option, so a word such as "MITOCHONDRIA" is not read as labels.
         var condensed = upper.replace(/ /g, "");
@@ -2020,7 +2353,17 @@
     // The options with their places: an empty one counts as well.
     function packedOptionParts(raw) {
         var text = String(raw == null ? "" : raw).replace(/<br\s*\/?>/gi, "\n");
-        return text.split(/\|\|/).map(function (part) { return part.trim(); });
+        var parts = [""];
+        var cursor = 0;
+        // A norm in a formula, \\(||x||\\), separates nothing.
+        formulaSpans(text).concat([[text.length, text.length]]).forEach(function (span) {
+            var plain = text.slice(cursor, span[0]).split("||");
+            parts[parts.length - 1] += plain[0];
+            parts = parts.concat(plain.slice(1));
+            parts[parts.length - 1] += text.slice(span[0], span[1]);
+            cursor = span[1];
+        });
+        return parts.map(function (part) { return part.trim(); });
     }
 
     function packedOptions(raw) {
@@ -2101,7 +2444,23 @@
         return lines.join("\n");
     }
 
-    function embeddedChoice(front, back) {
+    // The sources are the HTML of both sides: a letter inside a formula names
+    // no option. Port of _embedded_choice.
+    function embeddedChoice(front, back, frontSources, backSources) {
+        var found = letteredChoice(front, back);
+        if (!found || !frontSources.concat(backSources).some(hasFormula)) {
+            return found;
+        }
+        function without(sources) {
+            return sources.map(function (source) {
+                return clean(replaceFormulas(source, function () { return A_FORMULA; }));
+            }).filter(Boolean).join("\n");
+        }
+        var plain = letteredChoice(without(frontSources), without(backSources));
+        return plain && plain[1].length === found[1].length && String(plain[2]) === String(found[2]) ? found : null;
+    }
+
+    function letteredChoice(front, back) {
         front = splitInlineOptions(front);
         var matches = [];
         var match;
@@ -2528,7 +2887,7 @@
             if (!back && !backImages.length) {
                 return "empty_back";
             }
-            var embedded = embeddedChoice(front, back);
+            var embedded = embeddedChoice(front, back, frontSources, backSources);
             if (embedded) {
                 optionsFrom = front;
                 cardFields = {
@@ -3171,7 +3530,9 @@
         imageRefs: imageRefs,
         correctIndices: correctIndices,
         embeddedChoice: embeddedChoice,
+        packedOptionParts: packedOptionParts,
         packedOptions: packedOptions,
+        expectedAnswers: expectedAnswers,
         renderCloze: renderCloze,
         safeStem: safeStem,
         packStem: packStem,

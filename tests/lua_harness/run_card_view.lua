@@ -890,6 +890,22 @@ do
     check("m2 is how one types m²", last_viewer().text:find("匹配正确", 1, true) ~= nil)
     plugin:show_answer(nil, "m3")
     check("m3 is still wrong", last_viewer().text:find("匹配正确", 1, true) == nil)
+    local TypedAnswer = require("typedanswer")
+    for _, case in ipairs({
+        -- Typed in another way, but the same.
+        { "m²", "m^2", true }, { "m²", "m^(2)", true }, { "f_(ck)", "fck", true }, { "f_(ck)", "f_ck", true },
+        { "x₁²", "x1^2", true }, { "(a + b)/c", "(a+b)/c", true }, { "a + b", "(a+b)", true }, { "x^(a+b)", "x^(a+b)", true },
+        { "10⁻³", "10^-3", true }, { "N/mm²", "n/mm2", true }, { "M/(bh₀)", "m/(bh0)", true }, { "f(x)", "f(x)", true },
+        { "(北京)", "北京", true }, { "x − y", "x-y", true }, { "1/(2)", "1/2", true }, { "New York", "newyork", true },
+        { "m2", "m²", true }, { "log₂8", "log_2 8", true }, { "2(³√x)", "2(^3√x)", true },
+        -- Another expression.
+        { "(a + b)/c", "a+b/c", false }, { "1/(x + 1)", "1/x+1", false }, { "x^(a+b)", "x^a+b", false },
+        { "2³", "23", false }, { "10⁻³", "10-3", false }, { "2(³√x)", "2³√x", false }, { "x²3", "x^23", false },
+        { "x²", "x_2", false }, { "1/(2x)", "1/2x", false }, { "(ab)²", "ab²", false }, { "2(3)", "23", false },
+        { "√(ab)", "√ab", false }, { "(x)2", "x2", false }, { "a", "", false },
+    }) do
+        check("typed " .. case[2] .. " for " .. case[1], TypedAnswer.matches(case[1], case[2]) == case[3])
+    end
     TextViewer.html_text_formats = nil
     plugin = new_plugin(marked)
     plugin:show_card()
@@ -1361,7 +1377,9 @@ do
     plugin:run_anki_sync()
     check("direct: a login that expired", last().text:find("no longer holds", 1, true) ~= nil)
     last().ok_callback()
-    check("direct: leads to the form", last().title == "Log in to AnkiWeb" and last().fields[1].text == "me@example.com")
+    check("direct: leads past the notice", last().text:find("not an official way", 1, true) ~= nil)
+    last().ok_callback()
+    check("direct: to the form", last().title == "Log in to AnkiWeb" and last().fields[1].text == "me@example.com")
     engine.broken = true
     plugin:run_anki_sync()
     check("direct: an engine that does not start", last().text:find("could not start", 1, true) ~= nil)
@@ -1373,6 +1391,38 @@ do
     check("direct: a server of one's own is asked for, too", #last().fields == 3)
     button(last(), "Log in").callback()
     check("direct: and used", log.login[3] == "192.168.1.5:8080" and log.login[4] == "me")
+    MultiInputDialog.fields_typed = { "https://sync.AnkiWeb.net/", "me", "right" }
+    log.login = nil
+    plugin:ask_login(true)
+    button(last(), "Log in").callback()
+    check("direct: a server of one's own is no way around the notice", log.login == nil
+        and last().text:find("AnkiWeb's own address", 1, true) ~= nil)
+
+    -- One at a time, also when a tap comes while an order waits.
+    require("ankisync").busy = true
+    log.ran, engine.starts = nil, 0
+    plugin:run_anki_sync()
+    check("busy: a tap is told so", last().text:find("is syncing", 1, true) ~= nil and log.ran == nil and engine.starts == 0)
+    plugin:log_in(nil, "me@example.com", "right")
+    plugin:choose_anki_decks()
+    plugin:pair_with_anki("192.168.1.9", "123456")
+    check("busy: nor does anything else begin", log.login == nil and engine.starts == 0 and require("ankisync").busy)
+    require("ankisync").busy = false
+
+    -- What the owner has to know before leaving: reviews the server lacks.
+    log.unsent, log.config = true, { direct = true, user = "me@example.com", unsent = true }
+    plugin:open_anki_sync()
+    check("direct: the menu says what has not arrived", last().title:find("have not reached the sync server", 1, true) ~= nil)
+    log.unsent, log.config = false, { direct = true, user = "me@example.com" }
+
+    -- Noted before the reviews leave this Kindle's own list.
+    log.pending, log.unsent = 2, false
+    fake.sync = function() log.noted = log.unsent return { ok = false, error = "ankiweb_unreachable" } end
+    plugin:run_anki_sync()
+    check("direct: reviews on their way are noted as unsent", log.noted == true and log.unsent == true)
+    log.pending, log.unsent = 0, false
+    fake.sync = function() log.ran = engine.running return log.reply end
+
     fake.disconnect = function() log.paired = false end
     plugin:confirm_anki_disconnect()
     last().ok_callback()
@@ -1458,6 +1508,11 @@ do
     state = run_job()
     check("page: an engine that does not start is told there", state.job.error == "engine_failed" and not state.job.running)
     engine.broken = nil
+    AnkiPage.answer(plugin, { action = "sync" })
+    plugin:begin_sync_session(pack)
+    state = run_job()
+    check("page: a deck opened before it begins", state.job.error == "studying" and not AnkiSyncStub.busy)
+    plugin.card_view.closed = true
     fake.sync = function() error("broken") end
     AnkiPage.answer(plugin, { action = "sync" })
     state = run_job()
@@ -1497,7 +1552,18 @@ do
     check("page: only the address changed", state.job.ok and log.moved_to == "192.168.1.30")
     log.config = { direct = true, user = "me@example.com" }
     engine.wiped = nil
-    state = AnkiPage.answer(plugin, { action = "disconnect" })
+    log.pending = 3
+    check("page: what is lost must be what was agreed to", not AnkiPage.answer(plugin, { action = "disconnect", pending = 0 }).ok
+        and engine.wiped == nil and log.paired)
+    log.pending = 0
+    log.config = { direct = true, user = "me@example.com", collection = "c1", unsent = true }
+    check("page: also on the way to the server", not AnkiPage.answer(plugin, { action = "disconnect", pending = 0, account = "c1" }).ok
+        and engine.wiped == nil)
+    log.config.unsent = nil
+    check("page: and for the same Anki", not AnkiPage.answer(plugin, { action = "disconnect", pending = 0, account = "c0" }).ok
+        and AnkiPage.answer(plugin, { action = "sync", decks = { "7" }, account = "c0" }).error:find("another Anki", 1, true) ~= nil
+        and engine.wiped == nil and #scheduled == 0)
+    state = AnkiPage.answer(plugin, { action = "disconnect", pending = 0, account = "c1", unsent = false })
     check("page: disconnecting forgets the login and the decks", state.ok and engine.wiped and not state.paired
         and state.decks == nil and state.user == nil)
     engine.installed = false

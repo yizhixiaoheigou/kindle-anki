@@ -16,7 +16,7 @@ use image::{DynamicImage, ImageFormat};
 use rusqlite::{params, OptionalExtension};
 use tokio::runtime::Runtime;
 
-use crate::engine::Engine;
+use crate::engine::{now, Engine};
 use crate::fail::{Fail, Res};
 use crate::whole::sha1_hex;
 
@@ -86,6 +86,35 @@ impl Media {
             [name],
             |row| Ok(Picture { name: row.get(0)?, width: row.get(1)?, height: row.get(2)? }),
         ).optional()?)
+    }
+
+    pub fn any_asked(&self, engine: &Engine) -> Res<bool> {
+        Ok(engine.ledger.db.query_row("select exists (select 1 from asked)", [], |row| row.get(0))?)
+    }
+
+    /// Note which version of these files a card is about to show.
+    pub fn remember(&self, engine: &Engine, names: &[String]) -> Res<()> {
+        self.compare(engine)?;
+        for name in names {
+            engine.ledger.db.execute(
+                "insert or replace into asked values (?1, coalesce((select sha1 from server_files where name = ?1), ''))",
+                [name],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Whether files that cards asked for were replaced, added or deleted since.
+    pub fn compare(&self, engine: &Engine) -> Res<()> {
+        let changed = engine.ledger.db.execute(
+            "update asked set sha1 = coalesce((select sha1 from server_files f where f.name = asked.name), '')
+             where sha1 != coalesce((select sha1 from server_files f where f.name = asked.name), '')",
+            [],
+        )?;
+        if changed > 0 {
+            engine.ledger.set("pictures_changed", Some(&((now() * 1000.0) as i64).to_string()))?;
+        }
+        Ok(())
     }
 
     /// Fetch those of these files that the server has and we never looked at.

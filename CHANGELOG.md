@@ -30,6 +30,16 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - Formulas are readable: `\(f_{ck} \geqslant 20\)` is shown as f<sub>ck</sub> ≥ 20,
   no longer as LaTeX source. Fractions are written a/b, roots √x. Synced cards
   come once more for this; packs have to be converted and imported again.
+- Formulas in choice cards no longer decide the answer by mistake: an `A` in
+  `\(A=\pi r^2\)` is no option A, the 2 of `\(x^2\)` no second option, and the
+  bars of `\(||x||\)` separate nothing. Convert such decks again.
+- A typed `a+b/c` is no longer taken for `(a + b)/c`.
+- Sync is safer where something goes wrong: reviews not yet on the server
+  survive a replaced collection and a crash, an account cannot be changed or
+  left without a word about them, a picture replaced in Anki is fetched again,
+  and a full Kindle is said instead of leaving half a picture.
+- Updating a pack goes back to the old version if the new one arrives damaged.
+- Choosing another file while the browser page converts no longer mixes the two.
 - Syncing without Anki on another machine prepares cards almost four times as
   fast on the Kindle.
 - Decks that contain a filtered deck can be synced; the add-on used to fail.

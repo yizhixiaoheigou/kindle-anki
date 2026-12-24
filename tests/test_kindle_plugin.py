@@ -346,7 +346,8 @@ class BrowserImportContractTests(unittest.TestCase):
         self.assertIn("AI endpoint must be an http:// or https:// URL", self.main)
         self.assertIn("配对码（网页里设置 AI、管理 Anki 同步用）：%s", self.i18n)
         app = (PLUGIN / "web" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("/api/ai-settings?code=", app)
+        self.assertIn('"X-Pairing-Code": code', app)
+        self.assertNotIn("?code=", app)
         self.assertIn("ai-key", app)
         # A 4-digit code only holds with a lockout and an unpredictable seed.
         self.assertIn("MAX_AI_ATTEMPTS = 5", self.webserver)

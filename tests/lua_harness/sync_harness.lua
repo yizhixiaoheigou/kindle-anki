@@ -11,7 +11,13 @@ local function run(command) local ok = os.execute(command) return ok == true or 
 package.preload["json"] = function() return JSON end
 package.preload["libs/libkoreader-lfs"] = function()
     return {
-        attributes = function(path)
+        attributes = function(path, what)
+            if what == "size" then
+                local file = io.open(path, "rb")
+                local size = file and file:seek("end")
+                if file then file:close() end
+                return size
+            end
             if run("test -d '" .. path .. "'") then return "directory" end
             return run("test -f '" .. path .. "'") and "file" or nil
         end,

@@ -705,8 +705,8 @@ function WebServer:code_accepted(client, request)
         })
         return false
     end
-    local code = tostring(self:query_param(request, "code") or "")
-    code = code:gsub("^%s+", ""):gsub("%s+$", "")
+    -- In a header, not in the address, which histories and logs keep.
+    local code = (request.headers["x-pairing-code"] or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if self.ai_code == nil or code == "" or code ~= self.ai_code then
         self.ai_failures = self.ai_failures + 1
         self:send_json(client, 403, {

@@ -19,6 +19,10 @@ local AnkiPage = { job = nil, message = nil, decks = nil }
 -- Long enough for the answer to leave before the Kindle gets busy.
 AnkiPage.START_DELAY = 0.3
 
+local function studying()
+    return _("Someone is studying on the Kindle. Go back to the list of decks there, then try again.")
+end
+
 local function trimmed(value)
     return type(value) == "string" and value:match("^%s*(.-)%s*$") or ""
 end
@@ -46,6 +50,8 @@ function AnkiPage.state(plugin)
     -- Counting the cards takes a while, and a running sync changes them.
     if job and job.running or not state.paired then return state end
     state.way = not config.direct and "anki" or config.server and "server" or "ankiweb"
+    -- What a later order was decided on: orders that lose something name it.
+    state.account = config.collection
     state.user = config.user
     state.host = config.direct and config.server or not config.direct and config.host or nil
     state.pending, state.unsent = sync:pending_count(), config.unsent == true
@@ -89,6 +95,10 @@ local function start(plugin, kind, work)
         end
     end
     UIManager:scheduleIn(AnkiPage.START_DELAY, function()
+        -- Somebody may have opened a deck in the meantime.
+        if not plugin:leave_synced_decks() then
+            return page.done({ ok = false, error = "studying", text = studying() })
+        end
         local ok, err = pcall(work, page)
         if not ok then
             logger.warn("Kindle Anki: order from the page failed:", err)
@@ -137,6 +147,9 @@ function actions.sync(plugin, order)
     if not plugin.anki_sync:is_paired() then return refuse(plugin:sync_error_text("not_paired")) end
     local ids
     if order.decks ~= nil then
+        if order.account ~= plugin.anki_sync:config().collection then
+            return refuse(_("The Kindle is connected to another Anki now. Choose the decks again."))
+        end
         ids = {}
         for _index, id in ipairs(type(order.decks) == "table" and order.decks or {}) do
             if type(id) == "string" and id:match("^%d+$") then table.insert(ids, id) end
@@ -147,7 +160,14 @@ function actions.sync(plugin, order)
     return start(plugin, "sync", function(page) plugin:run_anki_sync(page) end)
 end
 
-function actions.disconnect(plugin)
+-- The page may have been open for hours. What is lost must be what its reader
+-- agreed to lose.
+function actions.disconnect(plugin, order)
+    local config = plugin.anki_sync:config()
+    if order.account ~= config.collection or order.pending ~= plugin.anki_sync:pending_count()
+            or (order.unsent == true) ~= (config.unsent == true) then
+        return refuse(_("Something changed on the Kindle since. Look at the page again, then disconnect."))
+    end
     AnkiPage.job, AnkiPage.decks = nil, nil
     plugin:disconnect_anki()
     return AnkiPage.state(plugin)
@@ -163,7 +183,7 @@ function AnkiPage.answer(plugin, order)
         end
         -- A sync replaces the cards; nothing may be on screen that uses them.
         if not plugin:leave_synced_decks() then
-            return refuse(_("Someone is studying on the Kindle. Go back to the list of decks there, then try again."))
+            return refuse(studying())
         end
         if UIManager:isWidgetShown(AnkiPage.message) then UIManager:close(AnkiPage.message) end
         AnkiPage.message = nil

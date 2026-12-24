@@ -90,6 +90,10 @@ class Ledger:
             self._db.execute(
                 "create table if not exists started (uid text primary key, card integer, change text)"
             )
+            # The image files cards asked for, by the name the devices know them
+            # under; no such name: not there. And when that last changed.
+            self._db.execute("create table if not exists asked (name text primary key, safe text)")
+            self._db.execute("create table if not exists settings (name text primary key, value text)")
 
     def result(self, uid: str) -> str | None:
         with self._lock:
@@ -127,6 +131,27 @@ class Ledger:
         with self._lock, self._db:
             self._db.execute("delete from started where uid = ?", (uid,))
 
+    def asked(self) -> list[tuple[str, str]]:
+        with self._lock:
+            return self._db.execute("select name, safe from asked").fetchall()
+
+    def remember(self, name: str, safe: str) -> None:
+        """A card is about to show this version of an image file."""
+
+        with self._lock, self._db:
+            before = self._db.execute("select safe from asked where name = ?", (name,)).fetchone()
+            if before and before[0] == safe:
+                return
+            self._db.execute("insert or replace into asked values (?, ?)", (name, safe))
+            if before:
+                self._db.execute(
+                    "insert or replace into settings values ('images_changed', ?)", (str(time.time_ns()),))
+
+    def images_changed(self) -> str:
+        with self._lock:
+            row = self._db.execute("select value from settings where name = 'images_changed'").fetchone()
+        return row[0] if row else "0"
+
     def close(self) -> None:
         self._db.close()
 
@@ -149,9 +174,10 @@ class MediaCatalog:
     images by name alone.
     """
 
-    def __init__(self, folder: str | Path, images: Any) -> None:
+    def __init__(self, folder: str | Path, images: Any, ledger: Ledger) -> None:
         self.folder = Path(folder)
         self.images = images
+        self.ledger = ledger
         self.files: dict[str, Path] = {}
         self._known: dict[str, dict[str, Any] | None] = {}
         # Whether a card asked for an image that is not there (yet).
@@ -160,6 +186,7 @@ class MediaCatalog:
     def get(self, name: str) -> dict[str, Any] | None:
         if name not in self._known:
             self._known[name] = self._look_up(name)
+            self.ledger.remember(name, (self._known[name] or {}).get("name", ""))
         if self._known[name] is None:
             self.missed = True
         return self._known[name]
@@ -169,13 +196,19 @@ class MediaCatalog:
         self._known.clear()
 
     def stamp(self) -> str:
-        """Changes when a file is added to the folder."""
-        try:
-            return str(self.folder.stat().st_mtime_ns)
-        except OSError:
-            return "0"
+        """Changes when a file that a card asked for is another one now, so that
+        devices ask for such cards again. New files elsewhere do not count."""
 
-    def _look_up(self, name: str) -> dict[str, Any] | None:
+        for name, safe in self.ledger.asked():
+            found = self._find(name)
+            now = found[1] if found else ""
+            if now != safe:
+                self.ledger.remember(name, now)
+        return self.ledger.images_changed()
+
+    def _find(self, name: str) -> tuple[Path, str] | None:
+        """The file and the name devices know this version of it under."""
+
         if not name or name in (".", "..") or "/" in name or "\\" in name:
             return None
         path = self.folder / name
@@ -183,14 +216,23 @@ class MediaCatalog:
             stat = path.stat()
             if not path.is_file():
                 return None
-            width, height = self.images.size(path) or (600, 400)
         except (OSError, ValueError):
             return None
         digest = hashlib.sha1(
             f"{name}|{stat.st_mtime_ns}|{stat.st_size}".encode("utf-8")
         ).hexdigest()[:20]
         suffix = path.suffix.lower()
-        safe = digest + (suffix if re.fullmatch(r"\.[a-z0-9]{1,5}", suffix) else "")
+        return path, digest + (suffix if re.fullmatch(r"\.[a-z0-9]{1,5}", suffix) else "")
+
+    def _look_up(self, name: str) -> dict[str, Any] | None:
+        found = self._find(name)
+        if found is None:
+            return None
+        path, safe = found
+        try:
+            width, height = self.images.size(path) or (600, 400)
+        except (OSError, ValueError):
+            return None
         self.files[safe] = path
         return {"name": safe, "width": max(1, width), "height": max(1, height)}
 
@@ -203,7 +245,7 @@ class Engine:
     def __init__(self, col: Collection, ledger: Ledger, images: Any = None) -> None:
         self.col = col
         self.ledger = ledger
-        self.media = MediaCatalog(col.media.dir(), images or PlainImages())
+        self.media = MediaCatalog(col.media.dir(), images or PlainImages(), ledger)
         self._models: dict[int, Any] = {}
         self._code = wholedeck.content_version([
             Path(__file__), *(_CONVERTER / f"{name}.py" for name in (
@@ -328,11 +370,15 @@ class Engine:
             # Merged after every review: Anki keeps few undo steps.
             self.col.merge_undo_entries(undo_step)
             results.append({"uid": uid, "result": result})
-        # Anki counted late reviews against today's limits; they belong to
-        # their own day. Done last because this cannot be undone in Anki.
+        self._give_back(late)  # last, because this cannot be undone in Anki
+        return results
+
+    def _give_back(self, late: dict[int, list[int]]) -> None:
+        """Anki counted late reviews against today's limits; they belong to
+        their own day."""
+
         for deck_id, (new, review) in late.items():
             self.col._backend.extend_limits(deck_id=deck_id, new_delta=new, review_delta=review)
-        return results
 
     def _suspend(self, card_id: int) -> str:
         try:
@@ -455,6 +501,15 @@ class Engine:
             counts = late.setdefault(deck_id, [0, 0])
             counts[0] += new
             counts[1] += review
+
+    def finish_interrupted(self) -> None:
+        """Put right what a crash left half done, before Anki sends it on."""
+
+        if self.ledger.started():
+            self.col.sched.deck_due_tree()
+            late: dict[int, list[int]] = {}
+            self._finish_started(late)
+            self._give_back(late)
 
     def _finish_started(self, late: dict[int, list[int]]) -> None:
         """Late reviews that a crash interrupted."""
@@ -673,7 +728,7 @@ class Engine:
         if not back and not back_images:
             return "empty_back"
         fields: dict[str, Any] = {"type": "short_answer", "front": front, "back": back}
-        embedded = converter._embedded_choice(front, back)
+        embedded = converter._embedded_choice(front, back, [question], [answer])
         if embedded:
             text, options, correct = embedded
             fields = {

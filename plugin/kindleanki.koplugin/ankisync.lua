@@ -207,7 +207,7 @@ function AnkiSync:pair(host, code)
     local config = self:config()
     if config.collection ~= listing.collection then
         -- Unsent reviews belong to the Anki profile they came from.
-        if self:pending_count() > 0 then return nil, "unsent_reviews" end
+        if self:has_unsent() then return nil, "unsent_reviews" end
         config.decks = {}
         -- Its cards must not be answered into the new one.
         self:remove_decks()
@@ -230,6 +230,12 @@ function AnkiSync:use_engine(address, token)
     local config = self:config()
     config.host, config.token = address, token
     self:save_config(config)
+end
+
+-- Reviews that would be lost with this connection: still here, or entered by our
+-- engine but not at the sync server yet.
+function AnkiSync:has_unsent()
+    return self:config().unsent == true or self:pending_count() > 0
 end
 
 -- Whether the engine has entered reviews that it could not send on yet.
@@ -262,7 +268,7 @@ end
 -- Reviews not handed back belong to the account they came from.
 function AnkiSync:may_log_in(server, user)
     local config = self:config()
-    return self:pending_count() == 0
+    return not self:has_unsent()
         or config.direct == true and config.user == user and (config.server or "") == (server or "")
 end
 
@@ -401,31 +407,42 @@ function AnkiSync:card_store()
     return self.cards:refresh()
 end
 
--- Returns whether the image is here now, and the server's status if it answered.
+-- Returns whether the image is here now, and the server's status if it answered,
+-- or "storage" when it could not be saved.
 function AnkiSync:download_image(config, name)
     local url = base_url(config.host)
     local path = self.DIR .. "/media/" .. name
     local file = io.open(path .. ".tmp", "wb")
-    if not file then return false end
-    local received = 0
-    local sink = ltn12.sink.file(file)
+    if not file then return false, "storage" end
+    local received, saved, too_large = 0, true, false
     socketutil:set_timeout(15, 60)
     local ok, code = pcall(function()
         return socket.skip(1, http.request{
             url = url .. "/v1/media/" .. name,
             headers = { ["Authorization"] = "Bearer " .. config.token },
             sink = function(chunk, err)
-                received = received + (chunk and #chunk or 0)
-                if received > self.MAX_IMAGE_BYTES then return nil, "image is too large" end
-                return sink(chunk, err)
+                if not chunk then return err == nil or nil, err end
+                received = received + #chunk
+                too_large = received > self.MAX_IMAGE_BYTES
+                if too_large then return nil, "image is too large" end
+                saved = file:write(chunk) and saved
+                return saved or nil, "disk full"
             end,
         })
     end)
     socketutil:reset_timeout()
-    pcall(function() file:close() end)
-    if ok and code == 200 and os.rename(path .. ".tmp", path) then return true end
+    -- A full disk may only show when the file is closed.
+    saved = file:close() and saved
+    if ok and code == 200 and saved and received > 0 and os.rename(path .. ".tmp", path) then return true end
     os.remove(path .. ".tmp")
+    if too_large then return false, 413 end
+    if not saved or ok and code == 200 and received > 0 then return false, "storage" end
     return false, ok and type(code) == "number" and code or nil
+end
+
+-- An empty file is what a power cut may leave of an image.
+function AnkiSync:has_image(name)
+    return (lfs.attributes(self.DIR .. "/media/" .. name, "size") or 0) > 0
 end
 
 local function image_names(card)
@@ -507,7 +524,7 @@ function AnkiSync:sync()
     if summary.whole then return summary end
     self:card_store():remove()
     for name in pairs(images) do
-        if lfs.attributes(self.DIR .. "/media/" .. name, "mode") ~= "file"
+        if not self:has_image(name)
                 and not self:download_image(config, name) then
             summary.images_failed = summary.images_failed + 1
         end
@@ -563,12 +580,16 @@ function AnkiSync:fetch_cards(config, cards)
             wanted[card.id] = nil
             -- The version is the one the last sync told of, even if the card
             -- was edited since: the next sync tells of the new one.
-            local entry = { id = card.id, v = asked.v .. (card.images_missing and "~" .. asked.media or "") }
+            -- A card with images also names the state of Anki's images, so that
+            -- it is fetched again when one of them was replaced.
+            local images = card.skip and {} or image_names(card)
+            local entry = { id = card.id,
+                v = asked.v .. ((card.images_missing or #images > 0) and "~" .. asked.media or "") }
             table.insert(entries, entry)
             if card.skip then
                 entry.skip = card.skip
             else
-                entry.card, entry.images = card, image_names(card)
+                entry.card, entry.images = card, images
                 card.id, card.deck_id, card.images_missing = #entries, 1, nil
                 table.insert(good, card)
             end
@@ -625,7 +646,7 @@ function AnkiSync:fetch_more(progress)
     if result.cards_left > 0 then return result end
 
     local here, wanted, absent = {}, {}, {}
-    for _, name in ipairs(files_in(self.DIR .. "/media")) do here[name] = true end
+    for _, name in ipairs(files_in(self.DIR .. "/media")) do here[name] = self:has_image(name) end
     for _, card in ipairs(cards) do
         for _, name in ipairs(store:image_names(card.id)) do
             if not wanted[name] and not here[name] and not failed[name] then
@@ -641,6 +662,7 @@ function AnkiSync:fetch_more(progress)
         local image = absent[position]
         local ok, status = self:download_image(config, image.name)
         if not ok and not status then return { ok = false, error = "unreachable" } end
+        if status == "storage" then return { ok = false, error = "storage" } end
         if not ok and status == 404 and not asked[image.card.id] then
             -- Anki was restarted and gives out only images of cards it was
             -- asked for since. Ask, and look again in the next step.

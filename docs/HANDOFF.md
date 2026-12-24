@@ -175,6 +175,25 @@ The one current hand-off. Rewrite it in place; history goes to
     New ones still appear, so it can come back; USB networking was not the cause.
   - To release: `dist/kindle-anki-engine-kindle`, then
     `packaging/make_release_zips.sh` packs it as its own zip.
+- Merged to Gitea `main` 2026-12-24 with the owner's OK: fixes for the 20 faults a
+  second audit found (GPT 6.3 Astra, one for syncing, one for the rest). Each was
+  reproduced, and nearly all have a test that fails with the old code.
+  - Engine: reviews not at the server yet survive a collection that is replaced by
+    a full download, and a crash; the account cannot be changed while there are
+    any; a failed first login leaves nothing; it refuses another protocol. The
+    add-on finishes interrupted late reviews before its first AnkiWeb sync.
+  - A deck's `media` changes only when a picture that a card asked for did, and
+    the Kindle then asks for all its cards with images again.
+  - Kindle: one sync at a time, whoever asks; a full disk is said; the page
+    cannot disconnect on outdated numbers; the pairing code is sent in a header;
+    AnkiWeb's address as "own server" is refused, because it skips the notice.
+  - Packs: a damaged new version is rolled back, and a pack imported over a
+    damaged one keeps progress only for the same cards.
+  - Formulas: none names an option or a position; `(x - y)/z`, `2(³√x)`,
+    `overline(A + B)` and `vec(AB)` keep what they mean; nesting and length are
+    limited; `convert.js` knows all of HTML's named characters.
+  - Typed answers are compared in `typedanswer.lua`, brackets included.
+  - The changed conversion makes every synced card come once more.
 - Known limit, phone app only: AnkiDroid does not tell other apps a card's
   memory state, so the phone stays on the coming two days, 500 cards per deck.
 - Known limit, phone app only: AnkiDroid takes no date, so in the same trial

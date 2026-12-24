@@ -536,6 +536,16 @@ class SnapshotTests(AddonTestCase):
         found, = self.engine.cards([picture])
         self.assertNotIn("images_missing", found)
         self.assertEqual(self.engine.media_bytes(found["front_images"][0]["name"]), PNG)
+        # A file no card asked for changes nothing; another picture under the
+        # same name does.
+        stamp = self.whole()["media"]
+        (Path(self.col.media.dir()) / "other.png").write_bytes(PNG)
+        self.assertEqual(self.whole()["media"], stamp)
+        (Path(self.col.media.dir()) / "p.png").write_bytes(PNG + b"new")
+        self.assertNotEqual(self.whole()["media"], stamp)
+        self.engine.media.forget()
+        again, = self.engine.cards([picture])
+        self.assertNotEqual(again["front_images"][0]["name"], found["front_images"][0]["name"])
 
     def test_images_and_only_those_images_are_served(self) -> None:
         folder = Path(self.col.media.dir())
@@ -673,13 +683,16 @@ class ServerTests(AddonTestCase):
         self.assertEqual(self.col.get_card(phone).due, state["phone"])
 
     def test_whole_decks_on_the_kindle(self) -> None:
-        (Path(self.col.media.dir()) / "图.png").write_bytes(PNG)
+        folder = Path(self.col.media.dir())
+        (folder / "图.png").write_bytes(PNG)
+        (folder / "远.png").write_bytes(PNG)
         self.add('图<img src="图.png">', "a")
         new1, = self.add("new1")
         self.add("强度 f<sub>ck</sub><br>A. f<sub>y</sub><br>B. f<sub>cd</sub>", "B")
         new2, = self.add("new2")
         self.add("", "no front")
-        due1, due2, soon, far = (self.add(name)[0] for name in ("due1", "due2", "soon", "far"))
+        due1, due2, soon = (self.add(name)[0] for name in ("due1", "due2", "soon"))
+        far, = self.add("far", 'a<img src="远.png">')
         for card_id, due, ivl in ((due1, 0, 10), (due2, 0, 10), (soon, 2, 5), (far, 60, 90)):
             self.mature(card_id, due, ivl)
         config = self.col.decks.config_dict_for_deck_id(self.deck)
@@ -701,7 +714,7 @@ class ServerTests(AddonTestCase):
         self.server._http.service._ankiweb = ankiweb
         result = subprocess.run(
             [LUA, str(ROOT / "tests/lua_harness/run_anki_whole.lua"), str(self.dir / "kindle"),
-             f"127.0.0.1:{self.server.port}", self.devices.new_code(), str(self.deck)],
+             f"127.0.0.1:{self.server.port}", self.devices.new_code(), str(self.deck), str(folder / "远.png")],
             capture_output=True, text=True, timeout=50, cwd=str(ROOT))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("ALL OK", result.stdout)

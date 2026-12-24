@@ -205,7 +205,8 @@ AnkiDroid 里，等它下次自己同步时再传出去）。这里的 `full_syn
 
 `{"protocol": 1, "collection": "9f…", "cards": ["1766480000123"]}`，一次最多 200 个编号 →
 `{"cards": [ … ]}`。每项有 `id` 和上面说的卡包字段；小屏幕显示不了的，用 `skip` 写明原因。已删除的卡不会出现。
-`images_missing: true` 表示有图片不在 Anki 的媒体文件夹里：等牌组的 `media` 变了再要一次。
+`images_missing: true` 表示有图片不在 Anki 的媒体文件夹里：卡片要用的图片到了，或者被换成了另一张，
+牌组的 `media` 就会变；这时把带 `images_missing` 的卡和有图片的卡再要一次。
 
 ### `GET /v1/media/<name>`
 

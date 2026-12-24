@@ -8,16 +8,20 @@ machine>; skips without them.
 
 from __future__ import annotations
 
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import socket
+import sqlite3
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -77,7 +81,7 @@ class EngineTests(unittest.TestCase):
         self.server_process = self.run_process(
             [sys.executable, "-m", "anki.syncserver"],
             {"SYNC_USER1": "me:secret", "SYNC_USER2": "you:secret", "SYNC_HOST": "127.0.0.1",
-             "SYNC_PORT": str(self.server_port), "SYNC_BASE": str(self.dir / "server"), "RUST_LOG": "error"},
+             "SYNC_USER3": "Me:secret", "SYNC_PORT": str(self.server_port), "SYNC_BASE": str(self.dir / "server"), "RUST_LOG": "error"},
             subprocess.DEVNULL)
         for _ in range(200):
             with socket.socket() as probe:
@@ -129,6 +133,52 @@ class EngineTests(unittest.TestCase):
         col.full_upload_or_download(auth=self.auth, server_usn=None, upload=True)
         col.reopen(after_full_sync=True)
 
+    def relay(self) -> None:
+        """From now on the Kindle reaches the server through here. `self.meets`
+        is called with the number of every exchange that begins, and may do
+        something on another device first, or return True to break it off."""
+
+        test, self.meetings, self.meets = self, 0, lambda number: False
+        behind = self.server_port
+
+        class Relay(BaseHTTPRequestHandler):
+            def log_message(self, *_args) -> None:
+                pass
+
+            def do_POST(self) -> None:
+                body = b""
+                if self.headers.get("Transfer-Encoding") == "chunked":
+                    while size := int(self.rfile.readline(), 16):
+                        body += self.rfile.read(size)
+                        self.rfile.readline()
+                    self.rfile.readline()
+                    del self.headers["Transfer-Encoding"]
+                else:
+                    body = self.rfile.read(int(self.headers["Content-Length"]))
+                del self.headers["Content-Length"]
+                if self.path.endswith("/meta"):
+                    test.meetings += 1
+                    if test.meets(test.meetings):
+                        return self.send_error(503)
+                there = HTTPConnection("127.0.0.1", behind, timeout=20)
+                there.request("POST", self.path, body, dict(self.headers))
+                reply = there.getresponse()
+                data = reply.read()
+                there.close()
+                self.send_response(reply.status)
+                for name, value in reply.getheaders():
+                    if name.lower() not in ("connection", "transfer-encoding", "content-length"):
+                        self.send_header(name, value)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        relay = ThreadingHTTPServer(("127.0.0.1", 0), Relay)
+        threading.Thread(target=relay.serve_forever, daemon=True).start()
+        self.addCleanup(relay.server_close)
+        self.addCleanup(relay.shutdown)
+        self.kindles_server = f"http://127.0.0.1:{relay.server_port}/"
+
     def sync_desk(self, media: bool = False) -> None:
         reply = self.col.sync_collection(self.auth, False)
         self.assertIn(reply.required, (reply.NO_CHANGES, reply.NORMAL_SYNC))
@@ -166,7 +216,7 @@ class EngineTests(unittest.TestCase):
         return status, json.loads(raw) if kind == "application/json" else raw
 
     def login(self, user: str = "me", password: str = "secret"):
-        return self.call("/v1/login", {"server": self.server, "user": user, "password": password})
+        return self.call("/v1/login", {"server": getattr(self, "kindles_server", self.server), "user": user, "password": password})
 
     def sync(self, *reviews, decks=None) -> dict:
         status, reply = self.call("/v1/sync", {
@@ -303,7 +353,7 @@ class EngineTests(unittest.TestCase):
         self.login()
         self.server_process.kill()
         self.server_process.wait()
-        status, reply = self.call("/v1/sync", {"reviews": [self.review(card_id)], "decks": [str(self.deck)]})
+        status, reply = self.call("/v1/sync", {"protocol": 1, "reviews": [self.review(card_id)], "decks": [str(self.deck)]})
         self.assertEqual((status, reply["error"]), (503, "ankiweb_unreachable"))
         self.start_server()
         self.assertEqual(self.results(self.review(card_id)), ["applied"])
@@ -320,7 +370,6 @@ class EngineTests(unittest.TestCase):
         self.sync(first)
         # As if the reviews after the first had never reached the server.
         self.stop()
-        import sqlite3
         with sqlite3.connect(self.dir / "kindle" / "ledger.db") as ledger:
             for review in (first, second):
                 ledger.execute("insert or replace into unsent values (?, ?)", (review["uid"], json.dumps(review)))
@@ -337,6 +386,197 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(len(self.col.models.by_name("Basic")["flds"]), 3)
         self.assertEqual(self.col.db.list("select id from revlog where cid = ?", late), [int(second["at"])])
         self.assertEqual(self.col.db.list("select ease from revlog where cid = ?", card_id), [3, 3])
+
+    def change_a_note_type(self) -> None:
+        self.sync_or_upload()
+        model = self.col.models.by_name("Basic")
+        self.col.models.add_field(model, self.col.models.new_field(f"Extra {time.time()}"))
+        self.col.models.update_dict(model)
+        self.upload()
+
+    def ledger(self, query: str) -> list:
+        ledger = sqlite3.connect(self.dir / "kindle" / "ledger.db")
+        try:
+            return ledger.execute(query).fetchall()
+        finally:
+            ledger.close()
+
+    def test_no_review_is_lost_when_the_collection_is_replaced(self) -> None:
+        # In every case the server gets another collection between the Kindle
+        # fetching changes and sending its review.
+        for case in ("at once", "after a broken exchange", "after a login", "with a refused sync", "stopped"):
+            with self.subTest(case):
+                card_id = self.add(case)
+                self.upload()
+                self.relay()
+                self.start()
+                self.assertEqual(self.login()[0], 200)
+                self.meetings = 0
+                review = self.review(card_id, ago=120)
+
+                def meets(number: int) -> bool:
+                    if number == 2 and case == "at once":
+                        self.change_a_note_type()
+                    return number == 2 and case != "at once"
+
+                self.meets = meets
+                reply = self.sync(review)
+                self.assertEqual([item["result"] for item in reply["results"]], ["applied"])
+                self.assertEqual(reply["ankiweb"], "ok" if case == "at once" else "failed")
+                self.meets = lambda number: False
+                if case != "at once":
+                    self.change_a_note_type()
+                if case == "after a login":
+                    self.assertEqual(self.login()[0], 200)
+                elif case == "with a refused sync":
+                    status, answer = self.call("/v1/sync", {
+                        "protocol": 1, "reviews": [self.review(99999, base=1)], "decks": ["99999"]})
+                    self.assertEqual((status, answer["error"]), (409, "other_profile"))
+                elif case == "stopped":
+                    # The new collection had come, the note about it had not.
+                    self.sync()
+                    self.stop()
+                    ledger = sqlite3.connect(self.dir / "kindle" / "ledger.db")
+                    with ledger:
+                        ledger.execute("update reviews set revlog = 5")
+                        ledger.execute("insert into unsent values (?, ?)", (review["uid"], json.dumps(review)))
+                        ledger.execute("insert into settings values ('replacing', '1')")
+                    ledger.close()
+                    self.start()
+                self.assertEqual(self.sync()["ankiweb"], "ok")
+                self.sync_or_upload()
+                self.assertEqual(self.col.db.list("select id from revlog where cid = ?", card_id), [int(review["at"])])
+                self.assertEqual(self.ledger("select * from unsent"), [])
+                self.assertEqual(self.results(review), ["duplicate"])
+
+    def test_unsent_reviews_keep_their_account(self) -> None:
+        card_id = self.add()
+        self.upload()
+        yours = self.desk("yours")
+        note = yours.new_note(yours.models.by_name("Basic"))
+        note.fields = ["yours", "a"]
+        yours.add_note(note, yours.decks.id("Yours"))
+        mine = self.auth
+        for user in ("you", "Me"):
+            self.upload(yours, user)
+        self.auth = mine
+        self.relay()
+        self.start()
+        collection = self.login()[1]["collection"]
+        self.meetings, self.meets = 0, lambda number: number == 2
+        self.assertEqual(self.sync(self.review(card_id))["ankiweb"], "failed")
+        self.assertEqual(self.login("you")[1]["error"], "unsent_reviews")
+        self.meets = lambda number: False
+        self.assertEqual(self.sync()["ankiweb"], "ok")
+        self.sync_desk()
+        self.assertEqual(self.col.db.scalar("select count(*) from revlog"), 1)
+        # On a server of one's own these are two people.
+        status, reply = self.login("Me")
+        self.assertEqual((status, [deck["name"] for deck in reply["decks"]]), (200, ["Yours"]))
+        self.assertNotEqual(reply["collection"], collection)
+
+    def test_a_login_that_fails_leaves_nothing(self) -> None:
+        self.add()
+        self.upload()
+        self.relay()
+        self.start()
+        self.meets = lambda number: True
+        self.assertNotEqual(self.login()[0], 200)
+        self.assertEqual(self.ledger("select * from settings"), [])
+        self.assertEqual(self.call("/v1/decks")[1]["error"], "login_needed")
+        # Stopped in the middle of it.
+        self.meets = lambda number: False
+        self.assertEqual(self.login()[0], 200)
+        self.stop()
+        ledger = sqlite3.connect(self.dir / "kindle" / "ledger.db")
+        with ledger:
+            ledger.execute("insert into settings values ('trying', '1')")
+        ledger.close()
+        self.start()
+        self.assertEqual(self.call("/v1/decks")[1]["error"], "login_needed")
+
+    def test_a_crash_in_a_late_review_is_put_right_first(self) -> None:
+        card_id = self.add()
+        self.mature(card_id, -7)
+        self.upload()
+        self.start()
+        self.login()
+        self.stop()
+        # Stopped after Anki had the answer and before it was dated back.
+        half = self.desk("kindle/collection")
+        notes = addon.Ledger(self.dir / "scratch.db")
+        engine = addon.Engine(half, notes)
+        review = self.review(card_id, ago=7 * DAY)
+
+        class Stop(BaseException):
+            pass
+
+        def stop(*_args) -> None:
+            raise Stop
+
+        engine._date_back = stop
+        with self.assertRaises(Stop):
+            engine.apply_reviews([review])
+        (uid, card, change), = notes.started()
+        notes.close()
+        half.close()
+        change.pop("device")
+        ledger = sqlite3.connect(self.dir / "kindle" / "ledger.db")
+        with ledger:
+            ledger.execute("insert into started values (?, ?, ?)", (uid, card, json.dumps(change)))
+        ledger.close()
+        self.start()
+        self.assertEqual(self.results(review), ["duplicate"])
+        self.sync_desk()
+        card = self.col.get_card(card_id)
+        self.assertEqual(card.due - self.col.sched.today, card.ivl - 7)
+        self.assertEqual(self.col.db.scalar("select count(*) from revlog"), 1)
+
+    def test_a_replaced_picture_is_noticed(self) -> None:
+        media = Path(self.col.media.dir())
+        (media / "a.png").write_bytes(picture(12, 12))
+        card_id, gone = self.add('<img src="a.png">'), self.add('x<img src="later.png">')
+        self.upload()
+        self.sync_desk(media=True)
+        self.start()
+        self.login()
+
+        def stamp() -> str:
+            return self.sync()["decks"][0]["media"]
+
+        def width() -> int:
+            cards = self.call("/v1/cards", {"cards": [str(card_id), str(gone)]})[1]["cards"]
+            return cards[0]["front_images"][0]["width"]
+
+        first = stamp()
+        self.assertEqual(width(), 12)
+        (media / "other.png").write_bytes(picture(9, 9))
+        self.sync_desk(media=True)
+        self.assertEqual(stamp(), first)  # none of a card that was asked for
+        # The desktop's Anki looks only when the folder changed, and takes a
+        # file for the same one while its time is the same whole second.
+        (media / "a.png").unlink()
+        (media / "a.png").write_bytes(picture(52, 12))
+        os.utime(media / "a.png", (time.time() + 5, time.time() + 5))
+        self.sync_desk(media=True)
+        second = stamp()
+        self.assertNotEqual(second, first)
+        self.assertEqual(width(), 52)
+        self.assertEqual(stamp(), second)
+        (media / "later.png").write_bytes(picture(9, 9))
+        self.sync_desk(media=True)
+        self.assertNotEqual(stamp(), second)
+
+    def test_another_protocol_changes_nothing(self) -> None:
+        card_id = self.add()
+        self.upload()
+        self.start()
+        self.login()
+        for protocol in (999, None):
+            status, reply = self.call("/v1/sync", {
+                "protocol": protocol, "reviews": [self.review(card_id)], "decks": [str(self.deck)]})
+            self.assertEqual((status, reply["error"]), (400, "protocol"))
+        self.assertEqual(self.ledger("select * from reviews"), [])
 
     def sync_or_upload(self) -> None:
         # The desk had not seen the first review: fetch it before the change.
@@ -359,7 +599,7 @@ class EngineTests(unittest.TestCase):
         status, reply = self.login("you")
         self.assertEqual((status, [deck["name"] for deck in reply["decks"]]), (200, ["Yours"]))
         self.assertNotEqual(reply["collection"], before)
-        status, reply = self.call("/v1/sync", {"collection": before, "reviews": [self.review(card_id)]})
+        status, reply = self.call("/v1/sync", {"protocol": 1, "collection": before, "reviews": [self.review(card_id)]})
         self.assertEqual((status, reply["error"]), (409, "other_profile"))
 
     def test_texts_and_only_the_pictures_they_need(self) -> None:
@@ -378,6 +618,14 @@ class EngineTests(unittest.TestCase):
             self.add("{{c1::北京}} 是首都", "补充", model="Cloze"),
             self.add("", "no front"),
             self.add("sound", "x[sound:a.mp3]"),
+            # As deep as the converter goes, deeper, and very long: QuickJS has
+            # less room than Python and Node.
+            self.add("\\(" + "\\sqrt{" * 28 + "x" + "}" * 28 + "\\)", "a"),
+            self.add("\\(" + "\\sqrt" * 59 + " x\\)", "a"),
+            self.add("\\(" + "\\sqrt" * 260 + " x\\)", "\\(" + "^" * 600 + "x\\)"),
+            self.add("\\(" + "a+" * 4900 + "b\\)", "\\(" * 9000),
+            self.add(r"面积？<br>A. \(\pi r\)<br>B. \(\pi r^2\)", r"\(A=\pi r^2\)"),
+            self.add(r"面积 \(A={{c1::\frac{a}{b} }}\)", "", model="Cloze"),
         ]
         self.upload()
         self.sync_desk(media=True)

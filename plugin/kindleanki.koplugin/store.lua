@@ -680,6 +680,18 @@ local function match_cards(old, new)
     return matches, { kept = kept, added = #new.cards - kept, removed = #old.cards - kept }
 end
 
+-- Progress is kept under the numbers of the cards. This tells whether the cards of
+-- another file have the same numbers.
+local function card_order(pack)
+    local parts = {}
+    for index, card in ipairs(pack.cards) do
+        local source = tonumber(card.source_card_id)
+        parts[index] = tostring(card.id) .. "\1"
+            .. (source and string.format("%.0f", source) or tostring(card.front) .. "\1" .. tostring(card.back))
+    end
+    return short_hash(table.concat(parts, "\2"))
+end
+
 -- The pack's JSON text with another media folder name. Card text cannot
 -- match: quotes inside JSON strings are escaped.
 local function with_media_dir(text, name)
@@ -745,6 +757,39 @@ function Store:copy_pack_into_library(pack, source_json, stem)
     return pack
 end
 
+-- Whether progress or chats are left of a pack at `path`.
+function Store:has_history(path)
+    local progress = self.progress[path]
+    if type(progress) == "table" then
+        for _, part in ipairs({ "cards", "decks", "days" }) do
+            if type(progress[part]) == "table" and next(progress[part]) ~= nil then return true end
+        end
+    end
+    for _, root in ipairs(self:ai_roots()) do
+        if #list_json_files(root .. "/" .. ai_folder(path)) > 0 then return true end
+    end
+    return false
+end
+
+-- The name for a pack that is new to the library, nil for that of its file.
+-- Where a file was damaged or lost, its progress and chats are still here, under
+-- the numbers of its cards: they go on with the same cards, never with others.
+function Store:free_stem(source_json, order)
+    if not self:has_history(PACK_DIR .. "/" .. basename(source_json)) then return nil end
+    local stem = pack_stem(source_json)
+    for path, progress in pairs(self.progress) do
+        local name = dirname(path) == PACK_DIR and basename(path):match("^(.*)%.kindle%-anki%.json$")
+        if name and pack_stem(path) == stem and type(progress) == "table" and progress.order == order then return name end
+    end
+    local name, revision = nil, 1
+    repeat
+        revision = revision + 1
+        name = stem .. ".r" .. revision
+        local path = PACK_DIR .. "/" .. name .. ".kindle-anki.json"
+    until not self:has_history(path) and not lfs.attributes(path, "mode")
+    return name
+end
+
 -- Put a newer version of a pack in the place of `old`, with the progress,
 -- stars and AI chats of the cards both have. The new version is complete
 -- under its own file name before anything of the old one goes. "pack_update"
@@ -769,7 +814,7 @@ function Store:replace_pack(old, pack, source_json, matches)
 
     local before, after = self:progress_for(old), {}
     for key, value in pairs(before) do after[key] = value end
-    after.cards, after.decks = {}, {}
+    after.cards, after.decks, after.order = {}, {}, card_order(pack)
     local new_ids = {}
     for new_id, old_card in pairs(matches) do
         local old_id = tostring(old_card.id)
@@ -780,6 +825,7 @@ function Store:replace_pack(old, pack, source_json, matches)
     self.progress[pack_key(old)] = nil
     self.deleted[pack_key(old)] = { cards = {}, decks = {}, days = {} }
     update.old, update.old_media, update.moved, update.chats = old._path, old.media_dir, true, {}
+    update.before = before
     for _, root in ipairs(self:ai_roots()) do
         for _, path in ipairs(list_json_files(root .. "/" .. ai_folder(old._path))) do
             local new_id = new_ids[basename(path):match("^(.*)%.json$")]
@@ -788,6 +834,8 @@ function Store:replace_pack(old, pack, source_json, matches)
             end
         end
     end
+    -- On the flash, not only on its way there, before the old one goes.
+    os.execute("sync")
     -- One write for both: from here on the new version is the one that counts.
     self.settings:saveSetting("pack_update", update)
     self:save_progress(true)
@@ -800,13 +848,29 @@ end
 function Store:finish_update()
     local update = self.settings:readSetting("pack_update")
     if type(update) ~= "table" then return end
-    if update.moved then
+    -- Every chat has to arrive; else all stays as it is until the next try.
+    local function move_chats(from, to)
         for _, chat in ipairs(update.chats) do
-            if lfs.attributes(chat[1], "mode") == "file" then
-                ensure_directory(dirname(chat[2]))
-                os.rename(chat[1], chat[2])
+            if lfs.attributes(chat[from], "mode") == "file" then
+                ensure_directory(dirname(chat[to]))
+                if not os.rename(chat[from], chat[to]) then return false end
             end
         end
+        return true
+    end
+    if update.moved and update.before and not self:load(update.new) then
+        -- Damaged by a power cut: the old version is still here.
+        if self:load(update.old) then
+            if not move_chats(2, 1) then return end
+            self.progress[update.old], self.progress[update.new] = update.before, nil
+            self.deleted[update.old] = nil
+            update.moved = nil
+            self.settings:saveSetting("pack_update", update)
+            self:save_progress(true)
+            if not self:remove_pack_files(update.new, update.new_media) then return end
+        end
+    elseif update.moved then
+        if not move_chats(1, 2) then return end
         if not self:remove_pack_files(update.old, update.old_media) then return end
     elseif not self:remove_pack_files(update.new, update.new_media) then
         return
@@ -826,7 +890,14 @@ end
 
 function Store:add_pack(pack, source_json, options)
     local hit = listed_match(self, pack, source_json)
-    if not hit then return self:copy_pack_into_library(pack, source_json) end
+    if not hit then
+        local order = card_order(pack)
+        local added, err = self:copy_pack_into_library(pack, source_json, self:free_stem(source_json, order))
+        if not added then return nil, err end
+        self:progress_for(added).order = order
+        self:save_progress(true)
+        return added
+    end
     if hit._path == source_json then return hit, nil, true end
     local matches, update = match_cards(hit, pack)
     -- Same name but not one card in common: another deck, not a new version.

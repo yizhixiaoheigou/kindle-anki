@@ -78,12 +78,12 @@ function CardStore:usable(id, version)
     return not item.skip
 end
 
--- Whether the text is the one the last sync told of. An image Anki did not
--- have adds the state of its media folder to the version: ask again once
--- that changed.
+-- Whether the text is the one the last sync told of. A card with images, or
+-- without one it asked for, has the state of Anki's images behind its version:
+-- ask again once that changed.
 function CardStore:is_current(id, version, media)
     local item = self.items[id]
-    return item ~= nil and (item.v == version or item.v == version .. "~" .. media)
+    return item ~= nil and (item.v == version and not item.images or item.v == version .. "~" .. media)
 end
 
 function CardStore:image_names(id)

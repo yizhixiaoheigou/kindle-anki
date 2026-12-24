@@ -20,6 +20,9 @@ use crate::whole::{self, Decks};
 const MAX_CARDS_PER_REQUEST: usize = 200;
 /// Seconds without a byte before a server counts as gone.
 const PATIENCE: u32 = 60;
+const PROTOCOL: i64 = 1;
+/// How often a sync enters reviews anew because the collection was replaced.
+const MAX_ROUNDS: usize = 3;
 
 pub struct Service {
     engine: Engine,
@@ -31,7 +34,12 @@ impl Service {
     pub fn open(folder: &Path) -> Res<Service> {
         let engine = Engine::open(folder)?;
         let media = Media::new(&engine)?;
-        Ok(Service { engine, media, code: cards::code_version() })
+        let mut service = Service { engine, media, code: cards::code_version() };
+        if service.engine.ledger.setting("trying")?.is_some() {
+            // Ended in the middle of a first login: nobody knows of it.
+            service.forget_collection()?;
+        }
+        Ok(service)
     }
 
     fn auth(&self) -> Res<anki_proto::sync::SyncAuth> {
@@ -70,18 +78,35 @@ impl Service {
             password: password.into(),
             endpoint: server.clone(),
         })?;
-        let account = format!("{}|{}", server.as_deref().unwrap_or("ankiweb"), user.to_lowercase());
-        let before = self.engine.ledger.setting("account")?;
-        if before.is_some() && before.as_deref() != Some(account.as_str()) {
+        // AnkiWeb's names are email addresses. On a server of one's own, "me"
+        // and "Me" can be two people.
+        let account = match &server {
+            Some(server) => format!("{server}|{user}"),
+            None => format!("ankiweb|{}", user.to_lowercase()),
+        };
+        let other = self.engine.ledger.setting("account")?.as_deref() != Some(account.as_str());
+        if other {
+            if self.engine.ledger.has_unsent()? {
+                return Err(Fail::new(409, "unsent_reviews", "reviews of the account before were not sent yet"));
+            }
             self.forget_collection()?;
         }
-        let ledger = &self.engine.ledger;
-        ledger.set("account", Some(&account))?;
-        ledger.set("server", server.as_deref())?;
-        ledger.set("host", None)?;
-        ledger.set("key", Some(&auth.hkey))?;
-        self.sync_with_server()?;
-        self.decks()
+        self.engine.ledger.set_all(&[
+            ("account", Some(&account)),
+            ("server", server.as_deref()),
+            ("host", None),
+            ("key", Some(&auth.hkey)),
+            ("trying", other.then_some("1")),
+        ])?;
+        let decks = self.sync_with_server().and_then(|()| self.decks());
+        if other {
+            match &decks {
+                Ok(_) => self.engine.ledger.set("trying", None)?,
+                // No login may stay that the plugin does not know of.
+                Err(_) => self.forget_collection()?,
+            }
+        }
+        decks
     }
 
     /// Another account's cards and reviews must not mix with this one's.
@@ -92,9 +117,13 @@ impl Service {
         for name in ["collection.anki2", "collection.anki2-wal", "collection.anki2-shm", "collection.media.db"] {
             let _ = std::fs::remove_file(self.engine.folder.join(name));
         }
+        if self.engine.folder.join("collection.anki2").exists() {
+            self.engine.open_collection()?;
+            return Err(Fail::new(500, "failed", "the old collection cannot be removed"));
+        }
         self.engine.ledger.db.execute_batch(
             "delete from reviews; delete from started; delete from unsent; delete from server_files;
-             delete from pictures; delete from settings;",
+             delete from pictures; delete from asked; delete from settings;",
         )?;
         self.engine.open_collection()
     }
@@ -124,12 +153,17 @@ impl Service {
         Ok(json!({"collection": self.collection_id()?, "decks": decks}))
     }
 
-    /// Exchange changes with the sync server. Returns reviews that have to be
-    /// entered again because the server's collection replaced ours.
+    /// Exchange changes with the sync server. Where its collection replaced ours,
+    /// reviews may have to be entered again: `ledger.waiting()`.
     ///
     /// Our collection never replaces the server's: whatever happens on this
     /// Kindle, the owner's cards elsewhere are not overwritten.
-    fn sync_with_server(&mut self) -> Res<Vec<Value>> {
+    fn sync_with_server(&mut self) -> Res<()> {
+        if self.engine.ledger.setting("replacing")?.is_some() {
+            // Ended while the collection was being replaced: was it?
+            self.engine.find_lost()?;
+        }
+        self.engine.finish_interrupted()?;
         let reply = self.engine.backend.sync_collection(SyncCollectionRequest {
             auth: Some(self.auth()?),
             sync_media: false,
@@ -144,44 +178,57 @@ impl Service {
         match reply.required() {
             // Two empty collections count as equal.
             ChangesRequired::NoChanges if self.engine.is_empty()? => Err(empty()),
-            ChangesRequired::NoChanges | ChangesRequired::NormalSync => {
-                self.engine.ledger.all_sent()?;
-                Ok(vec![])
-            }
+            ChangesRequired::NoChanges | ChangesRequired::NormalSync => self.engine.ledger.all_sent(),
             ChangesRequired::FullUpload => Err(empty()),
             ChangesRequired::FullSync | ChangesRequired::FullDownload => {
+                self.engine.ledger.set("replacing", Some("1"))?;
                 self.engine.backend.full_upload_or_download(FullUploadOrDownloadRequest {
                     auth: Some(self.auth()?),
                     upload: false,
                     server_usn: None,
                 })?;
                 self.engine.use_owners_time_zone()?;
-                self.engine.ledger.replaced()
+                self.engine.find_lost()?;
+                // What was found came from the server.
+                self.engine.ledger.all_sent()
             }
         }
     }
 
     pub fn sync(&mut self, body: &Value) -> Res<Value> {
+        if number(Some(&body["protocol"])) != Some(PROTOCOL) {
+            return Err(Fail::new(400, "protocol", "update Kindle Anki and kindle-anki-engine to the same version"));
+        }
         let reviews = list(&body["reviews"])?;
         let wanted = ids(&body["decks"])?;
         self.same_account(body)?;
-        let again = self.sync_with_server()?;
+        self.sync_with_server()?;
         if !reviews.is_empty() && !wanted.is_empty() && self.engine.foreign(&wanted, reviews)? {
             return Err(Fail::new(409, "other_profile", "the account has none of this device's decks and cards"));
         }
         let sent: BTreeSet<&str> = reviews.iter().filter_map(|review| review["uid"].as_str()).collect();
-        let mut all = again;
+        let mut all = self.engine.ledger.waiting()?;
         all.retain(|review| !review["uid"].as_str().is_some_and(|uid| sent.contains(uid)));
         all.extend(reviews.iter().cloned());
         let mut results = if all.is_empty() { vec![] } else { self.engine.apply_reviews(&all)? };
-        let mut ankiweb = "ok";
-        if results.iter().any(|item| item["result"] == "applied") {
-            // Entered either way. If this fails, the next sync sends them on.
-            if let Err(fail) = self.sync_with_server().map(|_| ()) {
-                eprintln!("sending reviews on: {}: {}", fail.code, fail.message);
-                ankiweb = "failed";
+        for _ in 0..MAX_ROUNDS {
+            if self.engine.ledger.entered()?.is_empty() {
+                break;
             }
+            // Entered either way. If this fails, the next sync sends them on.
+            if let Err(fail) = self.sync_with_server() {
+                eprintln!("sending reviews on: {}: {}", fail.code, fail.message);
+                break;
+            }
+            // Another device may have replaced the collection just now.
+            let again = self.engine.ledger.waiting()?;
+            if again.is_empty() {
+                break;
+            }
+            results.retain(|item| !again.iter().any(|review| review["uid"] == item["uid"]));
+            results.extend(self.engine.apply_reviews(&again)?);
         }
+        let ankiweb = if self.engine.ledger.has_unsent()? { "failed" } else { "ok" };
         results.retain(|item| item["uid"].as_str().is_none_or(|uid| uid.is_empty() || sent.contains(uid)));
 
         let decks = Decks::load(&self.engine)?;
@@ -189,7 +236,7 @@ impl Service {
         // A chosen parent already includes its subdecks.
         let covered: BTreeSet<i64> =
             chosen.iter().flat_map(|id| decks.family(*id).into_iter().filter(move |child| child != id)).collect();
-        let stamp = self.engine.ledger.setting("server_files_usn")?.unwrap_or_default();
+        let stamp = self.pictures_stamp()?;
         let mut snapshots = vec![];
         for id in chosen.iter().filter(|id| !covered.contains(id)) {
             let mut snapshot = whole::snapshot(&self.engine, &decks, *id, &self.code)?;
@@ -205,6 +252,23 @@ impl Service {
         }))
     }
 
+    /// Changes when a picture that a card asked for is another one now, so that
+    /// the plugin asks for such cards again. New files elsewhere do not count.
+    fn pictures_stamp(&mut self) -> Res<String> {
+        if self.media.any_asked(&self.engine)? {
+            let looked = self.media_auth().and_then(|auth| {
+                let usn = self.engine.ledger.setting("server_files_usn")?.and_then(|text| text.parse().ok()).unwrap_or(0);
+                self.media.refresh(&mut self.engine, &auth, usn)?;
+                self.media.compare(&self.engine)
+            });
+            if let Err(fail) = looked {
+                // The reviews are through; pictures can wait for the next sync.
+                eprintln!("looking for new pictures: {}: {}", fail.code, fail.message);
+            }
+        }
+        Ok(self.engine.ledger.setting("pictures_changed")?.unwrap_or_else(|| "0".into()))
+    }
+
     pub fn cards(&mut self, body: &Value) -> Res<Value> {
         let mut wanted = ids(&body["cards"])?;
         self.same_account(body)?;
@@ -215,6 +279,7 @@ impl Service {
             let usn = self.engine.ledger.setting("server_files_usn")?.and_then(|text| text.parse().ok()).unwrap_or(0);
             self.media.refresh(&mut self.engine, &auth, usn)?;
             self.media.fetch(&mut self.engine, &auth, &names)?;
+            self.media.remember(&self.engine, &names)?;
             let mut pictures = HashMap::new();
             for name in names {
                 if let Some(picture) = self.media.known(&self.engine, &name)? {

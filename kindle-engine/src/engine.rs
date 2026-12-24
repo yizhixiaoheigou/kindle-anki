@@ -264,12 +264,46 @@ impl Engine {
                 }
             }
         }
-        // Anki counted late reviews against today's limits; they belong to
-        // their own day.
+        self.give_back(late)?;
+        Ok(results)
+    }
+
+    /// Anki counted late reviews against today's limits; they belong to their
+    /// own day.
+    fn give_back(&self, late: HashMap<i64, (i32, i32)>) -> Res<()> {
         for (deck_id, (new_delta, review_delta)) in late {
             self.backend.extend_limits(ExtendLimitsRequest { deck_id, new_delta, review_delta })?;
         }
-        Ok(results)
+        Ok(())
+    }
+
+    /// Put right what a crash left half done, before anyone else sees it.
+    pub fn finish_interrupted(&mut self) -> Res<()> {
+        if self.ledger.started()?.is_empty() {
+            return Ok(());
+        }
+        let _ = self.deck_tree()?;
+        let mut late = HashMap::new();
+        self.finish_started(&mut late)?;
+        self.give_back(late)
+    }
+
+    /// The server's collection took the place of ours: which of our reviews
+    /// that were not sent yet does it lack?
+    pub fn find_lost(&mut self) -> Res<()> {
+        let mut lost = vec![];
+        for (uid, card, revlog) in self.ledger.entered()? {
+            let there = match revlog {
+                Some(id) => {
+                    self.scalar("select 1 from revlog where id = ? and cid = ?", vec![json!(id), json!(card)])?.is_some()
+                }
+                None => false,
+            };
+            if !there {
+                lost.push(uid);
+            }
+        }
+        self.ledger.replaced(&lost)
     }
 
     fn suspend(&self, card: i64) -> Res<&'static str> {

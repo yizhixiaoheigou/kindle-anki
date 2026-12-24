@@ -78,7 +78,7 @@
             return "empty_back";
         }
         var fields = { type: "short_answer", front: front, back: back };
-        var embedded = C.embeddedChoice(front, back);
+        var embedded = C.embeddedChoice(front, back, [question], [answer]);
         if (embedded) {
             fields = {
                 type: "choice",

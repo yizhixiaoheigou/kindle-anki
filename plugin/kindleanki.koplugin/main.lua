@@ -17,6 +17,7 @@ local PluginShare = require("pluginshare")
 local WebServer = require("webserver")
 local TextViewer = require("ui/widget/textviewer")
 local Trapper = require("ui/trapper")
+local TypedAnswer = require("typedanswer")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local I18N = require("i18n")
@@ -1323,17 +1324,9 @@ function KindleAnki:card_text_blocks(card, prefix, include_back)
     return blocks
 end
 
--- Raised and lowered characters, and what one types for them. The card's font
--- lacks most of them, so they are drawn as ordinary ones, raised.
-local RAISED, LOWERED = {}, {}
-for plain, forms in pairs({
-    ["0"] = "⁰₀", ["1"] = "¹₁", ["2"] = "²₂", ["3"] = "³₃", ["4"] = "⁴₄", ["5"] = "⁵₅", ["6"] = "⁶₆",
-    ["7"] = "⁷₇", ["8"] = "⁸₈", ["9"] = "⁹₉", ["+"] = "⁺₊", ["-"] = "⁻₋", ["="] = "⁼₌", ["("] = "⁽₍", [")"] = "⁾₎",
-}) do
-    local up, down = forms:match("^([\194-\244][\128-\191]*)(.*)$")
-    RAISED[up], LOWERED[down] = plain, plain
-end
-RAISED["ⁿ"], RAISED["ⁱ"] = "n", "i"
+-- The card's font lacks most raised and lowered characters, so they are drawn
+-- as ordinary ones, raised or lowered.
+local RAISED, LOWERED = TypedAnswer.RAISED, TypedAnswer.LOWERED
 
 -- A side's text as HTML, with what the pack marks in it: [start, length,
 -- kind] in characters, kind "b" for bold, "sup" or "sub". Text written
@@ -1727,13 +1720,6 @@ local function selected_labels(selected)
     return #labels > 0 and table.concat(labels, ", ") or _("none")
 end
 
--- "m2" and "f_ck" are how one types m² and f with a lowered ck.
-local function normalized_answer(value)
-    return (tostring(value or ""):lower():gsub("%s+", "")
-        :gsub("[\194-\244][\128-\191]*", function(char) return RAISED[char] or LOWERED[char] or char == "−" and "-" or nil end)
-        :gsub("[%^_()]", ""))
-end
-
 function KindleAnki:show_answer(selected, typed)
     close_widget(self.card_view)
     local card = self.cards[self.card_position]
@@ -1745,7 +1731,7 @@ function KindleAnki:show_answer(selected, typed)
         if card.type == "short_answer" and card.expected_answers and #card.expected_answers > 0 then
             local matches = false
             for _, expected in ipairs(card.expected_answers) do
-                if normalized_answer(expected) == normalized_answer(typed) then matches = true end
+                if TypedAnswer.matches(expected, typed) then matches = true end
             end
             answer_status = matches and "\n" .. _("Match: correct")
                 or "\n" .. _("Match: check the back")
@@ -2028,7 +2014,9 @@ function KindleAnki:sync_error_text(err, detail)
         full_sync_needed = _("Anki has to sync with AnkiWeb by hand first: click Sync in Anki and choose which side to keep, then sync here again. Your reviews are still on this Kindle."),
         phone_not_ready = _("AnkiDroid did not answer. Open Kindle Anki on the phone and see what it asks for."),
         protocol = _("Update Kindle Anki on this Kindle and the add-on in Anki to the same version."),
-        unsent_reviews = _("This Kindle still has reviews for another Anki user. Sync those first."),
+        unsent_reviews = _("This Kindle still has reviews for the connection it has now. Sync first, or disconnect to give them up."),
+        ankiweb_address = _("This is AnkiWeb's own address. Go back and choose to log in to AnkiWeb: read the notice there first."),
+        busy = _("The Kindle is syncing. Wait until it is done."),
         storage = _("The Kindle could not save the cards. Check its free space."),
         login_failed = _("AnkiWeb did not accept this email and password."),
         login_needed = _("Log in to AnkiWeb again."),
@@ -2163,7 +2151,8 @@ local function keep_awake()
         -- is no need.
         if Device:isKindle() and not PluginShare.keepalive then
             local power = Device:getPowerDevice()
-            if power and power.resetT1Timeout then power:resetT1Timeout() end
+            -- Should this fail, the sync goes on and the Kindle may fall asleep.
+            if power and power.resetT1Timeout then pcall(power.resetT1Timeout, power) end
         end
         UIManager:scheduleIn(AWAKE_SECONDS, touch)
     end
@@ -2174,14 +2163,28 @@ local function keep_awake()
     end
 end
 
--- Work that waits for Anki while the screen lives on, one at a time: two would
--- stop each other's engine. `page` hears of it if it breaks.
+-- Two at a time would stop each other's engine. Whatever talks to Anki asks here
+-- when it really begins: a tap and an order from the page may both be waiting
+-- for their turn or for Wi-Fi. Says so and returns true if another one runs.
+function KindleAnki:anki_is_busy(page)
+    if not AnkiSync.busy then return false end
+    if page then
+        page.done({ ok = false, text = self:sync_error_text("busy"), error = "busy" })
+    else
+        UIManager:show(InfoMessage:new{text = self:sync_error_text("busy")})
+    end
+    return true
+end
+
+-- Work that waits for Anki while the screen lives on. `page` hears of it if it
+-- breaks.
 function KindleAnki:while_waiting(work, page)
     Trapper:wrap(function()
         AnkiSync.busy = true
         local let_sleep = keep_awake()
         local ok, err = xpcall(work, debug.traceback)
         let_sleep()
+        if not ok then pcall(function() self.anki_engine:stop() end) end
         AnkiSync.busy, AnkiSync.progress = false, nil
         if ok then return end
         if page then self:tell_page(page, false, self:sync_error_text("failed"), "failed") end
@@ -2192,9 +2195,13 @@ end
 -- `page` is the browser page that ordered this (ankipage.lua), if one did. It
 -- then goes on there, and not on this screen.
 function KindleAnki:log_in(server, user, password, page)
-    if not self.anki_sync:may_log_in(server, user) then
-        local text = self:sync_error_text("unsent_reviews")
-        if page then return self:tell_page(page, false, text, "unsent_reviews") end
+    if self:anki_is_busy(page) then return end
+    -- A server of one's own is no way around the notice.
+    local refused = server and server:lower():find("ankiweb.net", 1, true) and "ankiweb_address"
+        or not self.anki_sync:may_log_in(server, user) and "unsent_reviews"
+    if refused then
+        local text = self:sync_error_text(refused)
+        if page then return self:tell_page(page, false, text, refused) end
         UIManager:show(InfoMessage:new{text = text})
         return
     end
@@ -2212,6 +2219,10 @@ function KindleAnki:log_in(server, user, password, page)
         end
         self.anki_engine:stop()
         close_widget(waiting)
+        if not self.anki_sync:is_direct() and not (completed and type(result) == "table" and result.ok) then
+            -- Nothing of a login that came to nothing stays.
+            self.anki_engine:wipe()
+        end
         if not completed then
             if page then self:tell_page(page, false, _("Cancelled on the Kindle."), "cancelled") end
             return
@@ -2307,6 +2318,7 @@ function KindleAnki:open_anki_sync()
     dialog = ButtonDialog:new{
         title = _("Sync with Anki") .. "\n" .. direct .. self:sync_status_text() .. (pending > 0
             and string.format(_("%d reviews waiting to be sent"), pending)
+            or config.unsent and _("Reviews from the last sync have not reached the sync server yet. The next sync sends them.")
             or _("All reviews have been sent")),
         title_align = "center",
         buttons = buttons,
@@ -2346,15 +2358,16 @@ end
 
 -- `page`: as for log_in.
 function KindleAnki:pair_with_anki(host, code, page)
+    if self:anki_is_busy(page) then return end
     local busy = show_busy(_("Connecting to Anki…"))
     local decks, err
     if self.anki_sync:is_paired() and not tostring(code or ""):find("%S") then
         decks, err = self.anki_sync:change_address(host)
     else
-        local direct, unsent = self.anki_sync:is_direct(), self.anki_sync:config().unsent
+        local direct = self.anki_sync:is_direct()
         decks, err = self.anki_sync:pair(host, code)
         -- The login to AnkiWeb is of no use any more.
-        if decks and direct and not unsent then self.anki_engine:wipe() end
+        if decks and direct then self.anki_engine:wipe() end
     end
     close_widget(busy)
     if page then
@@ -2376,6 +2389,7 @@ end
 
 function KindleAnki:choose_anki_decks(page)
     local function work()
+        if self:anki_is_busy(page) then return end
         local busy = show_busy(_("Connecting to Anki…"))
         if not self:start_engine_if_needed(page) then return close_widget(busy) end
         local decks, err = self.anki_sync:list_decks()
@@ -2455,11 +2469,15 @@ function KindleAnki:run_anki_sync(page)
     -- does not turn Wi-Fi on.
     if not page and not self:refresh_library() then self:open_library() end
     local function work()
+        if self:anki_is_busy(page) then return end
         local waiting = InfoMessage:new{text = _("Syncing with Anki… Tap to cancel.")}
         UIManager:show(waiting)
         tell_progress(page, _("Syncing with Anki…"))
         self:while_waiting(function()
             if not self:start_engine_if_needed(page) then return close_widget(waiting) end
+            local direct = self.anki_sync:is_direct()
+            -- Known before they leave this Kindle's list: this may end anywhere.
+            if direct and self.anki_sync:pending_count() > 0 then self.anki_sync:note_unsent(true) end
             local completed, result = Trapper:dismissableRunInSubprocess(function()
                 return self.anki_sync:sync()
             end, waiting)
@@ -2467,13 +2485,13 @@ function KindleAnki:run_anki_sync(page)
             if not completed or type(result) ~= "table" then
                 result = { ok = false, error = "cancelled", detail = _("cancelled. Your reviews are still on this Kindle.") }
             end
+            if result.ok and direct then self.anki_sync:note_unsent(result.ankiweb ~= "ok") end
             if result.ok and result.whole then
                 self:fetch_synced_cards(result, page)
             elseif result.ok then
                 self.anki_sync:note_unfinished(false)
             end
             self:stop_engine()
-            if result.ok and self.anki_sync:is_direct() then self.anki_sync:note_unsent(result.ankiweb ~= "ok") end
             if page then
                 -- Without a library on screen, one opens with the page's screen.
                 if not self:refresh_library() then self.web_imported = true end
@@ -2487,7 +2505,9 @@ function KindleAnki:run_anki_sync(page)
                     text = _("The login no longer holds. Log in again; your reviews are still on this Kindle."),
                     ok_text = _("Log in"),
                     cancel_text = _("Close"),
-                    ok_callback = function() self:ask_login(self.anki_sync:config().server ~= nil) end,
+                    ok_callback = function()
+                        if self.anki_sync:config().server then self:ask_login(true) else self:warn_before_ankiweb() end
+                    end,
                 })
                 return
             end

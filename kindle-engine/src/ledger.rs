@@ -42,6 +42,8 @@ impl Ledger {
              create table if not exists unsent (uid text primary key, review text);
              create table if not exists settings (name text primary key, value text);
              create table if not exists server_files (name text primary key, sha1 text);
+             -- The files cards asked for, as they were then; no sha1: not there.
+             create table if not exists asked (name text primary key, sha1 text);
              create table if not exists pictures (safe text primary key, name text, sha1 text,
                 width integer, height integer);",
         )?;
@@ -68,6 +70,8 @@ impl Ledger {
         // Also one found in the collection after a crash.
         if result == "applied" || revlog.is_some() {
             change.execute("insert or replace into unsent values (?, ?)", params![uid, review.to_string()])?;
+        } else {
+            change.execute("delete from unsent where uid = ?", [uid])?;
         }
         Ok(change.commit()?)
     }
@@ -96,25 +100,55 @@ impl Ledger {
         Ok(())
     }
 
-    /// The sync server has everything we entered.
+    /// The sync server has everything we entered. A review that still has to be
+    /// entered again has no result and stays.
     pub fn all_sent(&self) -> Res<()> {
-        self.db.execute("delete from unsent", [])?;
+        self.db.execute("delete from unsent where uid in (select uid from reviews)", [])?;
         Ok(())
     }
 
-    /// Our copy was replaced by the server's: what it did not have yet is
-    /// entered anew, as if it had just come from the plugin.
-    pub fn replaced(&mut self) -> Res<Vec<Value>> {
+    /// Reviews in our collection that the sync server does not have yet: their
+    /// card and their number in Anki's history.
+    pub fn entered(&self) -> Res<Vec<(String, i64, Option<i64>)>> {
+        let mut query = self.db.prepare("select r.uid, r.card, r.revlog from unsent u join reviews r on r.uid = u.uid")?;
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?.collect::<Result<_, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn has_unsent(&self) -> Res<bool> {
+        Ok(self.db.query_row("select exists (select 1 from unsent)", [], |row| row.get(0))?)
+    }
+
+    /// Our copy was replaced by the server's, and these are not in it: they are
+    /// to be entered anew, as if they had just come from the plugin.
+    pub fn replaced(&mut self, lost: &[String]) -> Res<()> {
         let change = self.db.transaction()?;
-        let reviews = {
-            let mut query = change.prepare("select review from unsent")?;
-            let rows = query.query_map([], |row| row.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
-            rows.iter().map(|text| serde_json::from_str(text)).collect::<Result<_, _>>()?
-        };
-        change.execute("delete from reviews where uid in (select uid from unsent)", [])?;
+        for uid in lost {
+            change.execute("delete from reviews where uid = ?", [uid])?;
+        }
         change.execute("delete from started", [])?;
-        change.commit()?;
-        Ok(reviews)
+        change.execute("delete from settings where name = 'replacing'", [])?;
+        Ok(change.commit()?)
+    }
+
+    /// The reviews to be entered anew. They stay on this list until the sync
+    /// server has them, whatever happens in between.
+    pub fn waiting(&self) -> Res<Vec<Value>> {
+        let mut query = self.db.prepare("select review from unsent where uid not in (select uid from reviews)")?;
+        let rows = query.query_map([], |row| row.get::<_, String>(0))?.collect::<Result<Vec<_>, _>>()?;
+        Ok(rows.iter().map(|text| serde_json::from_str(text)).collect::<Result<_, _>>()?)
+    }
+
+    /// All or none of these settings.
+    pub fn set_all(&mut self, settings: &[(&str, Option<&str>)]) -> Res<()> {
+        let change = self.db.transaction()?;
+        for (name, value) in settings {
+            change.execute("delete from settings where name = ?", [name])?;
+            if let Some(value) = value {
+                change.execute("insert into settings values (?, ?)", [name, value])?;
+            }
+        }
+        Ok(change.commit()?)
     }
 
     pub fn setting(&self, name: &str) -> Res<Option<String>> {

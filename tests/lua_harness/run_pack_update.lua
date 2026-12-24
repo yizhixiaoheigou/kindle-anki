@@ -254,6 +254,47 @@ pack = store:import_from_path(write_pack("twelve", "Demo", { { B, "unrelated", "
 check("after a deletion and a power cut, the name starts afresh",
     Store.Schedule.is_new(store:card_state(pack, pack.cards[1])))
 
+-- The new version is damaged by the power cut, the old one is still there.
+old = studied()
+os.rename = function(from, to) if from:find("/ai/", 1, true) then error("power cut") end return rename(from, to) end
+check("the update stops while the chats move", not pcall(function() store:import_from_path(edited) end))
+os.rename = rename
+restart()
+put(saved.pack_update.new, '{"title":"Demo",')
+check("a damaged new version goes back to the old one", whole_version("original", 1) and exists(old._path)
+    and not exists(library .. "/demo.r2.kindle-anki.json"))
+-- A chat that cannot be moved is not deleted with the old version.
+old = studied()
+os.rename = function(from, to) if from:find("/ai/", 1, true) then return nil, "I/O error" end return rename(from, to) end
+store:import_from_path(edited)
+os.rename = rename
+restart()
+check("a chat that could not be moved comes later", whole_version("edited", 2) and not exists(old._path))
+
+-- The file of a pack is damaged; its progress and chats are left.
+local function damaged()
+    delete_all()
+    local item = store:import_from_path(write_pack("thirteen", "Demo", { { A, "qa", "a" }, { B, "qb", "b" } }, "x"))
+    store:record_review(item, item.cards[1], "easy")
+    store:save_ai_history(item, item.cards[1], { { role = "user", content = "about A" } })
+    store:flush_progress()
+    put(item._path, '{"title":"Demo",')
+    restart()
+    return item, #store:list() == 0
+end
+local broken, unlisted = damaged()
+pack = store:import_from_path(write_pack("fourteen", "Demo", { { B, "qb", "b" }, { A, "qa", "a" } }, "x"))
+check("other cards under the same numbers do not get its progress", unlisted and pack._path ~= broken._path
+    and Store.Schedule.is_new(store:card_state(pack, pack.cards[1])) and #store:load_ai_history(pack, pack.cards[1]) == 0
+    and saved.progress[broken._path].cards["1"].last_rating == "easy")
+delete_all()
+store:import_from_path(write_pack("fifteen", "Demo", { { A, "qa", "a" }, { B, "qb", "b" } }, "x"))
+restart()
+pack = only_pack()
+check("the same file again brings it back", pack._path == broken._path
+    and store:card_state(pack, pack.cards[1]).last_rating == "easy"
+    and store:load_ai_history(pack, pack.cards[1])[1].content == "about A")
+
 -- Chinese names leave nothing of themselves in a folder name.
 delete_all()
 local function named(name, front)

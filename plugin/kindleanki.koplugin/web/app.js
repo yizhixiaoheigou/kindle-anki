@@ -186,6 +186,7 @@
         $("file").addEventListener("change", function (event) {
             var file = event.target.files && event.target.files[0];
             if (file) onFile(file);
+            event.target.value = "";  // so that the same file can be chosen again
         });
         var drop = $("drop");
         drop.addEventListener("dragover", function (event) {
@@ -200,7 +201,7 @@
             if (file) onFile(file);
         });
         $("pack-title-input").addEventListener("input", function () {
-            state.bundleStale = true;
+            markChanged();
             renderPreviews();
         });
         $("models").addEventListener("change", onFieldChange);
@@ -295,7 +296,17 @@
         else $(id).removeAttribute("data-locked");
     }
 
+    // The bundle made before no longer fits what is chosen on the page.
+    function markChanged() {
+        state.bundleStale = true;
+        state.changes = (state.changes || 0) + 1;
+    }
+
     function onFile(file) {
+        if (state.busy) {
+            setError("正在转换，等它完成再换文件。");
+            return;
+        }
         if (typeof K === "undefined" || typeof C === "undefined") {
             setError("页面脚本没有加载完整（apkg.js 或 convert.js）。刷新本页再试。");
             return;
@@ -308,7 +319,12 @@
         setNote("report", "", "");
         state.pack = null;
         state.bundle = null;
-        state.bundleStale = true;
+        markChanged();
+        // A larger file chosen before may be read later than this one.
+        var turn = state.changes;
+        function outdated() { return state.file !== turn; }
+        state.file = turn;
+        state.bytes = null;
         // Forget the previous file now, so a failed read cannot leave its
         // note types behind for the convert button.
         state.inspect = null;
@@ -322,9 +338,11 @@
         $("file-name").textContent = "正在读取…（" + Math.max(1, Math.round(file.size / 1024)) + " KB）";
         var reader = new FileReader();
         reader.onload = function () {
+            if (outdated()) return;
             state.bytes = new Uint8Array(reader.result);
             state.fileName = file.name;
             C.inspectApkg(state.bytes, file.name).then(function (info) {
+                if (outdated()) return;
                 state.inspect = info;
                 $("file-name").textContent = "已读取。点这里可以换一个文件";
                 renderModels(info);
@@ -335,12 +353,14 @@
                 lockStep("step3", false);
                 $("step2").scrollIntoView({ block: "start", behavior: "smooth" });
             }).catch(function (err) {
+                if (outdated()) return;
                 $("file-name").textContent = "读不了这个文件。点这里换一个";
                 setError("读不了这个 .apkg：" + errorText(err) +
                     "。在 Anki 里重新导出一次，勾上「支持旧版本 Anki」再试。");
             });
         };
         reader.onerror = function () {
+            if (outdated()) return;
             $("file-name").textContent = "读不了这个文件。点这里换一个";
             setError("浏览器读不了所选文件。");
         };
@@ -407,6 +427,7 @@
         return list.map(function (fieldIndex) {
             var raw = String((model.sample && model.sample[fieldIndex]) || "");
             if (render) raw = render(raw);
+            raw = C.formulasToHtml(raw);
             // The converter keeps an image-only field, so show that it is there.
             return plainText(raw) || (/<\s*img\b/i.test(raw) ? "（图片）" : "");
         }).filter(Boolean).join("\n");
@@ -473,7 +494,7 @@
         if (input.checked && position < 0) list.push(value);
         if (!input.checked && position >= 0) list.splice(position, 1);
         list.sort(function (a, b) { return a - b; });
-        state.bundleStale = true;
+        markChanged();
         renderPreviews();
     }
 
@@ -482,8 +503,8 @@
         if (!state.inspect) return mapping;
         state.inspect.models.forEach(function (model, index) {
             mapping[String(model.id)] = {
-                front: state.fields[index].front,
-                back: state.fields[index].back,
+                front: state.fields[index].front.slice(),
+                back: state.fields[index].back.slice(),
             };
         });
         return mapping;
@@ -578,17 +599,19 @@
         }
         if (state.bundle && !state.bundleStale) return Promise.resolve(state.bundle);
         var title = $("pack-title-input").value.trim();
-        return C.importApkg(state.bytes, state.fileName, {
+        // All of it from one file and one choice, whatever is changed meanwhile.
+        var bytes = state.bytes, fileName = state.fileName, changes = state.changes, made;
+        return C.importApkg(bytes, fileName, {
             ai: {},
             fieldMapping: currentMapping(),
             title: title || null,
         }).then(function (pack) {
-            state.pack = pack;
-            return C.writeKindleBundle(pack, C.openArchive(state.bytes, state.fileName),
-                { fileName: state.fileName });
+            made = pack;
+            return C.writeKindleBundle(pack, C.openArchive(bytes, fileName), { fileName: fileName });
         }).then(function (bundle) {
+            state.pack = made;
             state.bundle = bundle;
-            state.bundleStale = false;
+            state.bundleStale = state.changes !== changes;
             return bundle;
         });
     }
@@ -694,9 +717,9 @@
         }
         $("ai-save").disabled = true;
         $("ai-save").textContent = "正在保存…";
-        fetch("/api/ai-settings?code=" + encodeURIComponent(code), {
+        fetch("/api/ai-settings", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "X-Pairing-Code": code },
             body: JSON.stringify(fields),
         }).then(function (response) { return response.json(); }).then(function (payload) {
             if (payload.ok) {
@@ -729,9 +752,9 @@
 
     // Calls back with the Kindle's answer. Rejects when there is none.
     function askKindle(order) {
-        return fetch("/api/anki?code=" + encodeURIComponent(anki.code), {
+        return fetch("/api/anki", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "X-Pairing-Code": anki.code },
             body: JSON.stringify(order),
         }).then(function (response) {
             return response.json().then(function (answer) {
@@ -957,7 +980,7 @@
             setNote("anki-result", "err", "至少选一个牌组。");
             return;
         }
-        sendOrder({ action: "sync", decks: ids }, "正在交给 Kindle…");
+        sendOrder({ action: "sync", decks: ids, account: anki.data.account }, "正在交给 Kindle…");
     }
 
     function onSyncNow() {
@@ -968,13 +991,24 @@
         sendOrder({ action: "sync" }, "正在交给 Kindle…");
     }
 
+    // This page may have been open since yesterday: ask how things stand first.
+    // The Kindle refuses if they change while the question is on screen.
     function onLeaveAnki() {
+        sendOrder({ action: "state" }).then(function (ok) {
+            if (ok && anki.data.paired && !anki.job) confirmLeaving();
+        });
+    }
+
+    function confirmLeaving() {
         var lost = anki.data.pending ? "还有 " + anki.data.pending + " 条刷题记录没有交给 Anki，断开后会丢失。\n\n" :
             anki.data.unsent ? "上次同步的刷题记录还没送到同步服务器，断开后会丢失。\n\n" : "";
         if (!window.confirm(lost + "断开后，Kindle 会忘掉这个账号，并移除同步来的牌组。Anki 里的卡片不受影响。\n确定断开吗？")) return;
         anki.view = null;
-        sendOrder({ action: "disconnect" }, "正在断开…").then(function (ok) {
+        sendOrder({
+            action: "disconnect", account: anki.data.account, pending: anki.data.pending, unsent: anki.data.unsent,
+        }, "正在断开…").then(function (ok) {
             if (ok) setNote("anki-result", "ok", "已断开。");
+            else lookAgain();
         });
     }
 
@@ -994,9 +1028,13 @@
         onEnter("anki-password", onLogIn);
         $("anki-pair").addEventListener("click", onPair);
         onEnter("anki-pair-code", onPair);
-        $("anki-where-mine").addEventListener("change", renderLogin);
-        $("anki-where-web").addEventListener("change", renderLogin);
-        $("anki-where-own").addEventListener("change", renderLogin);
+        ["mine", "web", "own"].forEach(function (where) {
+            $("anki-where-" + where).addEventListener("change", function () {
+                // Typed for one place, it must not go to another.
+                $("anki-password").value = "";
+                renderLogin();
+            });
+        });
         $("anki-sync").addEventListener("click", onSyncNow);
         $("anki-choose").addEventListener("click", onChooseDecks);
         $("anki-fetch").addEventListener("click", onFetchDecks);

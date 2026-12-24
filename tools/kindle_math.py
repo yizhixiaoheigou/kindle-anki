@@ -48,6 +48,8 @@ _ACCENTS = {
     "widetilde": "\u0303", "dot": "\u0307", "ddot": "\u0308", "vec": "\u20d7", "overrightarrow": "\u20d7",
     "acute": "\u0301", "grave": "\u0300", "check": "\u030c", "breve": "\u0306",
 }
+_SAID = {"bar": "overline", "widehat": "hat", "widetilde": "tilde", "overrightarrow": "vec"}
+_PLAIN = re.compile("[A-Za-z0-9.]+")
 _FRACTIONS = {"frac", "dfrac", "tfrac", "cfrac"}
 _FONTS = {"mathrm", "mathit", "mathsf", "mathtt", "mathcal", "mathscr", "mathfrak", "mathnormal"}
 _BOLD = {"mathbf", "boldsymbol", "bm", "pmb"}
@@ -71,14 +73,19 @@ _BINARY = "+-*±∓×÷"
 _RELATIONS = "=<>≤≥≠≈≡≅~≃∝≪≫≐≲≳≺≻→←↔⇒⇐⇔↦⇌∈∉∋⊂⊃⊆⊇⊈"
 _OPENING = "([{⟨⌊⌈|‖,;:，；：、（"
 _CLOSING = ")]}⟩⌋⌉|‖,.;:!?%′°，。；：、）"
+_AFTER_ALL = ("!", "′")  # these belong to all of what stands before them
 # With one of these in it, the upper or lower half of a fraction needs brackets.
-_COMPOUND = " \n·/,;" + _BINARY + _RELATIONS
+_COMPOUND = " \n·/,;⊕⊗∪∩∧∨∘⋆" + _BINARY + _RELATIONS
 _DIGITS = "0123456789."
+# Typed as a character of its own, but the same sign.
+_SAME = {"−": "-", "⋅": "·", "∗": "*"}
 
 _RAISED = dict(zip("0123456789+-=()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ"))
 _LOWERED = dict(zip("0123456789+-=()", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎"))
 _LONGEST_SCRIPT = 20
-_DEEPEST = 30
+_DEEPEST = 60
+# More characters than this are no formula to read on a small screen.
+_LONGEST = 10000
 
 
 class _TooDeep(Exception):
@@ -137,6 +144,7 @@ def _joined(items: list[_Item], tight: bool = False) -> _Item:
     """One atom of them all. ``tight``: no spaces around operators."""
 
     text = markup = ""
+    solid = ""  # the last character that is no space
     pending = False  # a space, if something follows "sin" or "∑"
 
     def touches(at: int) -> bool:
@@ -145,7 +153,7 @@ def _joined(items: list[_Item], tight: bool = False) -> _Item:
         kind, following, _ = items[at]
         if kind in ("relation", "binary", "space", "break"):
             return False
-        return kind != "atom" or following[:1] not in _CLOSING + " \n"
+        return kind != "atom" or following[:1] in _AFTER_ALL or following[:1] not in _CLOSING + " \n"
 
     for at, (kind, piece, source) in enumerate(items):
         if not piece:
@@ -159,27 +167,28 @@ def _joined(items: list[_Item], tight: bool = False) -> _Item:
             continue
         if kind in ("relation", "binary") and not tight:
             pending = False
-            if kind == "relation" or attached or last == " " and text.strip(" ")[-1:] not in _OPENING + _BINARY + _RELATIONS:
+            if kind == "relation" or attached or last == " " and solid not in _OPENING + _BINARY + _RELATIONS:
                 if last not in ("", " ", "\n"):
                     piece, source = " " + piece, " " + source
                 piece, source = piece + " ", source + " "
-            text, markup = text + piece, markup + source
+            text, markup, solid = text + piece, markup + source, piece.rstrip(" ")[-1:]
             continue
         if kind in ("fraction", "root"):
             digits = kind == "fraction" and all(char in _DIGITS + "/" for char in piece)
             if digits and last != "" and last in _DIGITS and not tight:
                 piece, source = " " + piece, " " + source  # 2 1/2
-            elif touches(at + 1) or attached and kind == "fraction":
+            # The degree of a root would read as raised: 2(³√x), not 2³√x.
+            elif touches(at + 1) or attached and (kind == "fraction" or piece[0] != "√"):
                 piece, source = "(" + piece + ")", "(" + source + ")"
         if pending and kind != "script":
             pending = False
-            if piece[:1] not in _CLOSING + " " and (kind != "atom" or piece[:1] not in "([{"):
+            if piece[:1] not in _CLOSING + " ·/" and (kind != "atom" or piece[:1] not in "([{"):
                 piece, source = " " + piece, " " + source
         if kind == "word":
             if attached and piece not in _BIG:
                 piece, source = " " + piece, " " + source
             pending = not tight
-        text, markup = text + piece, markup + source
+        text, markup, solid = text + piece, markup + source, piece.rstrip(" ")[-1:] or solid
     return "atom", text, markup
 
 
@@ -205,10 +214,10 @@ def _script(kind: str, items: list[_Item]) -> _Item:
 
 
 class _Parser:
-    def __init__(self, source: str) -> None:
+    def __init__(self, source: str, depth: int = 0) -> None:
         self.source = source
         self.at = 0
-        self.depth = 0
+        self.depth = depth
 
     def char(self) -> str:
         return self.source[self.at:self.at + 1]
@@ -260,6 +269,11 @@ class _Parser:
         self.at = end + 1
         return found
 
+    def deeper(self) -> None:
+        self.depth += 1
+        if self.depth > _DEEPEST:
+            raise _TooDeep()
+
     def argument(self) -> list[_Item]:
         self.skip_blanks()
         if self.char() == "{":
@@ -267,7 +281,11 @@ class _Parser:
             return self.sequence("}")
         if self.char() in ("}", "&", ""):
             return []
-        return self.next()
+        # Without braces they nest as well: \sqrt\sqrt\sqrt x.
+        self.deeper()
+        items = self.next()
+        self.depth -= 1
+        return items
 
     def words(self) -> str:
         """The next argument as text, where spaces count."""
@@ -283,9 +301,7 @@ class _Parser:
         """Up to the closing "}" (then past it), the end of a "cell" of an
         array (then in front of what ends it), or the "end" of it all."""
 
-        self.depth += 1
-        if self.depth > _DEEPEST:
-            raise _TooDeep()
+        self.deeper()
         items: list[_Item] = []
         while self.char():
             if self.char() == "}":
@@ -321,7 +337,7 @@ class _Parser:
             return [_script("sup" if char == "^" else "sub", self.argument())]
         if char == "," and self.char() and self.char() in _BLANK:
             return [_atom(","), _atom(" ", "space")]
-        return [_symbol(char)]
+        return [_symbol(_SAME.get(char, char))]
 
     def run(self, name: str) -> list[_Item]:
         """What a command stands for."""
@@ -361,7 +377,7 @@ class _Parser:
         if name == "sqrt":
             return self.root()
         if name in _ACCENTS:
-            return self.accent(_ACCENTS[name], name in ("bar", "overline"))
+            return self.accent(name)
         if name == "begin":
             return self.table(self.raw().replace("*", ""))
         if name in ("\\", "cr", "newline"):
@@ -414,19 +430,25 @@ class _Parser:
         _, text, markup = _joined(inside)
         if not _bracketed(text) and (not _one_thing(inside) or any(char in _COMPOUND for char in text)):
             text, markup = "(" + text + ")", "(" + markup + ")"
-        _, raised, raised_markup = _script("sup", _Parser(degree).sequence("end"))
+        _, raised, raised_markup = _script("sup", _Parser(degree, self.depth).sequence("end"))
         return [("root", raised + "√" + text, raised_markup + "√" + markup)]
 
-    def accent(self, mark: str, over_all: bool) -> list[_Item]:
+    def accent(self, name: str) -> list[_Item]:
         items = self.argument()
         if not items:
             return []
-        text = items[0][1]
+        mark, text = _ACCENTS[name], items[0][1]
         if len(text) == 1 and all(item[0] == "script" for item in items[1:]):
             return [_atom(unicodedata.normalize("NFC", text + mark)), *items[1:]]
-        if over_all and all(item[0] == "atom" and len(item[1]) == 1 for item in items):
-            return [_atom("".join(item[1] + "\u0305" for item in items))]
-        return items
+        _, text, markup = _joined(items)
+        if name in ("bar", "overline") and _PLAIN.fullmatch(text):
+            return [_atom("".join(char + "\u0305" for char in text))]
+        # No character does this over several: say it, for the mark can
+        # change what is meant (the negation of A + B, the vector AB).
+        name = _SAID.get(name, name)
+        if _bracketed(text):
+            return [("word", name + text, name + markup)]
+        return [("word", f"{name}({text})", f"{name}({markup})")]
 
     def table(self, name: str) -> list[_Item]:
         self.option()
@@ -473,36 +495,76 @@ class _Parser:
 
 
 # Anki's MathJax, and the older LaTeX in its three forms.
-_FORMULA = re.compile(
-    r"\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]|\[\$\]([\s\S]*?)\[/\$\]|\[\$\$\]([\s\S]*?)\[/\$\$\]"
-    r"|\[latex\]([\s\S]*?)\[/latex\]"
-)
+_OPENED = re.compile(r"\\\(|\\\[|\[\$\]|\[\$\$\]|\[latex\]")
+_CLOSED_BY = {"\\(": "\\)", "\\[": "\\]", "[$]": "[/$]", "[$$]": "[/$$]", "[latex]": "[/latex]"}
 _AFTER_LABEL = re.compile(r"(?:^|[\s>;])[A-Z][.．、:：]\Z")
 _ENTITY = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);")
 
 
+def formula_spans(source: str) -> list[tuple[int, int, str]]:
+    """Where each formula starts and ends, and what opens it."""
+
+    spans: list[tuple[int, int, str]] = []
+    unclosed: set[str] = set()  # not looked for again
+    opened = _OPENED.search(source)
+    while opened:
+        after, kind = opened.end(), opened.group(0)
+        if kind not in unclosed:
+            end = source.find(_CLOSED_BY[kind], after)
+            if end < 0:
+                unclosed.add(kind)
+            else:
+                after = end + len(_CLOSED_BY[kind])
+                spans.append((opened.start(), after, kind))
+        opened = _OPENED.search(source, after)
+    return spans
+
+
 def has_formula(source: str) -> bool:
-    return _FORMULA.search(source) is not None
+    return bool(formula_spans(source))
 
 
-def _formula(match: re.Match[str]) -> str:
-    source = next(group for group in match.groups() if group is not None)
+def replace_formulas(source: str, replacement: Callable[[int, int, str], str]) -> str:
+    """The source with something else for each formula, told by its span."""
+
+    pieces, cursor = [], 0
+    for start, end, kind in formula_spans(source):
+        pieces += source[cursor:start], replacement(start, end, kind)
+        cursor = end
+    return "".join(pieces) + source[cursor:]
+
+
+def _entity(match: re.Match[str]) -> str:
+    text = html.unescape(match.group(0))
+    # Nobody's name: the sign itself, not the "&" between two columns.
+    return "\\" + text if text == match.group(0) and len(text) > 3 else text
+
+
+def _formula(source: str) -> str | None:
+    """The HTML for what stands between the delimiters, if it can be read."""
+
+    if len(source) > _LONGEST:
+        return None
     source = re.sub(r"<\s*/?\s*(?:br|div|p)\b[^>]*>", " ", source, flags=re.IGNORECASE)
-    source = _ENTITY.sub(lambda entity: html.unescape(entity.group(0)), re.sub(r"<[a-zA-Z/!][^>]*>", "", source))
+    source = _ENTITY.sub(_entity, re.sub(r"<[a-zA-Z/!][^>]*>", "", source))
     try:
-        markup = _joined(_Parser(source).sequence("end"))[2].strip(" ")
+        return _joined(_Parser(source).sequence("end"))[2].strip(" ")
     except _TooDeep:
-        return match.group(0)
-    # Anki gives this kind a line of its own; at least keep it apart.
-    if match.group(2) is not None:
-        return " " + markup + " "
-    # "B.\\(M_u\\)" is an option, "B.M" could be an abbreviation.
-    before = match.string[max(0, match.start() - 3):match.start()]
-    return " " + markup if _AFTER_LABEL.search(before) else markup
+        return None
 
 
 def formulas_to_html(source: str) -> str:
     """The HTML with each formula replaced by HTML for the same in plain
     characters."""
 
-    return _FORMULA.sub(_formula, source)
+    def replacement(start: int, end: int, kind: str) -> str:
+        markup = _formula(source[start + len(kind):end - len(_CLOSED_BY[kind])])
+        if markup is None:
+            return source[start:end]
+        # Anki gives this kind a line of its own; at least keep it apart.
+        if kind == "\\[":
+            return " " + markup + " "
+        # "B.\\(M_u\\)" is an option, "B.M" could be an abbreviation.
+        return " " + markup if _AFTER_LABEL.search(source[max(0, start - 3):start]) else markup
+
+    return replace_formulas(source, replacement)

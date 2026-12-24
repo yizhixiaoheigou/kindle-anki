@@ -241,7 +241,9 @@ part of `v` after the `-` differs can still be studied.
 ids → `{"cards": [ … ]}`. Each has `id` and the fields of a pack card, as above, or
 `skip` with the reason a small screen cannot show it. A deleted card is
 left out. `images_missing: true` means that a picture is not in Anki's media
-folder: ask again when the deck's `media` has changed.
+folder. The deck's `media` changes when a picture that a card asked for has
+arrived, or is another one now: then ask again for the cards with
+`images_missing` and for those that have images.
 
 ### `GET /v1/media/<name>`
 
