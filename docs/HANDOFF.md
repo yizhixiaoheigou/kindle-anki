@@ -35,13 +35,15 @@ The one current hand-off. Rewrite it in place; history goes to
     Anki renders a card in 1 ms, `convert.js` took 95 ms, and every card went
     through it twice. Now only cards with pictures do, and `convert.js` reads
     a side once: 100 cards in 5 s instead of 19. A build with hardware floating
-    point and `opt-level` 3 gained nothing. Not merged or installed yet. The
+    point and `opt-level` 3 gained nothing. The
     changed conversion makes every synced card come once more; the old texts can
     be studied until then.
   - 179 of the owner's 1,536 cards hold formulas. `tools/kindle_math.py` and its
     port in `convert.js` now write them in plain characters with the marks for
     raised and lowered text. All 1,026 of theirs are understood; a few of their
     cards lost the `\(` in Anki itself and stay as they are.
+  - The faster engine and the formulas are on Gitea `main` (`8db0190`) and on the
+    Kindle since 2026-12-24; no sync was run there with them yet.
   - Measured on it: a synced deck of 10,000 cards opens in 0.12 s and takes 20
     ratings in under 0.1 s. Two imported packs with 8,361 cards took 5 s to list
     and 5.4 s for each save of the progress; now 0.3 s and 0.02 s, with
