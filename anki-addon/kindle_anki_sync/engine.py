@@ -206,7 +206,8 @@ class Engine:
         self.media = MediaCatalog(col.media.dir(), images or PlainImages())
         self._models: dict[int, Any] = {}
         self._code = wholedeck.content_version([
-            Path(__file__), *(_CONVERTER / f"{name}.py" for name in ("kindle_anki_importer", "kindle_apkg", "kindle_cards"))
+            Path(__file__), *(_CONVERTER / f"{name}.py" for name in (
+                "kindle_anki_importer", "kindle_apkg", "kindle_cards", "kindle_math"))
         ])
 
     # -- decks -------------------------------------------------------------

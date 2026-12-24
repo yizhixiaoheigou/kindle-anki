@@ -38,10 +38,10 @@ The one current hand-off. Rewrite it in place; history goes to
     point and `opt-level` 3 gained nothing. Not merged or installed yet. The
     changed conversion makes every synced card come once more; the old texts can
     be studied until then.
-  - 179 of the owner's 1,536 cards hold formulas (`\(…\)`), shown as LaTeX source.
-    Nearly all use `\mathrm`, `\text`, `\times`, `\leqslant`, `\geqslant`, Greek
-    letters, and raised or lowered text, which plain characters and the marks
-    we have can show. Offered to the owner.
+  - 179 of the owner's 1,536 cards hold formulas. `tools/kindle_math.py` and its
+    port in `convert.js` now write them in plain characters with the marks for
+    raised and lowered text. All 1,026 of theirs are understood; a few of their
+    cards lost the `\(` in Anki itself and stay as they are.
   - Measured on it: a synced deck of 10,000 cards opens in 0.12 s and takes 20
     ratings in under 0.1 s. Two imported packs with 8,361 cards took 5 s to list
     and 5.4 s for each save of the progress; now 0.3 s and 0.02 s, with
@@ -206,7 +206,7 @@ The one current hand-off. Rewrite it in place; history goes to
    `anki-addon/README.md` as its text; raise the plugin's version. In CI, add
    `anki` and the app's build. ESP32 comes after that, on the same protocol.
 3. Later ideas, in the order given to the owner: words looked up
-   while reading become cards; formulas; find the computer without typing its
+   while reading become cards; find the computer without typing its
    address; tables; page-turn buttons. Design
    and write them here; other projects are reference only (owner's rule).
 4. When the Kindle is awake, run `scripts/kindle-deploy.sh <kindle-ip>` to
@@ -227,7 +227,7 @@ The one current hand-off. Rewrite it in place; history goes to
 
 - Left from the 0.2.0 review. Converter:
   - default fields from the card templates (front = question side);
-  - MathJax/LaTeX and furigana shown raw;
+  - furigana shown raw; of LaTeX, `\ce{}` (chemistry) without lowered digits;
   - `{{edit:cloze:…}}` not seen as a cloze field;
   - a `<style>`/`<script>` field dropped whole as "empty";
   - Image Occlusion Enhanced add-on notes not detected;

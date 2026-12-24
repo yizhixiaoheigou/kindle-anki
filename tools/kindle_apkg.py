@@ -16,6 +16,7 @@ import tempfile
 from typing import Any, Iterator
 import zipfile
 
+from kindle_math import formulas_to_html, has_formula
 from kindle_zstd import ZstdError, decompress as zstd_decompress
 
 
@@ -254,7 +255,7 @@ _UNSUPPORTED_MARKUP = re.compile(
 
 def _extract(value: str) -> _TextExtractor:
     parser = _TextExtractor()
-    parser.feed(value)
+    parser.feed(formulas_to_html(value))
     parser.close()
     return parser
 
@@ -274,7 +275,7 @@ def text_marks(text: str, sources: list[str]) -> list[list[Any]]:
     their other characters.
     """
 
-    if not any(_MAY_HAVE_MARKS.search(source) for source in sources):
+    if not any(_MAY_HAVE_MARKS.search(source) or has_formula(source) for source in sources):
         return []
     solid = [index for index, char in enumerate(text) if not char.isspace()]
     target = "".join(text[index] for index in solid)

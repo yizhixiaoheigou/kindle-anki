@@ -87,7 +87,7 @@ _EMBEDDED_OPTION = re.compile(
 # Answer labels at the start of the back ("A", "A、C", "B. ..."), but not an
 # English sentence that starts with "A" ("A good plan").
 _ANSWER_LABELS = re.compile(
-    r"^\s*([A-Z](?:\s*[,，、/]\s*[A-Z])*)(?!\s+[a-z])\s*[\.．、:：]?\s*(?:\s|$)"
+    r"^\s*([A-Z](?:\s*[,，、/]\s*[A-Z])*)(?![^\S\n]+[a-z]{2,}(?:[\s,.;:!?'’-]|$))\s*[\.．、:：]?\s*(?:\s|$)"
 )
 # One cloze deletion with no nested "{{" or "}}" inside, so repeated passes
 # resolve nested clozes from the innermost out.

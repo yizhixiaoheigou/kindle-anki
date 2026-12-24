@@ -818,6 +818,7 @@ class AndroidCardsTests(AddonTestCase):
             ('<img src="missing.png">', "a"), ('q <img src="https://example.com/x.png">', "a"),
             ("q", ""), ("{{not cloze", "\\ \" ' \u2028"),
             ("C30 的 f<sub>ck</sub>，10 m<sup>2</sup>", "<span style='color:red'>严禁</span>超载<b>𠮷</b>"),
+            (r"\(f_{\mathrm{ck}} \geqslant 20\)<br>A. \(x^2\) B. \(\bar{x}\)", r"A \[\frac{1}{2}\]"),
         ]
         ids = [card_id for front, back in plain for card_id in self.add(front, back)]
         ids += self.add("正", "反", "Basic (and reversed card)")

@@ -12,7 +12,7 @@ KOReader, and get the reviews back into Anki.
 - Your answers are entered by Anki's own scheduler, FSRS or SM-2, with the
   time you gave them, and Anki's result counts. Your phone sees them after AnkiWeb has synced.
 - Basic, cloze and custom note types, with pictures. No sound, no image
-  occlusion, no formulas.
+  occlusion. Formulas are shown in plain characters, with raised and lowered text.
 - The add-on never sees your AnkiWeb login. It only answers devices you have
   paired, on your home Wi-Fi.
 

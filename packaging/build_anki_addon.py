@@ -17,7 +17,7 @@ FILES = (
     "manifest.json", "config.json", "config.md",
 )
 # The converter's card rules, and lan_ip() for the address shown in Anki.
-VENDOR = ("kindle_anki_importer.py", "kindle_apkg.py", "kindle_cards.py", "kindle_pack_server.py", "kindle_zstd.py")
+VENDOR = ("kindle_anki_importer.py", "kindle_apkg.py", "kindle_cards.py", "kindle_math.py", "kindle_pack_server.py", "kindle_zstd.py")
 
 
 def build(target: Path) -> None:

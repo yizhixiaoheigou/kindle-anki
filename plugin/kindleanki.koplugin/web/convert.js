@@ -204,6 +204,600 @@
     // counts.
     var COLOUR_SPREAD = 60;
 
+    // ------------------------------------------------------------------
+    // Formulas -> plain characters (port of tools/kindle_math.py; the reasons
+    // are told there)
+    // ------------------------------------------------------------------
+
+    function wordTable(pairs) {
+        var table = Object.create(null);
+        for (var i = 0; i + 1 < pairs.length; i += 2) {
+            table[pairs[i]] = pairs[i + 1];
+        }
+        return table;
+    }
+
+    var SYMBOLS = wordTable((
+        "alpha α beta β gamma γ delta δ epsilon ε varepsilon ε zeta ζ eta η theta θ vartheta θ iota ι " +
+        "kappa κ lambda λ mu μ nu ν xi ξ omicron ο pi π varpi π rho ρ varrho ρ sigma σ varsigma ς tau τ " +
+        "upsilon υ phi φ varphi φ chi χ psi ψ omega ω Gamma Γ Delta Δ Theta Θ Lambda Λ Xi Ξ Pi Π Sigma Σ " +
+        "Upsilon Υ Phi Φ Psi Ψ Omega Ω times × div ÷ pm ± mp ∓ cdot · centerdot · ast * star ⋆ bullet • " +
+        "circ ∘ degree ° oplus ⊕ otimes ⊗ leq ≤ le ≤ leqslant ≤ geq ≥ ge ≥ geqslant ≥ lt < gt > neq ≠ ne ≠ " +
+        "approx ≈ approxeq ≈ thickapprox ≈ equiv ≡ cong ≅ sim ~ thicksim ~ simeq ≃ propto ∝ ll ≪ gg ≫ " +
+        "doteq ≐ leqq ≤ geqq ≥ lesssim ≲ gtrsim ≳ prec ≺ succ ≻ rightarrow → to → longrightarrow → " +
+        "leftarrow ← gets ← longleftarrow ← leftrightarrow ↔ longleftrightarrow ↔ Rightarrow ⇒ " +
+        "Longrightarrow ⇒ implies ⇒ Leftarrow ⇐ Longleftarrow ⇐ impliedby ⇐ Leftrightarrow ⇔ " +
+        "Longleftrightarrow ⇔ iff ⇔ uparrow ↑ downarrow ↓ updownarrow ↕ mapsto ↦ nearrow ↗ searrow ↘ " +
+        "rightleftharpoons ⇌ in ∈ notin ∉ ni ∋ subset ⊂ supset ⊃ subseteq ⊆ supseteq ⊇ nsubseteq ⊈ cup ∪ " +
+        "cap ∩ setminus \\ emptyset ∅ varnothing ∅ forall ∀ exists ∃ nexists ∄ neg ¬ lnot ¬ land ∧ wedge ∧ " +
+        "lor ∨ vee ∨ therefore ∴ because ∵ infty ∞ partial ∂ nabla ∇ hbar ℏ ell ℓ Re ℜ Im ℑ aleph ℵ angle ∠ " +
+        "measuredangle ∠ perp ⊥ parallel ∥ mid | nmid ∤ triangle △ square □ Box □ blacksquare ■ diamond ◇ " +
+        "checkmark ✓ prime ′ dagger † ddagger ‡ surd √ backslash \\ ldots … dots … cdots ⋯ dotsb ⋯ dotsc … " +
+        "vdots ⋮ ddots ⋱ langle ⟨ rangle ⟩ lfloor ⌊ rfloor ⌋ lceil ⌈ rceil ⌉ lbrace { rbrace } lbrack [ " +
+        "rbrack ] vert | lvert | rvert | Vert ‖ lVert ‖ rVert ‖ colon : sum ∑ prod ∏ coprod ∐ int ∫ iint ∬ " +
+        "iiint ∭ oint ∮ bigcup ⋃ bigcap ⋂ bigoplus ⊕ bigvee ⋁ bigwedge ⋀ S § P ¶ pounds £ yen ¥ euro € " +
+        "copyright © textdegree ° textmu μ textpm ± texttimes × diameter ⌀ smile ⌣ frown ⌢ top ⊤ bot ⊥ " +
+        "vdash ⊢ models ⊨"
+    ).split(" "));
+    var BIG = "∑∏∐∫∬∭∮⋃⋂⋁⋀";
+    var BLACKBOARD = wordTable("N ℕ R ℝ Z ℤ Q ℚ C ℂ P ℙ H ℍ E 𝔼".split(" "));
+    var FUNCTIONS = wordSet("sin cos tan cot sec csc arcsin arccos arctan sinh cosh tanh coth log ln lg exp max min sup inf lim " +
+        "limsup liminf det dim ker deg gcd arg Pr hom");
+    var ACCENTS = {
+        bar: "\u0304", overline: "\u0304", hat: "\u0302", widehat: "\u0302", tilde: "\u0303",
+        widetilde: "\u0303", dot: "\u0307", ddot: "\u0308", vec: "\u20d7", overrightarrow: "\u20d7",
+        acute: "\u0301", grave: "\u0300", check: "\u030c", breve: "\u0306",
+    };
+    var FRACTIONS = wordSet("frac dfrac tfrac cfrac");
+    var FONTS = wordSet("mathrm mathit mathsf mathtt mathcal mathscr mathfrak mathnormal");
+    var BOLD_MATH = wordSet("mathbf boldsymbol bm pmb");
+    var WORDS = wordSet("text textrm textnormal mbox hbox textsf texttt textit textup emph");
+    var SPACES = wordSet("quad qquad enspace thinspace medspace thickspace space nbsp");
+    var IGNORED = wordSet(
+        "boxed cancel bcancel xcancel overbrace " +
+        "underbrace ce displaystyle textstyle scriptstyle scriptscriptstyle limits nolimits left right middle " +
+        "big Big bigg Bigg bigl bigr bigm Bigl Bigr Bigm biggl biggr Biggl Biggr rm it bf sf tt cal nonumber " +
+        "notag hline hfill strut mathstrut allowbreak nobreak relax small large normalsize centering"
+    );
+    var IGNORED_WITH_ARGUMENT = wordSet("color textcolor label cline phantom hphantom vphantom end");
+    var MATRICES = wordTable("matrix [] smallmatrix [] bmatrix [] pmatrix () Bmatrix {} vmatrix || Vmatrix ‖‖".split(" "));
+    var WITH_COLUMNS = wordSet("array tabular alignat alignedat");
+    var WITH_STAR = wordSet("operatorname tag hspace vspace");
+
+    var BLANK = " \t\r\n\f\u000b\u00a0\u3000";
+    var BINARY = "+-*±∓×÷";
+    var RELATIONS = "=<>≤≥≠≈≡≅~≃∝≪≫≐≲≳≺≻→←↔⇒⇐⇔↦⇌∈∉∋⊂⊃⊆⊇⊈";
+    var OPENING = "([{⟨⌊⌈|‖,;:，；：、（";
+    var CLOSING = ")]}⟩⌋⌉|‖,.;:!?%′°，。；：、）";
+    var COMPOUND = " \n·/,;" + BINARY + RELATIONS;
+    var DIGITS = "0123456789.";
+    var RAISED = scriptTable("0123456789+-=()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ");
+    var LOWERED = scriptTable("0123456789+-=()", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎");
+    var DEEPEST = 30;
+
+    // Pieces of a formula are [kind, text, HTML].
+    function atom(text, kind) {
+        return [kind || "atom", text, text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")];
+    }
+
+    function symbol(char) {
+        if (BINARY.indexOf(char) >= 0) {
+            return atom(char, "binary");
+        }
+        if (RELATIONS.indexOf(char) >= 0) {
+            return atom(char, "relation");
+        }
+        return atom(char, BIG.indexOf(char) >= 0 ? "word" : "atom");
+    }
+
+    // Whether all characters of `text` are among `chars`, or one of them is.
+    function allIn(text, chars) {
+        return Array.from(text).every(function (char) { return chars.indexOf(char) >= 0; });
+    }
+    function anyIn(text, chars) {
+        return Array.from(text).some(function (char) { return chars.indexOf(char) >= 0; });
+    }
+    function trimSpaces(text) {
+        return text.replace(/^ +| +$/g, "");
+    }
+    function firstOf(text) {
+        return Array.from(text.slice(0, 2))[0] || "";
+    }
+    function lastOf(text) {
+        var end = Array.from(text.slice(-2));
+        return end[end.length - 1] || "";
+    }
+
+    function bracketed(text) {
+        if (text.charAt(0) !== "(" || text.charAt(text.length - 1) !== ")") {
+            return false;
+        }
+        var depth = 0;
+        for (var i = 0; i < text.length; i++) {
+            depth += (text.charAt(i) === "(") - (text.charAt(i) === ")");
+            if (depth === 0) {
+                return i === text.length - 1;
+            }
+        }
+        return false;
+    }
+
+    function isScript(item) { return item[0] === "script"; }
+    function isAtom(item) { return item[0] === "atom"; }
+
+    function oneThing(items) {
+        return items.slice(1).every(isScript) || items.every(function (item) { return allIn(item[1], DIGITS); });
+    }
+
+    function half(items, lower) {
+        var part = joined(items);
+        if (bracketed(part[1]) || (!anyIn(part[1], COMPOUND) && (!lower || oneThing(items)))) {
+            return part;
+        }
+        return [part[0], "(" + part[1] + ")", "(" + part[2] + ")"];
+    }
+
+    function joined(items, tight) {
+        var text = "";
+        var markup = "";
+        var pending = false;
+        var operators = BINARY + RELATIONS;
+
+        function touches(at) {
+            if (at >= items.length) {
+                return false;
+            }
+            var kind = items[at][0];
+            if (kind === "relation" || kind === "binary" || kind === "space" || kind === "break") {
+                return false;
+            }
+            return kind !== "atom" || (items[at][1] !== "" && (CLOSING + " \n").indexOf(firstOf(items[at][1])) < 0);
+        }
+
+        items.forEach(function (item, at) {
+            var kind = item[0], piece = item[1], source = item[2];
+            if (!piece) {
+                return;
+            }
+            var last = lastOf(text);
+            var attached = last !== "" && !pending && (" \n" + OPENING + operators).indexOf(last) < 0;
+            var apart = last === "" || last === " " || last === "\n";
+            if (kind === "space") {
+                pending = false;
+                if (!apart) {
+                    text += " ";
+                    markup += " ";
+                }
+                return;
+            }
+            if ((kind === "relation" || kind === "binary") && !tight) {
+                var before = lastOf(text.replace(/ +$/, ""));
+                pending = false;
+                if (kind === "relation" || attached ||
+                        (last === " " && before !== "" && (OPENING + operators).indexOf(before) < 0)) {
+                    if (!apart) {
+                        piece = " " + piece;
+                        source = " " + source;
+                    }
+                    piece += " ";
+                    source += " ";
+                }
+                text += piece;
+                markup += source;
+                return;
+            }
+            if (kind === "fraction" || kind === "root") {
+                if (kind === "fraction" && allIn(piece, DIGITS + "/") && last !== "" && DIGITS.indexOf(last) >= 0 && !tight) {
+                    piece = " " + piece;
+                    source = " " + source;
+                } else if (touches(at + 1) || (attached && kind === "fraction")) {
+                    piece = "(" + piece + ")";
+                    source = "(" + source + ")";
+                }
+            }
+            if (pending && kind !== "script") {
+                pending = false;
+                if ((CLOSING + " ").indexOf(firstOf(piece)) < 0 && (kind !== "atom" || "([{".indexOf(firstOf(piece)) < 0)) {
+                    piece = " " + piece;
+                    source = " " + source;
+                }
+            }
+            if (kind === "word") {
+                if (attached && BIG.indexOf(piece) < 0) {
+                    piece = " " + piece;
+                    source = " " + source;
+                }
+                pending = !tight;
+            }
+            text += piece;
+            markup += source;
+        });
+        return ["atom", text, markup];
+    }
+
+    function script(kind, items) {
+        var text = trimSpaces(joined(items, true)[1].replace(/\n/g, " "));
+        if (!text) {
+            return atom("");
+        }
+        if (kind === "sup") {
+            if (/^′+$/.test(text)) {
+                return atom(text);
+            }
+            if (text === "∘" || text === "°") {
+                return atom("°");
+            }
+        }
+        var table = kind === "sup" ? RAISED : LOWERED;
+        var chars = Array.from(text);
+        var flat;
+        if (chars.every(function (char) { return char in table; })) {
+            flat = chars.map(function (char) { return table[char]; }).join("");
+        } else {
+            flat = (kind === "sup" ? "^" : "_") + (chars.length === 1 ? text : "(" + text + ")");
+        }
+        if (chars.length > MAX_SCRIPT) {
+            return ["script", flat, atom(flat)[2]];
+        }
+        return ["script", flat, "<" + kind + ">" + atom(text)[2] + "</" + kind + ">"];
+    }
+
+    function MathParser(source) {
+        this.source = Array.from(source);
+        this.at = 0;
+        this.depth = 0;
+    }
+
+    MathParser.prototype = {
+        char: function () { return this.source[this.at] || ""; },
+
+        blank: function () { return this.char() !== "" && BLANK.indexOf(this.char()) >= 0; },
+
+        skipBlanks: function () {
+            while (this.blank()) {
+                this.at += 1;
+            }
+        },
+
+        command: function () {
+            this.at += 1;
+            var name = "";
+            while (/^[A-Za-z]$/.test(this.char())) {
+                name += this.char();
+                this.at += 1;
+            }
+            if (!name) {
+                name = this.char();
+                this.at += 1;
+                return name;
+            }
+            if (name in WITH_STAR && this.char() === "*") {
+                this.at += 1;
+            }
+            return name;
+        },
+
+        raw: function () {
+            this.skipBlanks();
+            if (this.char() !== "{") {
+                this.at += 1;
+                return this.source[this.at - 1] || "";
+            }
+            var depth = 0;
+            var start = this.at + 1;
+            while (this.char()) {
+                var char = this.char();
+                this.at += char === "\\" ? 2 : 1;
+                depth += (char === "{") - (char === "}");
+                if (depth === 0) {
+                    return this.source.slice(start, this.at - 1).join("");
+                }
+            }
+            return this.source.slice(start).join("");
+        },
+
+        option: function () {
+            if (this.char() !== "[") {
+                return "";
+            }
+            var end = this.source.indexOf("]", this.at);
+            if (end < 0) {
+                return "";
+            }
+            var found = this.source.slice(this.at + 1, end).join("");
+            this.at = end + 1;
+            return found;
+        },
+
+        argument: function () {
+            this.skipBlanks();
+            if (this.char() === "{") {
+                this.at += 1;
+                return this.sequence("}");
+            }
+            if (this.char() === "}" || this.char() === "&" || this.char() === "") {
+                return [];
+            }
+            return this.next();
+        },
+
+        words: function () {
+            return this.raw().replace(/\\([A-Za-z]+|[\s\S])|[{}$]/g, function (whole, name) {
+                return name && !/^[A-Za-z]/.test(name) ? name : SYMBOLS[name] || "";
+            }).replace(/[ \t\r\n\f\u000b\u00a0\u3000~]+/g, " ");
+        },
+
+        sequence: function (until) {
+            this.depth += 1;
+            if (this.depth > DEEPEST) {
+                throw new RangeError("too deep");
+            }
+            var items = [];
+            while (this.char()) {
+                if (this.char() === "}") {
+                    this.at += 1;
+                    if (until === "}") {
+                        break;
+                    }
+                    continue;
+                }
+                if (this.char() === "&") {
+                    if (until === "cell") {
+                        break;
+                    }
+                    this.at += 1;
+                    continue;
+                }
+                if (until === "cell" && this.char() === "\\" &&
+                        /^\\(?:\\|cr(?![A-Za-z])|end(?![A-Za-z]))/.test(this.source.slice(this.at, this.at + 5).join(""))) {
+                    break;
+                }
+                items.push.apply(items, this.next());
+            }
+            this.depth -= 1;
+            return items;
+        },
+
+        next: function () {
+            var char = this.char();
+            if (char === "\\") {
+                return this.run(this.command());
+            }
+            this.at += 1;
+            if (char === "{") {
+                return this.sequence("}");
+            }
+            if (BLANK.indexOf(char) >= 0 || char === "$") {
+                return [];
+            }
+            if (char === "~") {
+                return [atom(" ", "space")];
+            }
+            if (char === "'") {
+                return [atom("′")];
+            }
+            if (char === "^" || char === "_") {
+                return [script(char === "^" ? "sup" : "sub", this.argument())];
+            }
+            if (char === "," && this.blank()) {
+                return [atom(","), atom(" ", "space")];
+            }
+            return [symbol(char)];
+        },
+
+        run: function (name) {
+            var space = atom(" ", "space");
+            var part, first, second;
+            if (name in SYMBOLS) {
+                return [symbol(SYMBOLS[name])];
+            }
+            if (name in FUNCTIONS) {
+                return [atom(name, "word")];
+            }
+            if (name in IGNORED) {
+                if (name === "left" || name === "right" || name === "middle") {
+                    this.skipBlanks();
+                    if (this.char() === ".") {
+                        this.at += 1;
+                    }
+                }
+                return [];
+            }
+            if (name in SPACES) {
+                return [space];
+            }
+            if (name in WORDS) {
+                return [atom(this.words())];
+            }
+            if (name in FONTS) {
+                part = this.argument();
+                return part.every(isAtom) ? [joined(part)] : part;
+            }
+            if (name === "textbf" || name in BOLD_MATH || name === "underline") {
+                part = name === "textbf" ? atom(this.words()) : joined(this.argument());
+                var tag = name === "underline" ? "u" : "b";
+                return [["atom", part[1], "<" + tag + ">" + part[2] + "</" + tag + ">"]];
+            }
+            if (name in IGNORED_WITH_ARGUMENT) {
+                this.raw();
+                return [];
+            }
+            if (name in FRACTIONS) {
+                first = half(this.argument(), false);
+                second = half(this.argument(), true);
+                return [["fraction", first[1] + "/" + second[1], first[2] + "/" + second[2]]];
+            }
+            if (Object.prototype.hasOwnProperty.call(ACCENTS, name)) {
+                return this.accent(ACCENTS[name], name === "bar" || name === "overline");
+            }
+            switch (name) {
+            case "hspace": case "vspace": case "mspace":
+                this.raw();
+                return [space];
+            case "sqrt":
+                return this.root();
+            case "begin":
+                return this.table(this.raw().replace(/\*/g, ""));
+            case "\\": case "cr": case "newline":
+                this.option();
+                return [["break", "\n", "<br>"]];
+            case "multicolumn": case "multirow":
+                this.raw();
+                this.raw();
+                return [];
+            case "operatorname":
+                part = joined(this.argument());
+                return [["word", part[1], part[2]]];
+            case "mathbb":
+                return [atom(Array.from(joined(this.argument())[1]).map(function (char) {
+                    return BLACKBOARD[char] || char;
+                }).join(""))];
+            case "overset": case "stackrel": case "underset":
+                first = this.argument();
+                return this.argument().concat([script(name === "underset" ? "sub" : "sup", first)]);
+            case "xrightarrow": case "xleftarrow":
+                this.option();
+                return [atom(name === "xrightarrow" ? "→" : "←"), script("sup", this.argument())];
+            case "binom": case "dbinom": case "tbinom":
+                first = joined(this.argument(), true);
+                second = joined(this.argument(), true);
+                return [["atom", "C(" + first[1] + "," + second[1] + ")", "C(" + first[2] + "," + second[2] + ")"]];
+            case "mod": case "bmod":
+                return [space, atom("mod"), space];
+            case "pmod":
+                return [space, atom("("), atom("mod"), space].concat(this.argument(), [atom(")")]);
+            case "not":
+                part = this.argument();
+                return part.length ? [atom((part[0][1] + "\u0338").normalize("NFC"), part[0][0])].concat(part.slice(1)) : [];
+            case "tag":
+                return [space, atom("(" + this.words() + ")")];
+            case ",": case ";": case ":": case ">": case " ": case "\n": case "\t":
+                return [space];
+            case "": case "!": case "-": case "/": case "(": case ")": case "[": case "]":
+                return [];
+            }
+            return [atom(name === "|" ? "‖" : name)];
+        },
+
+        root: function () {
+            this.skipBlanks();
+            var degree = this.option();
+            var inside = this.argument();
+            var part = joined(inside);
+            var text = part[1], markup = part[2];
+            if (!bracketed(text) && (!oneThing(inside) || anyIn(text, COMPOUND))) {
+                text = "(" + text + ")";
+                markup = "(" + markup + ")";
+            }
+            var raised = script("sup", new MathParser(degree).sequence("end"));
+            return [["root", raised[1] + "√" + text, raised[2] + "√" + markup]];
+        },
+
+        accent: function (mark, overAll) {
+            var items = this.argument();
+            if (!items.length) {
+                return [];
+            }
+            function single(item) { return Array.from(item[1]).length === 1; }
+            if (single(items[0]) && items.slice(1).every(isScript)) {
+                return [atom((items[0][1] + mark).normalize("NFC"))].concat(items.slice(1));
+            }
+            if (overAll && items.every(function (item) { return isAtom(item) && single(item); })) {
+                return [atom(items.map(function (item) { return item[1] + "\u0305"; }).join(""))];
+            }
+            return items;
+        },
+
+        table: function (name) {
+            this.option();
+            if (name in WITH_COLUMNS) {
+                this.raw();
+            }
+            var rows = [];
+            var row = [];
+            for (;;) {
+                row.push(this.sequence("cell"));
+                if (this.char() === "&") {
+                    this.at += 1;
+                    continue;
+                }
+                rows.push(row);
+                row = [];
+                if (!this.char()) {
+                    break;
+                }
+                if (this.command() === "end") {
+                    this.raw();
+                    break;
+                }
+                this.option();
+            }
+            var brackets = MATRICES[name];
+            var between = name === "array" || name === "tabular" ? " | " : brackets || name === "cases" ? " " : "";
+            var lines = [];
+            rows.forEach(function (cells) {
+                var line, empty;
+                if (between) {
+                    cells = cells.map(function (cell) { return joined(cell); });
+                    line = ["atom", cells.map(function (cell) { return cell[1]; }).join(between),
+                        cells.map(function (cell) { return cell[2]; }).join(between)];
+                    empty = cells.every(function (cell) { return !trimSpaces(cell[1]); });
+                } else {
+                    line = joined([].concat.apply([], cells));
+                    empty = !trimSpaces(line[1]);
+                }
+                if (!empty) {
+                    lines.push(line);
+                }
+            });
+            if (!lines.length) {
+                return [];
+            }
+            var text = lines.map(function (line) { return line[1]; }).join(brackets ? "; " : "\n");
+            var markup = lines.map(function (line) { return line[2]; }).join(brackets ? "; " : "<br>");
+            if (brackets) {
+                return [["atom", brackets.charAt(0) + text + brackets.charAt(1),
+                    brackets.charAt(0) + markup + brackets.charAt(1)]];
+            }
+            if (lines.length === 1) {
+                return [["atom", text, markup]];
+            }
+            return [["break", "\n", "<br>"], ["atom", text, markup], ["break", "\n", "<br>"]];
+        },
+    };
+
+    // Anki's MathJax, and the older LaTeX in its three forms.
+    var FORMULA = new RegExp("\\\\\\(([\\s\\S]*?)\\\\\\)|\\\\\\[([\\s\\S]*?)\\\\\\]|\\[\\$\\]([\\s\\S]*?)\\[/\\$\\]" +
+        "|\\[\\$\\$\\]([\\s\\S]*?)\\[/\\$\\$\\]|\\[latex\\]([\\s\\S]*?)\\[/latex\\]", "g");
+    var FORMULA_TEST = new RegExp(FORMULA.source);
+    var AFTER_LABEL = /(?:^|[\s>;])[A-Z][.．、:：]$/;
+
+    function formulasToHtml(value) {
+        if (!FORMULA_TEST.test(value)) {
+            return value;
+        }
+        return value.replace(FORMULA, function (whole, inline, display, short, shortDisplay, latex, at) {
+            var source = [inline, display, short, shortDisplay, latex].filter(function (group) {
+                return group !== undefined;
+            })[0];
+            source = decodeEntities(source.replace(/<\s*\/?\s*(?:br|div|p)\b[^>]*>/gi, " ").replace(/<[a-zA-Z/!][^>]*>/g, ""));
+            var markup;
+            try {
+                markup = joined(new MathParser(source).sequence("end"))[2];
+            } catch (error) {
+                if (!(error instanceof RangeError)) {
+                    throw error;
+                }
+                return whole;
+            }
+            markup = trimSpaces(markup);
+            if (display !== undefined) {
+                return " " + markup + " ";
+            }
+            return (AFTER_LABEL.test(value.slice(Math.max(0, at - 3), at)) ? " " : "") + markup;
+        });
+    }
+
     function attribute(tagSource, name) {
         var match = new RegExp("\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i").exec(tagSource);
         if (!match) {
@@ -255,7 +849,7 @@
     function extractText(value) {
         var known = recent.get(value);
         if (!known) {
-            known = readText(value);
+            known = readText(formulasToHtml(value));
             if (recent.size >= 8) {
                 recent.clear();
             }
@@ -402,7 +996,7 @@
     // points), kind "b", "sup" or "sub". Port of text_marks: the text and its
     // HTML sources differ in spaces only, or one is a part of the other.
     function textMarks(text, sources) {
-        if (!sources.some(function (source) { return MAY_HAVE_MARKS.test(source); })) {
+        if (!sources.some(function (source) { return MAY_HAVE_MARKS.test(source) || FORMULA_TEST.test(source); })) {
             return [];
         }
         var solid = [];
@@ -512,7 +1106,7 @@
     var EMBEDDED_OPTION = /^\s*([A-Z])\s*[\.．、:：]\s*(.+?)\s*$/gm;
     // Answer labels at the start of the back ("A", "A、C", "B. ..."), but not
     // an English sentence that starts with "A" ("A good plan").
-    var ANSWER_LABELS = /^\s*([A-Z](?:\s*[,，、/]\s*[A-Z])*)(?!\s+[a-z])\s*[\.．、:：]?\s*(?:\s|$)/;
+    var ANSWER_LABELS = /^\s*([A-Z](?:\s*[,，、/]\s*[A-Z])*)(?![^\S\n]+[a-z]{2,}(?:[\s,.;:!?'’-]|$))\s*[\.．、:：]?\s*(?:\s|$)/;
     // One cloze deletion with no nested "{{" or "}}" inside, so repeated
     // passes resolve nested clozes from the innermost out.
     var CLOZE = /\{\{c(\d+)::((?:(?!\{\{|\}\})[\s\S])*?)(?:::((?:(?!\{\{|\}\})[\s\S])*?))?\}\}/g;
@@ -2568,6 +3162,7 @@
         FORMAT_NAME: FORMAT_NAME,
         FORMAT_VERSION: FORMAT_VERSION,
         htmlToText: htmlToText,
+        formulasToHtml: formulasToHtml,
         decodeEntities: decodeEntities,
         detectModels: detectModels,
         convertCard: convertCard,

@@ -374,6 +374,7 @@ class EngineTests(unittest.TestCase):
             self.add('gone<img src="gone.png">', "a"),
             self.add('broken<img src="broken.png">', "a"),
             self.add("强度 f<sub>ck</sub><br>A. f<sub>y</sub><br>B. f<sub>cd</sub>", "B"),
+            self.add(r"\(f_{ck} \geq 20\)，\(\hat{y}\)", r"\(\begin{array}{l}a\\b\end{array}\)"),
             self.add("{{c1::北京}} 是首都", "补充", model="Cloze"),
             self.add("", "no front"),
             self.add("sound", "x[sound:a.mp3]"),

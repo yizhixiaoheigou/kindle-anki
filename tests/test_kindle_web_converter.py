@@ -13,6 +13,7 @@ import copy
 import json
 import os
 from pathlib import Path
+from random import Random
 import shutil
 import sqlite3
 import subprocess
@@ -26,7 +27,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import kindle_anki_importer as converter  # noqa: E402
+import kindle_math  # noqa: E402
 from test_kindle_cards import (  # noqa: E402
+    FORMULAS,
     MARKED,
     OPTIONS_MARKED,
     _cloze_model,
@@ -339,6 +342,30 @@ class WebConverterConformance(unittest.TestCase):
         self.assertEqual(js_package, python_package)
         self.assertEqual(len(python_package["cards"]), 2)
         self.assertEqual(python_package["cards"][0]["front"], "注释卡正面")
+
+    def test_formulas_match_python(self) -> None:
+        pieces = [
+            *("{ } { } ^ _ ^ _ & &amp; \\\\ \\% \\{ \\} \\, \\! ~ ' a b x 1 20 3.5 + - = <b> <br> &lt; ( ) [ ] | / , 混凝土 𠮷 · "
+              "$ \\left( \\right. \\frac{a}{b} \\frac12 \\sqrt[3] \\hline \\begin{array}{cc} \\end{array} \\begin{bmatrix} "
+              "\\end{bmatrix} \\begin{aligned} \\end{aligned} \\sqrt \\text{ \\mathrm{ \\mathbf \\bar \\vec{ \\not \\sin \\sum "
+              "\\times \\leqslant \\alpha \\underset \\binom \\pmod \\tag{1} \\operatorname* \\unknown \\constructor").split(" "), " ",
+        ]
+        random = Random(5)
+        cases = [source for source, _ in FORMULAS]
+        cases += [f"\\(\\{name}{{x}} 2\\) \\(a\\{name} b\\)" for name in sorted(kindle_math._SYMBOLS)]
+        cases += ["前\\(" + "".join(random.choices(pieces, k=random.randint(1, 14))) + "\\)" for _ in range(4000)]
+        script = (
+            "const C = require(process.argv[1]);"
+            "const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+            "process.stdout.write(JSON.stringify(cases.map(C.formulasToHtml)))"
+        )
+        result = subprocess.run(
+            [NODE, "-e", script, str(WEB_DIR / "convert.js")], input=json.dumps(cases),
+            capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for source, theirs in zip(cases, json.loads(result.stdout)):
+            if theirs != kindle_math.formulas_to_html(source):
+                self.assertEqual(theirs, kindle_math.formulas_to_html(source), source)
 
     def test_marks_match_python(self) -> None:
         cases = [[html] for html, _, _ in MARKED] + [

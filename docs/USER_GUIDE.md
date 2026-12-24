@@ -260,6 +260,9 @@ connect again**, enter the new address, and leave the code empty.
 
 - Audio, image occlusion, and cards that need scripts are not shown; study
   those in Anki. Text is plain, as with imported packs.
+- Formulas (`\(…\)`, `\[…\]`) are shown in plain characters with raised and
+  lowered text, such as f<sub>ck</sub> ≥ 20. Fractions are written `(a + b)/c`,
+  roots `√(…)`, and formulas of several lines line by line.
 - **Disconnect** removes the synced decks from the Kindle, not from Anki. It warns when
   reviews have not been sent.
 - To shut a lost Kindle out: **Tools → Kindle Anki Sync… → Remove selected

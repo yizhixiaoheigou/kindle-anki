@@ -231,6 +231,33 @@ MARKED = [
     ("<span style='color: rgb(36, 41, 47); background-color:#fff'>网页</span>正文", "网页正文", []),
     ("<b>全部都粗</b>", "全部都粗", []),
     ("<b>M<sub>max</sub></b> 是", "M_(max) 是", [("M_(max)", "b"), ("_(max)", "sub")]),
+    (r"\(f_{ck}\) 与 \(\mathbf{F}\)", "f_(ck) 与 F", [("_(ck)", "sub"), ("F", "b")]),
+]
+
+
+# A formula as Anki keeps it, and the same in plain characters.
+FORMULAS = [
+    (r"\(f_{\mathrm{ck}} \geqslant 20 \mathrm{~N} / \mathrm{mm}^{2}\)", "f_(ck) ≥ 20 N/mm²"),
+    (r"\(M_{\mathrm{u}}=\alpha_{1} f_{\mathrm{c}} b x\left(h_{0}-\frac{x}{2}\right)\)", "M_u = α₁f_cbx(h₀ - x/2)"),
+    (r"配筋率 \(\rho \leqslant 2.5 \%\)，温度 \(-5\,^\circ\mathrm{C}\)", "配筋率 ρ ≤ 2.5%，温度 -5 °C"),
+    (r"\(\frac{1}{2} b h^2\)，\(b\frac{h}{2}\)，\(2\frac{1}{2}\)", "(1/2)bh²，b(h/2)，2 1/2"),
+    (r"\(\frac{a+b}{c}\)，\(\frac{M}{bh_0}\)，\(\frac{N}{\mathrm{mm}^2}\)", "(a + b)/c，M/(bh₀)，N/mm²"),
+    (r"\(\frac{\frac{a}{b}}{c}\)，\(\frac{(a+b)}{2}\)", "(a/b)/c，(a + b)/2"),
+    (r"\(\sqrt{2}\)，\(\sqrt{2}x\)，\(\sqrt{b^2-4ac}\)，\(\sqrt[3]{x}\)", "√2，(√2)x，√(b² - 4ac)，³√x"),
+    (r"\(\sum_{i=1}^{n} x_i\)，\(\sin^2\theta\)，\(\int_0^1 f(x)\,dx\)", "∑_(i=1)ⁿ x_i，sin² θ，∫₀¹ f(x) dx"),
+    (r"\(\lim_{x \to 0} \frac{\sin x}{x} = 1\)", "lim_(x→0) (sin x)/x = 1"),
+    (r"\(e^{-\frac{x^2}{2\sigma^2}}\)，\(x^{a_{ij}+1}\)", "e^(-x²/(2σ²))，x^(a_(ij)+1)"),
+    (r"\(\bar{x}\)，\(\hat{y}_i\)，\(\dot x\)，\(x''\)", "x\u0304，ŷ_i，ẋ，x′′"),
+    (r"\(a \not= b\)，\(\mathbb{R}\)，\(\binom{n}{k}\)，\(5 \pmod 3\)", "a ≠ b，ℝ，C(n,k)，5 (mod 3)"),
+    (r"\(x &lt; 5 \text{ 时取 } y&gt;1\)", "x < 5 时取 y > 1"),
+    (r"\(\begin{bmatrix}1&amp;2\\3&4\end{bmatrix}\)", "[1 2; 3 4]"),
+    (r"\(\begin{array}{|c|c|}\hline a & b \\[2pt] 1 & \\ \hline\end{array}\)", "a | b\n1 |"),
+    (r"\(f=\begin{cases}1 & x>0\\0 & x\leq 0\end{cases}\)", "f =\n1 x > 0\n0 x ≤ 0"),
+    (r"\(\begin{aligned}a &= b\\&= c\end{aligned}\)", "a = b\n= c"),
+    (r"由\[E=mc^2\]得 [$]\beta[/$]，[$$]\pi[/$$]，[latex]\mu[/latex]", "由 E = mc² 得 β，π，μ"),
+    (r"\({{{a\)，\(b}}\)，\(\unknown{x}\)，\(\)", "a，b，unknownx，"),
+    ("\\(" + "{" * 40 + "\\)", "\\(" + "{" * 40 + "\\)"),
+    (r"C:\(new)，\(没有结尾", r"C:\(new)，\(没有结尾"),
 ]
 
 
@@ -240,6 +267,9 @@ OPTIONS_MARKED = [
      [[("_(ck)", "sub")], [("_y", "sub")], []]),
     ("选<br>A. A<sub>s</sub> B. B<br>C. <b>甲</b>", "B", [[("_s", "sub")], [], []]),
     ("选<br>A. 甲<br>B. <b>乙</b>", "B", [[], []]),
+    (r"选<br>A. \(f_{ck}\) B. \(\frac{x}{2}\)<br>C. \[x^2\]", "A", [[("_(ck)", "sub")], [], []]),
+    (r"选<br>A.\(f_{ck}\) B.\(M\)", r"A \(f_{ck}\) 见规范", [[("_(ck)", "sub")], []]),
+    (r"选<br>A. \(f_{ck}\)<br>B.\(M\)", r"A<br>\(f_{ck}\)", [[("_(ck)", "sub")], []]),
 ]
 
 
@@ -260,6 +290,11 @@ class KindlePackTests(unittest.TestCase):
                 self.assertEqual(card["front"], text)
                 self.assertEqual(
                     [(text[at:at + size], kind) for at, size, kind in card.get("front_marks", [])], marked)
+
+    def test_formulas_in_plain_characters(self) -> None:
+        for source, text in FORMULAS:
+            with self.subTest(source=source):
+                self.assertEqual(converter._clean(source), text)
 
     def test_raised_and_lowered_parts_of_options(self) -> None:
         for question, answer, expected in OPTIONS_MARKED:
