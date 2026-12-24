@@ -12,8 +12,8 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-24.
 | | State |
 |---|---|
 | GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under "Unreleased" in the changelog is missing there, all of Anki sync included |
-| Gitea `main` (`origin`, private hub) | `7899eb0`: all work since 0.2.0 with the new study screens, merged with the owner's OK |
-| The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `7899eb0`; the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
+| Gitea `main` (`origin`, private hub) | `4aa0b9d`: all work since 0.2.0 with the new study screens, merged with the owner's OK |
+| The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `4aa0b9d`; the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
 | The owner's Mac, Windows PC, NAS | no add-on installed; the NAS has a stopped trial container with an older add-on and no data |
 | ESP32 firmware | put aside by the owner on 2026-12-24, on the local branch `esp32-firmware` only; its own hand-off is there |
 
