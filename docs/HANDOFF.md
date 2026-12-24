@@ -122,7 +122,7 @@ The one current hand-off. Rewrite it in place; history goes to
   - Checked: full suite on the Mac, add-on tests on Anki 26.05 and 26.11,
     Android build, offline simulations against 26.11, and the deletion during a
     session in KOReader's Linux build. Not on a real Kindle.
-- On branch `review-project-overview`, not merged yet: the Kindle syncs without
+- Merged to Gitea `main` 2026-12-24 with the owner's OK: the Kindle syncs without
   Anki elsewhere (`kindle-engine/`), decided by the owner 2026-12-24 after a look at
   Ranki, AnkINK, Kindlearnki and AnkiPaper. Rules in AGENTS.md, design in
   `kindle-engine/README.md`.
