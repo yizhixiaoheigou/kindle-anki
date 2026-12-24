@@ -97,7 +97,9 @@ class ReviewTests(AddonTestCase):
         self.assertEqual(self.apply(review), ["applied"])
         after = self.col.get_card(card_id)
         self.assertGreater(after.ivl, 10)
-        self.assertEqual(after.due, self.col.sched.today + after.ivl)
+        # An hour ago is still yesterday for Anki between 4 and 5 in the morning.
+        yesterday = review["at"] / 1000 < self.col.sched.day_cutoff - DAY
+        self.assertEqual(after.due, self.col.sched.today - yesterday + after.ivl)
         self.assertEqual(self.col.db.all("select id, ease, time from revlog"), [[review["at"], 3, 4000]])
         self.assertEqual(self.apply(review), ["duplicate"])
         self.assertEqual(self.col.db.scalar("select count() from revlog"), 1)
