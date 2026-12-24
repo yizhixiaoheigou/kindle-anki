@@ -4,7 +4,7 @@ knowledge-role: handoff
 # Kindle Anki — handoff
 
 The one current hand-off. Rewrite it in place; history goes to
-[PROJECT_HISTORY.md](PROJECT_HISTORY.md). Updated 2026-12-23.
+[PROJECT_HISTORY.md](PROJECT_HISTORY.md). Updated 2026-12-24.
 
 ## Where things stand
 
@@ -20,8 +20,18 @@ The one current hand-off. Rewrite it in place; history goes to
   got the current code on 2026-12-24 over Wi-Fi from the MacBook. It loads
   without errors and moved the two AI chats to their new folders. Its SSH host
   key changed, so the Mac's `known_hosts` entry is outdated. Another plugin
-  opens a dashboard when KOReader starts. Not tried there yet: the screens by
-  hand, and a sync with a real Anki.
+  opens a dashboard when KOReader starts. Not tried there yet: reviews
+  sent back to the owner's account.
+  - First real login to AnkiWeb and first sync 2026-12-24, by the owner: 1,536
+    cards and 194 images in 13 minutes, no errors. The engine was at full CPU,
+    1 to 2 minutes for each 200 cards.
+  - Nothing kept that Kindle awake: KOReader skips its own restart of the
+    ten-minute timer while charging. On branch `review-project-overview`, not
+    installed yet: `keep_awake` in `main.lua` pauses KOReader's timer and
+    restarts the Kindle's every 4 minutes. That call was tried on the Kindle
+    itself during the sync, plugged in: three times, each back to 599 s. The
+    same branch has the progress bar, the time left and smaller steps (50 cards,
+    then what arrives in 12 s).
   - Measured on it: a synced deck of 10,000 cards opens in 0.12 s and takes 20
     ratings in under 0.1 s. Two imported packs with 8,361 cards took 5 s to list
     and 5.4 s for each save of the progress; now 0.3 s and 0.02 s, with

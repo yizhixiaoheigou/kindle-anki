@@ -34,8 +34,15 @@ function AnkiPage.state(plugin)
         ok = true,
         engine = plugin.anki_engine:is_installed(),
         paired = sync:is_paired(),
-        job = job and { id = job.id, kind = job.kind, running = job.running, ok = job.ok, error = job.error, text = job.text },
+        job = job and { id = job.id, kind = job.kind, running = job.running, ok = job.ok, error = job.error, text = job.text,
+            percent = job.percent },
     }
+    if AnkiSync.busy and not (job and job.running) then
+        -- Begun on the Kindle's own screen.
+        local progress = AnkiSync.progress or {}
+        state.job = { id = "kindle", kind = "sync", running = true, text = progress.text, percent = progress.percent }
+        return state
+    end
     -- Counting the cards takes a while, and a running sync changes them.
     if job and job.running or not state.paired then return state end
     state.way = not config.direct and "anki" or config.server and "server" or "ankiweb"
@@ -48,9 +55,11 @@ function AnkiPage.state(plugin)
         local summary = sync:summary(pack)
         -- An empty table would become an object for the page.
         state.here = state.here or {}
-        table.insert(state.here, { name = pack.title, cards = sync:ready_count(pack), today = summary.today })
+        table.insert(state.here, { name = pack.title, cards = sync:ready_count(pack),
+            total = summary.total, today = summary.today })
         synced = math.max(synced, pack.synced)
     end
+    state.unfinished = config.unfinished == true
     if synced > 0 then state.synced = os.date("%m-%d %H:%M", synced) end
     local known = AnkiPage.decks
     if known and known.collection == config.collection then
@@ -70,11 +79,11 @@ local function start(plugin, kind, work)
     local job = { id = string.format("%d-%d", os.time(), math.random(1, 1000000)), kind = kind, running = true, text = "" }
     AnkiPage.job = job
     local page = {}
-    function page.progress(text) job.text = text end
+    function page.progress(text, percent) job.text, job.percent = text, percent end
     function page.done(result)
         if not job.running then return end
         job.running, job.ok, job.error = false, result.ok == true, result.error
-        job.text = result.text or ""
+        job.text, job.percent = result.text or "", nil
         if result.decks then
             AnkiPage.decks = { collection = plugin.anki_sync:config().collection, list = result.decks }
         end

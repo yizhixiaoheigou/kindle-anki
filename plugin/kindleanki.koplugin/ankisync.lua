@@ -39,6 +39,9 @@ AnkiSync.CARDS_PER_REQUEST = 200
 -- How long one step of fetching texts and images may take before the screen
 -- hears how far it is.
 AnkiSync.FETCH_SECONDS = 12
+-- A Kindle that prepares the cards itself takes minutes for 200 of them. So ask
+-- for a few first, then for as many as arrive in one step.
+AnkiSync.FIRST_CARDS, AnkiSync.FEWEST_CARDS = 50, 20
 
 local DAY = 86400
 -- Like Anki, show a card a little early rather than make the reader wait.
@@ -234,6 +237,26 @@ function AnkiSync:note_unsent(unsent)
     local config = self:config()
     config.unsent = unsent or nil
     self:save_config(config)
+end
+
+-- Fetching texts and images has begun and is not through.
+function AnkiSync:note_unfinished(unfinished)
+    local config = self:config()
+    config.unfinished = unfinished or nil
+    self:save_config(config)
+end
+
+-- How many cards of the synced decks are on this Kindle. With `unfinished` and
+-- all of them here, images are missing.
+function AnkiSync:status()
+    local status = { here = 0, total = 0, synced = 0 }
+    for _, pack in ipairs(self:list()) do
+        status.here = status.here + self:ready_count(pack)
+        status.total = status.total + (pack.whole and #pack.rows or #pack.cards)
+        status.synced = math.max(status.synced, pack.synced)
+    end
+    status.unfinished = self:config().unfinished == true
+    return status
 end
 
 -- Reviews not handed back belong to the account they came from.
@@ -577,7 +600,8 @@ function AnkiSync:fetch_more(progress)
     for _, card in ipairs(cards) do
         if not store:is_current(card.id, card.v, card.media) then table.insert(lacking, card) end
     end
-    local result = { ok = true, total = progress and progress.total or #lacking, failed = failed, asked = asked }
+    local result = { ok = true, total = progress and progress.total or #lacking, failed = failed, asked = asked,
+        batch = progress and progress.batch or math.min(self.FIRST_CARDS, self.CARDS_PER_REQUEST) }
     -- The time counts from here, and every step gets something done: on a slow
     -- Kindle even making this list takes a while.
     local started = socket.gettime()
@@ -586,12 +610,16 @@ function AnkiSync:fetch_more(progress)
     while position <= #lacking and in_time(requests) do
         requests = requests + 1
         local batch = {}
-        while #batch < self.CARDS_PER_REQUEST and lacking[position] do
+        while #batch < result.batch and lacking[position] do
             table.insert(batch, lacking[position])
             position = position + 1
         end
+        local asked_at = socket.gettime()
         local ok, err, detail = self:fetch_cards(config, batch)
         if not ok then return { ok = false, error = err, detail = detail } end
+        local seconds = math.max(0.1, socket.gettime() - asked_at)
+        result.batch = math.min(self.CARDS_PER_REQUEST,
+            math.max(self.FEWEST_CARDS, math.floor(#batch * self.FETCH_SECONDS / seconds)))
     end
     result.cards_left = #lacking - position + 1
     if result.cards_left > 0 then return result end

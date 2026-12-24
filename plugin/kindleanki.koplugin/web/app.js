@@ -773,7 +773,7 @@
         anki.data = data;
         if (job && job.running) {
             anki.job = job.id;
-            setNote("anki-result", "info", (job.text || "Kindle 正在处理…") + "\n请让 Kindle 亮着。要取消，就点一下 Kindle 的屏幕。");
+            setNote("anki-result", "info", (job.text || "Kindle 正在处理…") + "\n做完之前 Kindle 不会自动休眠。要停下，就点一下 Kindle 的屏幕。");
             setTimeout(pollAnki, POLL_MS);
         } else if (job && anki.job === job.id) {
             anki.job = null;
@@ -785,6 +785,10 @@
             if (job.ok || job.error === "wrong_code" || job.error === "pairing_closed") $("anki-pair-code").value = "";
             // The key is refused after the password was changed.
             if (["login_failed", "login_needed", "not_paired"].indexOf(job.error) >= 0) openLogin();
+        } else if (anki.job === "kindle") {
+            // Begun on the Kindle; its own screen says how it went.
+            anki.job = null;
+            setNote("anki-result", "info", "Kindle 上的同步结束了，结果看 Kindle 屏幕。");
         }
         renderAnki();
     }
@@ -828,6 +832,9 @@
             $("anki-" + name).disabled = busy;
         });
         $("anki-back").hidden = !paired;
+        var percent = running ? data.job.percent : null;
+        $("anki-progress").hidden = typeof percent !== "number";
+        if (typeof percent === "number") $("anki-progress").value = percent;
         if (view === "home") {
             $("anki-state").innerHTML =
                 stateRow("连接到", data.way === "anki" ? "Anki（" + data.host + "）" :
@@ -835,8 +842,10 @@
                 stateRow("上次同步", data.synced || "还没有同步过") +
                 stateRow("等着交给 Anki 的刷题记录", data.pending ? data.pending + " 条" : data.unsent ? "有，下次同步送出" : "没有") +
                 (data.here || []).map(function (deck) {
-                    return stateRow(deckName(deck.name), deck.cards + " 张，现在可学 " + deck.today + " 张");
-                }).join("");
+                    return stateRow(deckName(deck.name), 
+                        (data.unfinished && deck.cards < deck.total ? deck.cards + " / " + deck.total : deck.cards) + " 张，现在可学 " + deck.today + " 张");
+                }).join("") +
+                (data.unfinished ? stateRow("卡片和图片", "还没取完，点「立即同步」接着取") : "");
         }
         if (view === "login") renderLogin();
     }
@@ -865,6 +874,18 @@
     function openAnki() {
         renderAnki();
         if (!anki.code) $("anki-code").focus();
+        lookAgain();
+    }
+
+    // Back on this tab: a sync may have been begun or ended on the Kindle.
+    function lookAgain() {
+        if (!anki.code || !anki.data || anki.job || anki.waiting || $("view-anki").hidden) return;
+        askKindle({ action: "state" }).then(function (answer) {
+            if (anki.job || anki.waiting) return;
+            if (answer.ok) return takeState(answer);
+            setNote("anki-result", "err", answer.error);
+            renderAnki();
+        }).catch(function () {});
     }
 
     function onAnkiCode() {
@@ -967,6 +988,7 @@
             renderAnki();
         }
         $("anki-open").addEventListener("click", onAnkiCode);
+        document.addEventListener("visibilitychange", function () { if (!document.hidden) lookAgain(); });
         onEnter("anki-code", onAnkiCode);
         $("anki-log-in").addEventListener("click", onLogIn);
         onEnter("anki-password", onLogIn);

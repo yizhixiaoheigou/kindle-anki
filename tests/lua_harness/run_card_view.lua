@@ -29,6 +29,11 @@ package.preload["ui/uimanager"] = function()
         show = function(_, widget) table.insert(shown, widget) end,
         close = function(_, widget) widget.closed = true end,
         scheduleIn = function(_, _, fn) table.insert(scheduled, fn) end,
+        unschedule = function(_, fn)
+            for index = #scheduled, 1, -1 do
+                if scheduled[index] == fn then table.remove(scheduled, index) end
+            end
+        end,
         flushSettings = function() end,
         forceRePaint = function() end,
         isWidgetShown = function(_, widget) return widget ~= nil and not widget.closed end,
@@ -114,8 +119,14 @@ end
 package.preload["luasettings"] = function()
     return { open = function() return { data = {}, readSetting = function(_, _, default) return default end } end }
 end
+-- The sleep timers: KOReader's is paused through pluginshare, the Kindle's
+-- starts anew with resetT1Timeout.
+local sleep, PluginShare = { resets = 0 }, {}
+package.preload["pluginshare"] = function() return PluginShare end
 package.preload["device"] = function()
     return {
+        isKindle = function() return true end,
+        getPowerDevice = function() return { resetT1Timeout = function() sleep.resets = sleep.resets + 1 end } end,
         screen = {
             getWidth = function() return 1072 end,
             getHeight = function() return 1448 end,
@@ -1068,6 +1079,8 @@ do
         is_direct = function() return (log.config or {}).direct == true end,
         use_engine = function(_, address, token) log.used = address .. " " .. token end,
         note_unsent = function(_, unsent) log.unsent = unsent end,
+        note_unfinished = function(_, unfinished) log.unfinished = unfinished end,
+        status = function() return log.status or { here = 0, total = 0, synced = 0 } end,
         may_log_in = function() return log.pending == 0 end,
         request_login = function(_, address, token, server, user, password)
             log.login = { address, token, server or "-", user, password }
@@ -1224,9 +1237,60 @@ do
     check("sync: and says how far it is", texts:find("Fetching cards: 20 of 50", 1, true) ~= nil
         and texts:find("Fetching images: 5 of 8", 1, true) ~= nil and last().text:find("40 cards ready", 1, true) ~= nil
         and last().text:find("2 cards cannot", 1, true) ~= nil and last().text:find("1 images did not", 1, true) ~= nil)
+    check("sync: with a bar", texts:find("████░░░░░░ 40%", 1, true) ~= nil
+        and texts:find(" 62%", 1, true) ~= nil and texts:find("min left, then the images", 1, true) ~= nil)
+    check("sync: all of it is here", log.unfinished == false)
     given, steps = {}, { { ok = false, error = "unreachable" } }
     plugin:run_anki_sync()
-    check("sync: a lost connection is not called done", last().text:find("connection broke off", 1, true) ~= nil)
+    check("sync: a lost connection is not called done", last().text:find("connection broke off", 1, true) ~= nil
+        and log.unfinished == true)
+
+    -- The time left counts from what this part has fetched so far.
+    local real_time, clock = os.time, 1000
+    os.time = function(...) if ... then return real_time(...) end return clock end
+    steps = { { ok = true, total = 100, cards_left = 80 }, { ok = true, total = 100, cards_left = 0, images_total = 10, images_left = 10 },
+        { ok = true, total = 100, cards_left = 0, images_total = 10, images_left = 5 }, { ok = true, done = true, skipped = 0, images_failed = 0 } }
+    given, before = {}, #shown
+    fake.fetch_more = function(_, progress) table.insert(given, progress or "start") clock = clock + 60 return steps[#given] end
+    plugin:run_anki_sync()
+    os.time = real_time
+    texts = {}
+    for index = before + 1, #shown do table.insert(texts, tostring(shown[index].text)) end
+    check("sync: the time left", texts[3]:find("About 4 min left, then the images", 1, true) ~= nil
+        and texts[4]:find("min left", 1, true) == nil and texts[5]:find("About 1 min left\n", 1, true) ~= nil)
+
+    -- A Kindle that falls asleep breaks a sync off.
+    scheduled = {}
+    fake.fetch_more = function()
+        sleep.paused, sleep.before = PluginShare.pause_auto_suspend, sleep.resets
+        scheduled[1]()
+        sleep.again = sleep.resets - sleep.before
+        return { ok = true, done = true, skipped = 0, images_failed = 0 }
+    end
+    plugin:run_anki_sync()
+    check("sync: the Kindle stays awake", sleep.paused == true and sleep.before > 0 and sleep.again == 1)
+    check("sync: and may sleep afterwards", PluginShare.pause_auto_suspend == nil and #scheduled == 0)
+    scheduled = {}
+    PluginShare.keepalive, sleep.resets = true, 0
+    plugin:run_anki_sync()
+    check("sync: KeepAlive is left alone", sleep.resets == 0)
+    PluginShare.keepalive, scheduled = nil, {}
+    local working = fake.sync
+    fake.sync = function() error("broken") end
+    pcall(function() plugin:run_anki_sync() end)
+    check("sync: a sync that breaks lets it sleep, too", PluginShare.pause_auto_suspend == nil and #scheduled == 0)
+    fake.sync = working
+
+    log.status = { here = 600, total = 1536, synced = 1000, unfinished = true }
+    plugin:open_anki_sync()
+    check("sync: the menu says what is still to come", last().title:find("600 of 1536 cards are here", 1, true) ~= nil)
+    log.status.here = 1536
+    plugin:open_anki_sync()
+    check("sync: also images", last().title:find("Some images are not here", 1, true) ~= nil)
+    log.status.unfinished = false
+    plugin:open_anki_sync()
+    check("sync: or that all is here", last().title:find("1536 cards ready", 1, true) ~= nil and last().title:find("Last sync", 1, true) ~= nil)
+    log.status = nil
 
     log.reply = { ok = false, error = "phone_not_ready", detail = "AnkiDroid is not installed" }
     plugin:run_anki_sync()
@@ -1362,14 +1426,16 @@ do
     local heard = {}
     fake.fetch_more = function(_, progress)
         table.insert(given, progress or "start")
-        table.insert(heard, AnkiPage.answer(plugin, { action = "state" }).job.text)
+        local job = AnkiPage.answer(plugin, { action = "state" }).job
+        table.insert(heard, job.text .. " = " .. tostring(job.percent))
         return steps[#given]
     end
     AnkiPage.answer(plugin, { action = "sync", decks = { "7" } })
     state = run_job()
     check("page: the chosen decks are fetched", state.job.ok and log.chosen[1] == "7" and #log.chosen == 1 and not engine.running
         and state.job.text:find("cards ready", 1, true) ~= nil and state.decks[1].chosen and state.here[1].name == "Exam")
-    check("page: it hears how far it is", (heard[2] or ""):find("Fetching cards: 20 of 50", 1, true) ~= nil)
+    check("page: it hears how far it is", (heard[2] or ""):find("Fetching cards: 20 of 50", 1, true) ~= nil
+        and heard[1]:find("= nil", 1, true) ~= nil and heard[2]:find("= 40", 1, true) ~= nil and state.job.percent == nil)
     check("page: the library opens later, not over its screen", plugin.web_imported == true and plugin.library_dialog == nil)
     plugin:begin_sync_session(pack)
     check("page: a reader is not interrupted", AnkiPage.answer(plugin, { action = "sync" }).error:find("studying", 1, true) ~= nil
@@ -1398,7 +1464,13 @@ do
     check("page: a job that breaks ends, too", not state.job.running and not state.job.ok and not AnkiSyncStub.busy)
     AnkiSyncStub.busy = true
     check("page: a sync begun on the Kindle comes first", not AnkiPage.answer(plugin, { action = "sync" }).ok)
-    AnkiSyncStub.busy = false
+    AnkiSyncStub.progress = { text = "Fetching cards: 20 of 50", percent = 40 }
+    state = AnkiPage.answer(plugin, { action = "state" })
+    check("page: and is shown there, too", state.job.id == "kindle" and state.job.running and state.job.percent == 40
+        and state.job.text:find("20 of 50", 1, true) ~= nil and state.here == nil)
+    AnkiSyncStub.busy, AnkiSyncStub.progress = false, nil
+    state = AnkiPage.answer(plugin, { action = "state" })
+    check("page: until it is over", state.job.id ~= "kindle" and state.here ~= nil)
     Trapper.dismissableRunInSubprocess = function() return false end
     AnkiPage.answer(plugin, login)
     state = run_job()

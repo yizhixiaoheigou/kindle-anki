@@ -233,7 +233,9 @@ connect again**, enter the new address, and leave the code empty.
 
 - Synced decks are listed under **Open packs** as "Anki · name". The first sync
   brings every card of the decks you chose, later ones only what changed. If you
-  stop while cards are coming in, the next sync goes on from there.
+  stop while cards are coming in, the next sync goes on from there. The Kindle
+  and the page show how far it is and about how long it still takes. The Kindle
+  does not fall asleep before it is done.
 - Study needs no Wi-Fi, for as long as you like. The Kindle decides what is due
   with the algorithm and deck options of your Anki (FSRS or SM-2), daily limits
   included. Each answer is saved on the Kindle at once.
@@ -282,8 +284,8 @@ under "Every day" is the same.
 tap **Fill it in on a phone or computer instead**, open the address shown, and
 enter the 4-digit code in the page's **Anki sync** tab. The same page chooses
 decks, syncs and disconnects, for every way to sync; later it is under **Sync
-with Anki → Manage it on a phone or computer**. Keep the Kindle awake meanwhile, and do
-not leave it on a card. The way from the page to the Kindle is not encrypted:
+with Anki → Manage it on a phone or computer**. Do not leave the Kindle on a card
+meanwhile. The way from the page to the Kindle is not encrypted:
 home Wi-Fi only.
 
 **About AnkiWeb.** Its [terms](https://ankiweb.net/account/terms) allow only

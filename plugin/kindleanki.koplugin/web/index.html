@@ -187,6 +187,8 @@
   .note.err { background: var(--danger-soft); color: var(--danger); }
   .note.info { background: var(--action-soft); color: var(--ink); }
   .note:empty { display: none; }
+  #anki-progress { display: block; width: 100%; height: 12px; margin: 12px 0 0; accent-color: var(--action); }
+  #anki-progress[hidden] { display: none; }
   .inapp { background: var(--action-soft); border: 1px solid var(--action); border-radius: var(--radius);
     padding: 12px 14px; margin: 0 0 16px; font-size: 15px; }
   .inapp strong { display: block; font-size: 16px; margin-bottom: 2px; }
@@ -386,6 +388,7 @@ iPhone 上的 Anki 不让别的程序连接，请用电脑或 NAS。</div>
       </div>
 
       <div class="note" id="anki-result" role="status"></div>
+      <progress id="anki-progress" max="100" hidden aria-label="取回进度"></progress>
     </section>
 
     <section id="view-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>

@@ -51,13 +51,19 @@ check("without texts nothing can be studied yet, and it is said", summary.today 
 AnkiSync.CARDS_PER_REQUEST, AnkiSync.FETCH_SECONDS = 2, 0
 local step = sync:fetch_more()
 check("a step says how far it got", step.ok and not step.done and step.total == 9 and step.cards_left == 7)
+sync:note_unfinished(true)
 pack = restart()
+local status = sync:status()
+check("and so does the status, also after a restart", status.here == 2 and status.total == 9 and status.unfinished
+    and status.synced > 0)
 check("what arrived can be studied, the most urgent first", names(pack) == "due1 due2")
 local sent_before = sync:sync()
 check("another sync in between keeps it", sent_before.ok and sync:ready_count(sync:list()[1]) == 2)
 local done, steps = fetch_all()
 check("the next sync goes on from there", steps >= 4 and done.skipped == 1 and done.images_failed == 0)
+sync:note_unfinished(false)
 pack = restart()
+check("the status when all is here", not sync:status().unfinished and sync:status().here == 8)
 local picture = card_named(pack, "图").front_images[1]
 check("text and pictures arrive intact", (read(AnkiSync.DIR .. "/media/" .. picture.name) or ""):sub(2, 4) == "PNG"
     and names(pack) == "due1 due2 new1 图 强度 f_(ck)")

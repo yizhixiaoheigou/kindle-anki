@@ -11,7 +11,9 @@ local LuaSettings = require("luasettings")
 local Menu = require("ui/widget/menu")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
 local Store = require("store")
+local Device = require("device")
 local Screen = require("device").screen
+local PluginShare = require("pluginshare")
 local WebServer = require("webserver")
 local TextViewer = require("ui/widget/textviewer")
 local Trapper = require("ui/trapper")
@@ -2139,13 +2141,48 @@ function KindleAnki:tell_page(page, ok, text, err, decks)
     UIManager:show(AnkiPage.message)
 end
 
+-- How far a sync is, for the page: the one that ordered it, or one that is open
+-- while the sync was begun here.
+local function tell_progress(page, text, percent)
+    AnkiSync.progress = { text = text, percent = percent }
+    if page then page.progress(text, percent) end
+end
+
+-- Nobody touches the screen during a long sync, and a Kindle that falls asleep
+-- breaks it off. Two timers count: KOReader's own, which can be paused, and the
+-- Kindle's of ten minutes, which starts anew as after a touch. No setting
+-- changes, so a crash cannot leave a Kindle that never sleeps. Returns the
+-- function that ends it.
+local AWAKE_SECONDS = 240
+
+local function keep_awake()
+    local paused = PluginShare.pause_auto_suspend
+    PluginShare.pause_auto_suspend = true
+    local function touch()
+        -- With the KeepAlive plugin on, KOReader warns against this, and there
+        -- is no need.
+        if Device:isKindle() and not PluginShare.keepalive then
+            local power = Device:getPowerDevice()
+            if power and power.resetT1Timeout then power:resetT1Timeout() end
+        end
+        UIManager:scheduleIn(AWAKE_SECONDS, touch)
+    end
+    touch()
+    return function()
+        UIManager:unschedule(touch)
+        PluginShare.pause_auto_suspend = paused
+    end
+end
+
 -- Work that waits for Anki while the screen lives on, one at a time: two would
 -- stop each other's engine. `page` hears of it if it breaks.
 function KindleAnki:while_waiting(work, page)
     Trapper:wrap(function()
         AnkiSync.busy = true
+        local let_sleep = keep_awake()
         local ok, err = xpcall(work, debug.traceback)
-        AnkiSync.busy = false
+        let_sleep()
+        AnkiSync.busy, AnkiSync.progress = false, nil
         if ok then return end
         if page then self:tell_page(page, false, self:sync_error_text("failed"), "failed") end
         error(err, 0)
@@ -2163,7 +2200,7 @@ function KindleAnki:log_in(server, user, password, page)
     end
     local waiting = InfoMessage:new{text = _("Logging in and fetching your cards. The first time takes a few minutes. Tap to cancel.")}
     UIManager:show(waiting)
-    if page then page.progress(_("Logging in and fetching your cards. The first time takes a few minutes.")) end
+    tell_progress(page, _("Logging in and fetching your cards. The first time takes a few minutes."))
     self:while_waiting(function()
         local address = self.anki_engine:address()
         local token, start_err, said = self.anki_engine:start()
@@ -2225,6 +2262,21 @@ function KindleAnki:stop_engine()
     if self.anki_sync:is_direct() then self.anki_engine:stop() end
 end
 
+-- When the last sync was and whether all of it is here, for the sync menu.
+function KindleAnki:sync_status_text()
+    local status = self.anki_sync:status()
+    if status.synced == 0 then return "" end
+    local lines = { string.format(_("Last sync: %s"), os.date("%m-%d %H:%M", status.synced)) }
+    if not status.unfinished then
+        table.insert(lines, string.format(_("%d cards ready on this Kindle."), status.here))
+    elseif status.here < status.total then
+        table.insert(lines, string.format(_("%d of %d cards are here. Sync now fetches the rest."), status.here, status.total))
+    else
+        table.insert(lines, _("Some images are not here yet. Sync now fetches them."))
+    end
+    return table.concat(lines, "\n") .. "\n"
+end
+
 function KindleAnki:open_anki_sync()
     if not self.anki_sync:is_paired() then
         self:choose_sync_way()
@@ -2253,7 +2305,7 @@ function KindleAnki:open_anki_sync()
             callback = run(function() self:ask_anki_pairing() end) }})
     end
     dialog = ButtonDialog:new{
-        title = _("Sync with Anki") .. "\n" .. direct .. (pending > 0
+        title = _("Sync with Anki") .. "\n" .. direct .. self:sync_status_text() .. (pending > 0
             and string.format(_("%d reviews waiting to be sent"), pending)
             or _("All reviews have been sent")),
         title_align = "center",
@@ -2405,7 +2457,7 @@ function KindleAnki:run_anki_sync(page)
     local function work()
         local waiting = InfoMessage:new{text = _("Syncing with Anki… Tap to cancel.")}
         UIManager:show(waiting)
-        if page then page.progress(_("Syncing with Anki…")) end
+        tell_progress(page, _("Syncing with Anki…"))
         self:while_waiting(function()
             if not self:start_engine_if_needed(page) then return close_widget(waiting) end
             local completed, result = Trapper:dismissableRunInSubprocess(function()
@@ -2415,7 +2467,11 @@ function KindleAnki:run_anki_sync(page)
             if not completed or type(result) ~= "table" then
                 result = { ok = false, error = "cancelled", detail = _("cancelled. Your reviews are still on this Kindle.") }
             end
-            if result.ok and result.whole then self:fetch_synced_cards(result, page) end
+            if result.ok and result.whole then
+                self:fetch_synced_cards(result, page)
+            elseif result.ok then
+                self.anki_sync:note_unfinished(false)
+            end
             self:stop_engine()
             if result.ok and self.anki_sync:is_direct() then self.anki_sync:note_unsent(result.ankiweb ~= "ok") end
             if page then
@@ -2453,22 +2509,47 @@ function KindleAnki:run_anki_sync(page)
     if page then work() else self:when_connected(work) end
 end
 
--- After a sync of whole decks: the texts and images not on this Kindle yet,
--- a few hundred at a time. Must run inside Trapper:wrap.
+local function progress_bar(percent)
+    -- Short enough for one line on the smallest Kindle.
+    local full = math.floor(percent / 10)
+    return string.rep("█", full) .. string.rep("░", 10 - full) .. " " .. percent .. "%"
+end
+
+-- How far fetching is: what is being fetched, how much of it is here in percent,
+-- and about how long the rest takes. `pace` remembers when this part began.
+local function fetch_status(progress, pace)
+    if not progress then return _("Looking for new cards…") end
+    local images = progress.cards_left == 0
+    local total = images and progress.images_total or progress.total
+    local left = images and progress.images_left or progress.cards_left
+    local done = math.max(0, total - left)
+    local text = string.format(images and _("Fetching images: %d of %d") or _("Fetching cards: %d of %d"), done, total)
+    local now = os.time()
+    if images and not pace.images then pace.images, pace.began, pace.left = true, now, left end
+    pace.left = pace.left or total
+    local fetched, minutes = pace.left - left, nil
+    if fetched > 0 then minutes = math.max(1, math.ceil((now - pace.began) / fetched * left / 60)) end
+    return text, total > 0 and math.floor(done * 100 / total) or nil, minutes, not images
+end
+
+-- After a sync of whole decks: the texts and images not on this Kindle yet, a
+-- few at a time. Must run inside Trapper:wrap.
 function KindleAnki:fetch_synced_cards(result, page)
     local progress
+    local pace = { began = os.time() }
+    self.anki_sync:note_unfinished(true)
     repeat
-        local text = _("Looking for new cards…")
-        if progress and progress.cards_left > 0 then
-            text = string.format(_("Fetching cards: %d of %d"), progress.total - progress.cards_left, progress.total)
-        elseif progress then
-            text = string.format(_("Fetching images: %d of %d"),
-                math.max(0, progress.images_total - progress.images_left), progress.images_total)
+        local text, percent, minutes, images_follow = fetch_status(progress, pace)
+        local more = {}
+        if minutes then
+            table.insert(more, string.format(images_follow and _("About %d min left, then the images")
+                or _("About %d min left"), minutes))
         end
-        if page then page.progress(text) end
-        local waiting = InfoMessage:new{
-            text = text .. "\n" .. _("Tap to stop here. The next sync goes on from there."),
-        }
+        tell_progress(page, table.concat({ text, more[1] }, "\n"), percent)
+        if percent then table.insert(more, 1, progress_bar(percent)) end
+        table.insert(more, "\n" .. _("The Kindle stays awake until this is done."))
+        table.insert(more, _("Tap to stop here. The next sync goes on from there."))
+        local waiting = InfoMessage:new{ text = text .. "\n" .. table.concat(more, "\n") }
         UIManager:show(waiting)
         local completed, step = Trapper:dismissableRunInSubprocess(function()
             return self.anki_sync:fetch_more(progress)
@@ -2481,6 +2562,7 @@ function KindleAnki:fetch_synced_cards(result, page)
         end
         progress = step
     until step.done
+    self.anki_sync:note_unfinished(false)
     result.skipped, result.images_failed = progress.skipped, progress.images_failed
 end
 
