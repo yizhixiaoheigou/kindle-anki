@@ -32,7 +32,7 @@
   「查看图片」。
 - 家里的 Wi-Fi。没有 Wi-Fi 也能用 USB 线导入。
 
-界面有简体中文和英文，在 **工具 → Kindle Anki → Language / 语言** 切换，手机网页也跟着变。
+界面有简体中文和英文，默认跟随 KOReader，也可以在 **工具 → Kindle Anki → Language / 语言** 切换，手机网页也跟着变。
 
 ## 安装
 

@@ -569,6 +569,58 @@ do
     I18N.set_locale("zh_CN")
 end
 
+-- The language nobody has chosen yet: KOReader's, but an installation from
+-- before that stays Chinese.
+do
+    local I18N, LuaSettings = require("i18n"), require("luasettings")
+    local open = LuaSettings.open
+    local gettext = { current_lang = "C" }
+    package.loaded["gettext"] = gettext
+    for _, name in ipairs({ "store", "ankisync", "ankiengine" }) do
+        local module = require(name)
+        module.new = module.new or function() return {} end
+    end
+    local function start(data)
+        local flushed = 0
+        LuaSettings.open = function(_, path)
+            -- Only the plugin's own file; there is none of the old plugin's.
+            local stored = path:find("folo_anki", 1, true) and {} or data
+            return {
+                data = stored, readSetting = function(_, key, default)
+                    if stored[key] ~= nil then return stored[key] end
+                    return default
+                end,
+                saveSetting = function(settings, key, value) stored[key] = value return settings end,
+                flush = function() flushed = flushed + 1 end,
+            }
+        end
+        local fresh = setmetatable({ ui = { menu = { registerToMainMenu = function() end } } }, { __index = KindleAnki })
+        fresh:init()
+        return I18N.get_locale(), flushed
+    end
+    for _, case in ipairs({
+        { "C", {}, "en", "auto" }, { "de", {}, "en", "auto" }, { "zh_CN", {}, "zh_CN", "auto" }, { "zh_TW", {}, "zh_CN", "auto" },
+        { "C", { daily = 1 }, "zh_CN", "zh_CN" }, { "zh_CN", { locale = "en" }, "en", "en" }, { "C", { locale = "zh_CN" }, "zh_CN", "zh_CN" },
+    }) do
+        gettext.current_lang = case[1]
+        local data, label = case[2], "KOReader in " .. case[1] .. ", plugin " .. tostring(case[2].locale or next(case[2]) or "new")
+        local got = start(data)
+        check(label, got == case[3] and data.locale == case[4], got .. " " .. tostring(data.locale))
+        -- What it has saved by the next start must not change the answer.
+        data.other = true
+        local again, flushed = start(data)
+        check(label .. ", second start", again == case[3] and flushed == 0, again)
+    end
+    -- KOReader set to another language later: the new installation goes along.
+    local data = {}
+    gettext.current_lang = "C"
+    start(data)
+    gettext.current_lang = "zh_CN"
+    check("a new installation goes on following KOReader", start(data) == "zh_CN")
+    LuaSettings.open, package.loaded["gettext"] = open, nil
+    I18N.set_locale("zh_CN")
+end
+
 -- ------------------------------------------------------------------
 -- Import via browser: QR dialog
 -- ------------------------------------------------------------------

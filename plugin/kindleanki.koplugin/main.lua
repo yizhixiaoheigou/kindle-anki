@@ -39,6 +39,18 @@ local function open_settings()
     return settings
 end
 
+-- A new installation follows KOReader's language. One used before that was so
+-- was in Chinese unless told otherwise, and stays as its reader knows it.
+local function chosen_locale(settings)
+    local locale = settings:readSetting("locale")
+    if locale == nil then
+        locale = next(settings.data) ~= nil and "zh_CN" or "auto"
+        settings:saveSetting("locale", locale)
+        settings:flush()
+    end
+    return locale
+end
+
 local KindleAnki = WidgetContainer:extend{
     name = "kindleanki",
     is_doc_only = false,
@@ -157,7 +169,7 @@ end
 
 function KindleAnki:init()
     self.settings = open_settings()
-    I18N.set_locale(self.settings:readSetting("locale", "zh_CN"))
+    I18N.set_locale(chosen_locale(self.settings))
     self.store = Store:new(self.settings)
     self.anki_sync = AnkiSync:new(self.settings, Store.validate_pack)
     self.anki_engine = AnkiEngine:new()
@@ -271,7 +283,7 @@ function KindleAnki:language_menu_item(locale, label)
         text = label,
         radio = true,
         checked_func = function()
-            return self.settings:readSetting("locale", "zh_CN") == locale
+            return I18N.get_locale() == locale
         end,
         callback = function()
             self.settings:saveSetting("locale", locale):flush()

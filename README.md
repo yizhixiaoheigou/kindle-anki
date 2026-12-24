@@ -40,8 +40,8 @@ reading system for jailbroken Kindles.
   the card. Older versions show plain text, with images behind a **View images** button.
 - Your home Wi-Fi. Without Wi-Fi, a USB cable is enough to import cards.
 
-The Kindle's screens are in English or Chinese (**Tools → Kindle Anki → Language / 语言**).
-The page in the browser follows that setting.
+The screens are in English or Chinese, like your KOReader; change it under **Tools → Kindle Anki →
+Language / 语言**. The page in the browser follows.
 
 ## Install
 

@@ -374,10 +374,20 @@ local catalogs = {
     },
 }
 
-local locale = "zh_CN"
+-- The language KOReader itself is in: Chinese, or else English.
+local function reader_locale()
+    local ok, gettext = pcall(require, "gettext")
+    if not ok or type(gettext) ~= "table" then return "zh_CN" end
+    return tostring(gettext.current_lang):match("^zh") and "zh_CN" or "en"
+end
 
+local locale = reader_locale()
+
+-- "auto" follows KOReader.
 function I18N.set_locale(requested)
-    if type(requested) == "string" and requested:match("^en") then
+    if requested == "auto" then
+        locale = reader_locale()
+    elseif type(requested) == "string" and requested:match("^en") then
         locale = "en"
     else
         locale = "zh_CN"

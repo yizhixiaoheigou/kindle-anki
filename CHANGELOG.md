@@ -98,6 +98,8 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - Cards you have not touched are no longer written to the settings file, and
   those from earlier versions leave it. With 8,000 cards a Kindle stood still
   for 5 seconds at every tenth rating. Packs also open much faster.
+- A new installation follows KOReader's language instead of starting in Chinese.
+  Existing ones stay as they are.
 - The browser page is in English when the Kindle's screens are, and the offline
   converter when the browser is not Chinese. Both were in Chinese only.
 - The browser page is redrawn: each tab fits a phone's screen, and the send button

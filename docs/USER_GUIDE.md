@@ -141,7 +141,9 @@ Daily new-card count is set on the Kindle the first time you open the pack, not
 during conversion. The study day, and with it the daily count and due dates,
 turns over at the Kindle's local midnight.
 
-The plugin starts in Simplified Chinese. Switch with **Tools → Kindle Anki →
+A new installation follows KOReader's language: Simplified Chinese for Chinese,
+English for everything else. One from before that stays in Chinese unless you
+changed it. Switch with **Tools → Kindle Anki →
 Language / 语言**.
 
 ## 4. Study and optional AI
