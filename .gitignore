@@ -25,3 +25,4 @@ packaging/Kindle-Anki-Import.iconset/
 .vscode/
 docs/AUDIT*.md
 anki-server/data/
+kindle-engine/target/

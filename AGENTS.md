@@ -4,19 +4,26 @@
 
 # Kindle Anki — agent notes
 
-Standalone KOReader plugin, `.apkg` converter, Anki sync add-on, and Android app. Not ESP32 firmware. Not AnkiWeb.
+Standalone KOReader plugin, `.apkg` converter, Anki sync add-on, Android app, and a sync engine for the Kindle. Not ESP32 firmware. Not AnkiWeb.
 
 ## Product boundary
 
 - A browser (phone/computer) or the desktop computer converts `.apkg`. The plugin never unpacks Anki files; it only accepts finished packs.
 - Imported packs keep their progress on the Kindle only.
-- Anki sync goes through the official Anki app or AnkiDroid: our add-on
+- Anki sync by default goes through the official Anki app or AnkiDroid: our add-on
   (`anki-addon/`) runs inside Anki, our app (`android/`) uses AnkiDroid's public
   interface. Both give cards to paired devices on the LAN (`:8768`) and enter
   their reviews with Anki's own scheduler. Anki and AnkiDroid talk to AnkiWeb.
-- Never talk to AnkiWeb from the plugin, firmware, or any program of ours, and
-  never ask for an AnkiWeb login: its terms allow only Anki, AnkiMobile,
-  AnkiDroid, and AnkiUniversal.
+- The owner's decision of 2026-12-24: the Kindle may also log in to AnkiWeb, or
+  to a sync server of the owner's own, by itself. AnkiWeb's terms allow only
+  Anki, AnkiMobile, AnkiDroid, and AnkiUniversal, so:
+  - it stays the second choice, called unofficial, and the risk to the account
+    is named before a name or password is asked for;
+  - only `kindle-engine/` does it, with Anki's own unchanged engine, and it says
+    who it is; never imitate an official client or work around a block;
+  - it never uploads a whole collection over the server's, and never saves the
+    password;
+  - tests use Anki's own sync server on this machine, never AnkiWeb.
 - Between syncs the Kindle schedules synced decks itself, with Anki's algorithm
   and options. It hands back what was answered and when; Anki enters that by date,
   and Anki's result is final.

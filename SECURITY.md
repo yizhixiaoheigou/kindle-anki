@@ -46,6 +46,14 @@
   whole AnkiDroid collection, and the shared `AnkiDroid` folder if you pick it;
   Android asks you for both. It makes no connections of its own. Switch it off
   on Wi-Fi you do not trust. Remove a lost device in the app.
+- `kindle-anki-engine`, only if you install it and log in: it listens on
+  `127.0.0.1:8769` on the Kindle while a sync runs, for the plugin, with a new
+  token each time. It connects only to AnkiWeb or the server you entered;
+  certificates are checked against KOReader's bundle. The password goes to that
+  server once and is not saved. The login key and a copy of your collection are
+  in `/mnt/us/kindle-anki/ankiweb`, readable by anyone who connects the Kindle
+  over USB. With an `http://` server of your own, password and cards travel
+  unencrypted: home network only.
 - AI requests to an `https://` endpoint are encrypted, but the server
   certificate is not verified: KOReader's TLS library defaults to no
   verification and ships no CA bundle. On a network you do not trust, a

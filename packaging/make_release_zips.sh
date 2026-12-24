@@ -46,6 +46,18 @@ if ! unzip -Z -1 "$plugin_zip" | grep -qx 'kindleanki.koplugin/web/index.html'; 
   exit 1
 fi
 
+# Syncing without Anki elsewhere, built by scripts/build-kindle-engine.sh.
+engine="$root/dist/kindle-anki-engine-kindle"
+if [ -f "$engine" ]; then
+  mkdir -p "$stage/engine/kindle-anki/engine"
+  cp "$engine" "$stage/engine/kindle-anki/engine/kindle-anki-engine"
+  cp "$root/plugin/kindleanki.koplugin/LICENSE" "$root/kindle-engine/README.md" "$stage/engine/kindle-anki/engine/"
+  rm -f "$out/kindle-anki-engine-v${version}.zip"
+  ( cd "$stage/engine" && zip -r "$out/kindle-anki-engine-v${version}.zip" kindle-anki )
+else
+  echo "no dist/kindle-anki-engine-kindle: the sync engine is left out" >&2
+fi
+
 # The computer converter is the same browser page as one offline HTML file;
 # the Tk app and its macOS/Windows builds are no longer released.
 html="$out/Kindle-Anki-converter-v${version}.html"

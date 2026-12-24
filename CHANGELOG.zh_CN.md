@@ -14,6 +14,10 @@ Kindle Anki 的显著变化记录。格式参照 Keep a Changelog。
   （[docs/ANDROID.zh_CN.md](docs/ANDROID.zh_CN.md)）。
 - 让 Anki 在 NAS 上一直开着：`anki-server/` 用容器运行官方 Anki 和同步插件
   （[docs/ANKI_ON_NAS.zh_CN.md](docs/ANKI_ON_NAS.zh_CN.md)）。
+- 不靠其他设备上的 Anki 也能同步：Kindle 可以登录你自己搭的同步服务器，或者以非官方的方式直接登录 AnkiWeb。
+  它用一个额外的程序 `kindle-anki-engine`，里面是 Anki 官方的内核。AnkiWeb 的条款不允许这样登录，账号可能被停用；
+  Kindle 会先说明这一点，再让你填账号。
+- 牌组里含有「筛选牌组」时也能同步了，以前电脑插件会出错。
 - Anki 默认导出的文件可以直接用：两个转换器都能读新格式的 `.apkg`，导出时不必再勾
   「支持旧版本 Anki」。
 - 重新导入新版卡包不再丢进度：每张卡的进度、收藏和 AI 对话都保留；会少卡时先问你。

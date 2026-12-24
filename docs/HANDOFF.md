@@ -122,6 +122,21 @@ The one current hand-off. Rewrite it in place; history goes to
   - Checked: full suite on the Mac, add-on tests on Anki 26.05 and 26.11,
     Android build, offline simulations against 26.11, and the deletion during a
     session in KOReader's Linux build. Not on a real Kindle.
+- On branch `review-project-overview`, not merged yet: the Kindle syncs without
+  Anki elsewhere (`kindle-engine/`), decided by the owner 2026-12-24 after a look at
+  Ranki, AnkINK, Kindlearnki and AnkiPaper. Rules in AGENTS.md, design in
+  `kindle-engine/README.md`.
+  - Checked: 11 tests against Anki's own sync server, among them the same
+    collection as the add-on after late reviews with SM-2 and FSRS, and the
+    plugin with the engine end to end; the engine on the owner's Kindle with 5,003
+    made-up cards (login 5 s, a sync 7 to 10 s, 21 MB of memory), an `https`
+    server accepted and an expired certificate refused; the screens in
+    KOReader's Linux build.
+  - Not checked: the real AnkiWeb, on purpose; the plugin's part on a real
+    Kindle; firmware with hard-float (5.16.3 and later).
+  - With USB networking on, the owner's Kindle has no route to the internet.
+  - To release: `dist/kindle-anki-engine-kindle`, then
+    `packaging/make_release_zips.sh` packs it as its own zip.
 - Known limit, phone app only: AnkiDroid does not tell other apps a card's
   memory state, so the phone stays on the coming two days, 500 cards per deck.
 - Known limit, phone app only: AnkiDroid takes no date, so in the same trial

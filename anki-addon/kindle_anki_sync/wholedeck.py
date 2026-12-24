@@ -149,6 +149,8 @@ def snapshot(col: Any, deck_id: int, code: str) -> dict[str, Any]:
     for name, child in sorted(
         (col.decks.name(did), did) for did in col.decks.deck_and_child_ids(deck_id)
     ):
+        if col.decks.is_filtered(child):
+            continue  # it has no options, and its cards are only on loan
         places[child] = len(decks)
         decks.append(col.decks.get(child))
     groups = []

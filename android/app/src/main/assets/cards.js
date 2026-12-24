@@ -26,7 +26,7 @@
     // not there, or undefined when the app may not read AnkiDroid's pictures.
     function makeCatalog(lookUp) {
         var known = Object.create(null);
-        var state = { blocked: false };
+        var state = { blocked: false, missed: false };
         state.files = new Proxy({}, {
             get: function (target, name) {
                 if (typeof name !== "string" || !name) {
@@ -37,6 +37,8 @@
                 }
                 if (known[name] === undefined) {
                     state.blocked = true;
+                } else if (!known[name]) {
+                    state.missed = true;
                 }
                 return known[name] || undefined;
             },
@@ -126,7 +128,8 @@
         return reason || shown;
     }
 
-    function convertCards(cards, models, lookUp) {
+    // `missed`, if given, gets for every card whether a picture was not there.
+    function convertCards(cards, models, lookUp, missed) {
         var supported = {};
         if (Object.keys(models).length) {
             supported = C.detectModels(JSON.stringify(models))[0];
@@ -139,12 +142,15 @@
             });
             var type = models[card.model];
             var names = type ? type.flds.map(function (field) { return field.name; }) : [];
-            catalog.blocked = false;
+            catalog.blocked = catalog.missed = false;
             var result;
             try {
                 result = content(card, supported[card.model], names, catalog.files);
             } catch (error) {
                 return "failed";
+            }
+            if (missed) {
+                missed.push(catalog.missed);
             }
             // A question whose picture is missing must not be asked.
             return catalog.blocked ? "images_not_readable" : result;

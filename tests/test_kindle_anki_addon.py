@@ -483,6 +483,17 @@ class SnapshotTests(AddonTestCase):
         self.assertEqual([(group["deck"] == str(self.deck), group["above"], group["parent"]) for group in child],
                          [(False, False, 1), (True, True, -1)])
 
+    def test_a_filtered_deck_inside_a_chosen_one(self) -> None:
+        self.add("lent")
+        filtered = self.col.sched.get_or_create_filtered_deck(0)
+        filtered.name = "Exam::Filtered"
+        filtered.config.search_terms[0].search = "deck:Exam"
+        self.col.sched.add_or_update_filtered_deck(filtered)
+        stays, = self.add("stays")
+        whole = self.whole()
+        self.assertEqual(set(whole["by_id"]), {stays})
+        self.assertEqual(len(whole["groups"]), 1)
+
     def test_which_fsrs_rules_this_anki_follows(self) -> None:
         # Anki changed them once. If it does again, the Kindle has to as well.
         self.col.set_config("fsrs", True)

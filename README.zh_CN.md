@@ -12,7 +12,7 @@
 已经在用 Anki 或 AnkiDroid？Kindle 可以直接刷你自己的牌组，并把成绩交回去
 （见[与自己的 Anki 同步](#与自己的-anki-同步)）。
 
-**不是官方 Anki。自己从不连接 AnkiWeb。不是亚马逊产品。不是 KOReader 官方插件。**
+**不是官方 Anki。只有你自己选择时才会直接连接 AnkiWeb。不是亚马逊产品。不是 KOReader 官方插件。**
 
 ## 截图
 
@@ -87,7 +87,7 @@ Python 3），或 `desktop/Kindle-Anki-Import.command` / `.bat`。它另外提�
 
 新功能，还没有发布。
 
-家里的 Wi-Fi 上要有一台设备放着你的卡片。选一种就行，Kindle 上的操作都一样：
+最好是家里的 Wi-Fi 上有一台设备放着你的卡片。选一种就行，Kindle 上的操作都一样：
 
 | 你有 | 用什么 |
 |---|---|
@@ -105,8 +105,16 @@ Python 3），或 `desktop/Kindle-Anki-Import.command` / `.bat`。它另外提�
 
 第一次同步把这些牌组的卡全部取来。之后可以一直离线刷：Kindle 用和你的 Anki 一样的算法（FSRS 或 SM-2）排期。
 再同步时，Anki 按作答日期逐条登记，排期以它为准，并由它自己同步到 AnkiWeb，手机下次同步后就是最新的。
-Kindle 从不要求你的 AnkiWeb 账号。细节见
+用这种方式，Kindle 接触不到你的 AnkiWeb 账号。细节见
 [docs/USER_GUIDE.zh_CN.md](docs/USER_GUIDE.zh_CN.md#5-与自己的-anki-同步)。
+
+### 不靠其他设备上的 Anki
+
+Kindle 也能自己同步：连你自己搭的同步服务器，或者直接登录 AnkiWeb。需要多放一个文件 `kindle-anki-engine`（里面是
+Anki 官方的内核）到 Kindle 的 `kindle-anki/engine/` 文件夹，[步骤见这里](docs/USER_GUIDE.zh_CN.md#不靠其他设备上的-anki-同步)。
+
+> **AnkiWeb 的[条款](https://ankiweb.net/account/terms)不允许这样登录。** 条款里只列了 Anki 电脑版、AnkiMobile、
+> AnkiDroid 和 AnkiUniversal。你的账号可能被停用或注销，这个功能也可能随时失效。请留好备份，优先用上面的方式。
 
 ## 刷题
 

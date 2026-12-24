@@ -24,6 +24,9 @@
 - 安卓应用（`android/`）使用 [AnkiDroid](https://github.com/ankidroid/Anki-Android) 公开的接口，不包含
   它的代码，采用 AGPL-3.0-or-later 许可。`android/gradlew`、`android/gradlew.bat` 和
   `android/gradle/wrapper/` 是 Gradle wrapper（Apache-2.0）。
+- `kindle-engine/` 链接 [Anki](https://github.com/ankitects/anki) 的 Rust 库（AGPL-3.0-or-later，编译时原样下载），
+  采用 AGPL-3.0-or-later 许可。编译出的程序还包含 `kindle-engine/Cargo.lock` 里列出的库，其中有 SQLite（公有领域）、
+  zstd（BSD）、rustls 与 ring（Apache-2.0/ISC/MIT）、QuickJS（MIT）。
 - 项目其余代码为 MIT。
 - `Anki` 与 `Kindle` 是各自所有者的商标。本项目与 Anki（Ankitects）、AnkiDroid、亚马逊、
   KOReader 项目均无关联、背书或赞助关系。

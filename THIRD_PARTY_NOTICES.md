@@ -44,6 +44,11 @@ project's `tools/anki_importer.py`, licensed under the MIT License:
   code, and is licensed AGPL-3.0-or-later. `android/gradlew`,
   `android/gradlew.bat` and `android/gradle/wrapper/` are the Gradle wrapper
   (Apache-2.0).
+- `kindle-engine/` is linked with [Anki](https://github.com/ankitects/anki)'s
+  Rust library (AGPL-3.0-or-later), fetched unchanged at build time, and is
+  licensed AGPL-3.0-or-later. The built program also contains the libraries in
+  `kindle-engine/Cargo.lock`, among them SQLite (public domain), zstd (BSD),
+  rustls and ring (Apache-2.0/ISC/MIT) and QuickJS (MIT).
 - All other project code is MIT.
 - `Anki` and `Kindle` are trademarks of their respective owners. This project
   is not affiliated with, endorsed by, or sponsored by Anki (Ankitects),

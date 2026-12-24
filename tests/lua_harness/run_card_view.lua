@@ -1063,7 +1063,20 @@ do
     local log = { paired = false, chosen = {}, reviews = {}, pending = 0, synced = 0 }
     local fake = {
         is_paired = function() return log.paired end,
-        config = function() return {} end,
+        config = function() return log.config or {} end,
+        is_direct = function() return (log.config or {}).direct == true end,
+        use_engine = function(_, address, token) log.used = address .. " " .. token end,
+        note_unsent = function(_, unsent) log.unsent = unsent end,
+        may_log_in = function() return log.pending == 0 end,
+        request_login = function(_, address, token, server, user, password)
+            log.login = { address, token, server or "-", user, password }
+            if password ~= "right" then return { ok = false, error = "login_failed" } end
+            return { ok = true, decks = { { id = "7", name = "Exam", total = 3 } }, collection = "c" }
+        end,
+        finish_login = function(_, result, _, server, user)
+            log.paired, log.config = true, { direct = true, user = user, server = server }
+            return result.decks
+        end,
         pair = function(_, host, code)
             if code ~= "123456" then return nil, "wrong_code" end
             log.paired, log.host = true, host
@@ -1106,6 +1119,8 @@ do
 
     MultiInputDialog.fields_typed = { "192.168.1.9", "999" }
     plugin:open_anki_sync()
+    check("sync: the way through Anki comes first", last().buttons[1][1].text:find("recommended", 1, true) ~= nil)
+    button(last(), "Anki on a computer").callback()
     button(last(), "Connect").callback()
     check("sync: a wrong code says what to do", last().text:find("pairing code does not match", 1, true) ~= nil)
     last().dismiss_callback()
@@ -1113,6 +1128,7 @@ do
         and last().fields[2].text == "")
     MultiInputDialog.fields_typed = { "192.168.1.9", "123456" }
     plugin:open_anki_sync()
+    button(last(), "Anki on a computer").callback()
     button(last(), "Connect").callback()
     check("sync: pairing leads to the deck list", last().title == "Choose decks" and #last().item_table == 3)
     MultiInputDialog.fields_typed = { "192.168.1.20", "" }
@@ -1225,6 +1241,77 @@ do
     log.pending = 4
     plugin:confirm_anki_disconnect()
     check("sync: disconnecting warns about unsent reviews", last().text:find("4 reviews have not been sent", 1, true) ~= nil)
+
+    -- Without Anki elsewhere: AnkiWeb only after the warning, and the engine
+    -- runs only while it is needed.
+    Trapper.dismissableRunInSubprocess = function(_, fn) return true, fn() end
+    local engine = { running = false, installed = false, starts = 0 }
+    plugin.anki_engine = {
+        is_installed = function() return engine.installed end,
+        address = function() return "127.0.0.1:8769" end,
+        start = function()
+            if engine.broken then return nil, "engine_failed" end
+            engine.running, engine.starts = true, engine.starts + 1
+            return "token" .. engine.starts
+        end,
+        stop = function() engine.running = false end,
+        wipe = function() engine.wiped = true end,
+    }
+    log.pending, log.paired, log.login = 0, false, nil
+    plugin:open_anki_sync()
+    button(last(), "Log in to AnkiWeb").callback()
+    check("direct: the risk is named before anything is asked", last().text:find("not an official way", 1, true) ~= nil
+        and last().text:find("may be suspended or deleted", 1, true) ~= nil and last().text:find("safe way", 1, true) ~= nil)
+    last().cancel_callback()
+    check("direct: no leads back to the other ways", button(last(), "Anki on a computer") ~= nil)
+    button(last(), "Log in to AnkiWeb").callback()
+    last().ok_callback()
+    check("direct: a missing program is explained", last().text:find("one more program", 1, true) ~= nil)
+    engine.installed = true
+    plugin:ask_login(false)
+    check("direct: the form asks for a name and a password only", #last().fields == 2 and last().fields[2].text_type == "password")
+    MultiInputDialog.fields_typed = { " me@example.com ", "wrong" }
+    button(last(), "Log in").callback()
+    check("direct: a wrong password", last().text:find("did not accept", 1, true) ~= nil and not engine.running and not log.paired)
+    last().dismiss_callback()
+    check("direct: the name is still there, the password is not", last().fields[1].text == "me@example.com" and last().fields[2].text == "")
+    MultiInputDialog.fields_typed = { "me@example.com", "right" }
+    button(last(), "Log in").callback()
+    check("direct: a login leads to the decks", last().title == "Choose decks" and not engine.running
+        and log.login[3] == "-" and log.login[4] == "me@example.com")
+    log.chosen = { "7" }
+    fake.sync = function() log.ran = engine.running return log.reply end
+    steps, given = { { ok = true, done = true, skipped = 0, images_failed = 0 } }, {}
+    log.reply = { ok = true, ankiweb = "ok", cards = 3, results = {}, whole = true }
+    plugin:run_anki_sync()
+    check("direct: the engine runs for the sync and ends with it", log.ran and not engine.running
+        and log.used == "127.0.0.1:8769 token" .. engine.starts and log.unsent == false)
+    log.reply = { ok = true, ankiweb = "failed", cards = 0, results = { applied = 1 } }
+    plugin:run_anki_sync()
+    check("direct: reviews not sent on yet are said", last().text:find("next sync sends them", 1, true) ~= nil and log.unsent == true)
+    log.reply = { ok = false, error = "ankiweb_unreachable" }
+    plugin:run_anki_sync()
+    check("direct: no internet", last().text:find("Could not reach the sync server", 1, true) ~= nil and not engine.running)
+    log.reply = { ok = false, error = "login_failed" }
+    plugin:run_anki_sync()
+    check("direct: a login that expired", last().text:find("no longer holds", 1, true) ~= nil)
+    last().ok_callback()
+    check("direct: leads to the form", last().title == "Log in to AnkiWeb" and last().fields[1].text == "me@example.com")
+    engine.broken = true
+    plugin:run_anki_sync()
+    check("direct: an engine that does not start", last().text:find("could not start", 1, true) ~= nil)
+    engine.broken = nil
+    plugin:open_anki_sync()
+    check("direct: the menu says which account", last().title:find("AnkiWeb · me@example.com", 1, true) ~= nil)
+    MultiInputDialog.fields_typed = { "192.168.1.5:8080", "me", "right" }
+    plugin:ask_login(true)
+    check("direct: a server of one's own is asked for, too", #last().fields == 3)
+    button(last(), "Log in").callback()
+    check("direct: and used", log.login[3] == "192.168.1.5:8080" and log.login[4] == "me")
+    fake.disconnect = function() log.paired = false end
+    plugin:confirm_anki_disconnect()
+    last().ok_callback()
+    check("direct: disconnecting forgets the login", engine.wiped == true)
     I18N_.set_locale("zh_CN")
 end
 

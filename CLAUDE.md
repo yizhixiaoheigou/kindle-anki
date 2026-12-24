@@ -37,6 +37,10 @@ python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon   # the add-on 
 # The Android app (JDK 17+, ANDROID_HOME with platform 36)
 cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug
 
+# The sync engine for the Kindle (rustup, zig, protoc; see the script)
+scripts/build-kindle-engine.sh kindle    # → dist/kindle-anki-engine-kindle
+scripts/build-kindle-engine.sh linux && KINDLE_ANKI_ENGINE=$PWD/dist/kindle-anki-engine-linux python3 -m unittest tests.test_kindle_engine
+
 # Install the plugin on a Kindle over Wi-Fi (KOReader's SSH server, key login)
 scripts/kindle-deploy.sh <kindle-ip>              # then Exit → Restart KOReader
 scripts/kindle-deploy.sh <kindle-ip> --crash-log  # tail of koreader/crash.log
@@ -54,7 +58,7 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # once per Kindle: instal
 
 ## Architecture
 
-There are five parts. The first three share one contract, the **pack format** (`docs/PACK_FORMAT.md`): `name.kindle-anki.json` + sibling `name.kindle-anki.media/`, zipped as `name.kindle-anki.zip`.
+There are six parts. The first three share one contract, the **pack format** (`docs/PACK_FORMAT.md`): `name.kindle-anki.json` + sibling `name.kindle-anki.media/`, zipped as `name.kindle-anki.zip`.
 
 1. **Python converter (`tools/`, Python stdlib).** `kindle_apkg.py` reads the `.apkg` SQLite collection, in both the older and Anki's default export format (zstd, decoded by our own `kindle_zstd.py`). `kindle_anki_importer.py` maps notes to cards: Basic-style notes become `short_answer`, notes with `||` option fields become `choice`, and cloze notes (model `type` 1) become one `short_answer` per cloze number. It also has `inspect_apkg`, which drives field mapping. `kindle_cards.py` defines the canonical pack schema (`FORMAT_NAME = "kindle-anki"`). `kindle_bundle.py` writes the JSON, media, and zip, and strips `ai.api_key`. `kindle_import_app.py` is the Tk window, with visual tokens in `kindle_import_ui.py`. It also runs `kindle_pack_server.py`, the LAN server on `:8766` that the plugin pulls from, and handles AI-settings pairing with a 4-digit code. Test modules add `tools/` to `sys.path` and import modules by bare name.
 
@@ -80,6 +84,11 @@ There are five parts. The first three share one contract, the **pack format** (`
 5. **Android app (`android/`, Java without libraries, AGPL).** The same protocol served from AnkiDroid on the phone, through its public interface.
    - `Sync.java` is the counterpart of `engine.py`, `AnkiDroid.java` the only file that knows AnkiDroid's interface. `android/README.md` lists AnkiDroid's quirks.
    - It has no conversion rules of its own: the build copies `web/convert.js` from the plugin and runs it in a hidden WebView. That can be Chrome 52 on Android 7, so keep newer syntax out of `convert.js`. `AndroidCardsTests` in `test_kindle_anki_addon.py` requires the same cards as the add-on.
-   - **A change to the protocol or to the review rules must be made in the add-on and in the app.**
+   - **A change to the protocol or to the review rules must be made in the add-on, in the app, and in `kindle-engine/`.**
+
+6. **Sync engine (`kindle-engine/`, Rust, AGPL).** A program for the Kindle, for owners without Anki elsewhere: Anki's own Rust library, unchanged and pinned in `Cargo.toml`, behind the same protocol on `127.0.0.1:8769`. `ankiengine.lua` starts it for a sync and ends it; `ankisync.lua` cannot tell it from the add-on.
+   - `engine.rs` mirrors `engine.py`, `whole.rs` mirrors `wholedeck.py`, `service.rs` mirrors `service.py`. Cards are converted by `web/convert.js` and the app's `cards.js` in QuickJS. `calls.rs` calls Anki by number: check the numbers when the version changes (a test does).
+   - `tests/test_kindle_engine.py` runs it against Anki's own sync server and requires the same collection as the add-on produces. It needs `KINDLE_ANKI_ENGINE=<linux build>` and skips without it.
+   - Rules for AnkiWeb are in `AGENTS.md`. `kindle-engine/README.md` has the design.
 
 Plugin tests are mostly **static contract checks**: `test_kindle_plugin.py` asserts that specific strings and tokens appear in the Lua sources. When you rename a UI string, i18n key, or code idiom, update those assertions on purpose. Runtime Lua coverage comes from the harnesses in `tests/lua_harness/` (web server, card screens and navigation, pack validation and summaries, zip guards, study day, AI requests), which stub KOReader modules and are driven by the `test_kindle_*_lua.py` files.

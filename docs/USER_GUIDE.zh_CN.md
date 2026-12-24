@@ -4,7 +4,7 @@
 
 # Kindle Anki — 安装和导入
 
-给已经越狱、装着 KOReader 的 Kindle 用。不是官方 Anki，自己从不连接 AnkiWeb，也不是
+给已经越狱、装着 KOReader 的 Kindle 用。不是官方 Anki，只有你自己选择时才会直接连接 AnkiWeb，也不是
 亚马逊或 KOReader 官方插件。
 
 ## 1. 安装插件（做一次）
@@ -164,7 +164,7 @@ Kindle ⇄ 电脑或 NAS 上的 Anki ⇄ AnkiWeb ⇄ 手机。Anki 里的配套�
 2. 双击 `kindle-anki-sync.ankiaddon`（需要 Anki 25.07.5 或更新版本），重启 Anki。
 3. 用 AnkiWeb 的话，在 Anki 里点一次「同步」并登录。
 4. **工具 → Kindle 同步…** 会显示一个地址。点「配对新设备」得到 6 位配对码，10 分钟内有效。
-5. 在 Kindle 上：**工具 → Kindle Anki → 与 Anki 同步 → 连接**，填地址和配对码。
+5. 在 Kindle 上：**工具 → Kindle Anki → 与 Anki 同步 → 电脑、NAS 或手机上的 Anki**，填地址和配对码。
 6. 选牌组（选了上级牌组，子牌组会一起取），点「选好了，现在取卡」。
 
 电脑经常关机的话，Kindle 可以改和安卓手机里的 AnkiDroid 同步（[ANDROID.zh_CN.md](ANDROID.zh_CN.md)），
@@ -195,4 +195,26 @@ Kindle ⇄ 电脑或 NAS 上的 Anki ⇄ AnkiWeb ⇄ 手机。Anki 里的配套�
 - 「断开连接」只移除 Kindle 上的同步牌组，不动 Anki 里的卡；还有成绩没交时会提醒。
 - Kindle 丢了：在 **工具 → Kindle 同步…** 里选中它，点「移除选中的设备」。
 
-不是官方 Anki。自己从不连接 AnkiWeb。
+### 不靠其他设备上的 Anki 同步
+
+Kindle 可以自己保存一份你的集合，自己同步。「每天怎么用」里说的都一样。
+
+1. 把 `kindle-anki-engine` 放到 Kindle 的 `kindle-anki/engine/kindle-anki-engine`（用 USB 拷，没有文件夹就新建）。
+   这个文件是为所有 Kindle 编译的；目前只在一台固件 5.16.2 的机器上试过。
+2. 点「与 Anki 同步」，再选一种：
+   - **自己搭的同步服务器**：填你那台同步服务器的地址、用户名和密码
+     （搭法见 [Anki 手册](https://docs.ankiweb.net/sync-server.html)）。
+   - **直接登录 AnkiWeb（非官方）**：请先读完提示。
+3. 选牌组。第一次登录会取回整个集合，不含图片和声音；图片只取卡片上要显示的。
+
+**关于 AnkiWeb。** 它的[条款](https://ankiweb.net/account/terms)只允许 Anki 电脑版、AnkiMobile、AnkiDroid 和
+AnkiUniversal 连接。Kindle 会如实表明自己不是它们。你的账号可能被停用或注销，AnkiWeb 也可能随时封掉这种连接。
+请时常导出 `.colpkg` 备份。
+
+- 密码只发送一次，不保存。和 Anki 一样，Kindle 上会留一把登录钥匙，拿到 Kindle 的人就能用；点「断开连接」会删掉它。
+  Kindle 丢了，请改 AnkiWeb 密码。
+- Kindle 从不覆盖服务器上的集合。两边只能留一份时，让步的总是 Kindle 这份；还没传出去的成绩会重新登记。
+- 每天从几点算新的一天，跟你其他设备的时区走。
+- 有些 Kindle 插着 USB 线时不能上网。
+
+不是官方 Anki。

@@ -16,6 +16,7 @@ package.preload["libs/libkoreader-lfs"] = function()
             return run("test -f '" .. path .. "'") and "file" or nil
         end,
         mkdir = function(path) return run("mkdir '" .. path .. "'") end,
+        rmdir = function(path) return run("rmdir '" .. path .. "'") end,
         dir = function(path)
             local handle = io.popen("ls -a '" .. path .. "'")
             local names = handle:read("*a")

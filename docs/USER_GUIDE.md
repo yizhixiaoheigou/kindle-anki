@@ -5,7 +5,7 @@
 # Kindle Anki — install and import
 
 For people who already have a jailbroken Kindle running KOReader. This is not
-an official Anki product, never connects to AnkiWeb itself, and is not an Amazon or KOReader
+an official Anki product, connects to AnkiWeb itself only if you choose to, and is not an Amazon or KOReader
 official plugin.
 
 ## 1. Install the plugin (once)
@@ -215,8 +215,8 @@ packs, which keep working as before.
 3. If you use AnkiWeb, click **Sync** in Anki once and log in.
 4. **Tools → Kindle Anki Sync…** shows an address. Click **Pair a new
    device** for a 6-digit code, valid for 10 minutes.
-5. On the Kindle: **Tools → Kindle Anki → Sync with Anki → Connect**. Enter
-   the address and the code.
+5. On the Kindle: **Tools → Kindle Anki → Sync with Anki → Anki on a computer,
+   NAS or phone**. Enter the address and the code.
 6. Choose decks (a deck includes its subdecks) and tap **Done: get these decks
    now**.
 
@@ -261,4 +261,32 @@ connect again**, enter the new address, and leave the code empty.
 - To shut a lost Kindle out: **Tools → Kindle Anki Sync… → Remove selected
   device**.
 
-Not official Anki. Never connects to AnkiWeb itself.
+### Sync without Anki elsewhere
+
+The Kindle can hold a copy of your collection and sync it by itself. Everything
+under "Every day" is the same.
+
+1. Copy `kindle-anki-engine` to the Kindle as
+   `kindle-anki/engine/kindle-anki-engine` (over USB; create the folder). One file
+   is meant for every Kindle; so far it was tried on one, with firmware 5.16.2.
+2. **Sync with Anki**, then one of:
+   - **A sync server of my own**: the address, name and password of the sync
+     server you run ([Anki's manual](https://docs.ankiweb.net/sync-server.html)).
+   - **Log in to AnkiWeb (unofficial)**: read the notice first.
+3. Choose decks. The first login fetches the whole collection, without its
+   images and sounds; images come only for the cards that show them.
+
+**About AnkiWeb.** Its [terms](https://ankiweb.net/account/terms) allow only
+Anki, AnkiMobile, AnkiDroid and AnkiUniversal to connect. The Kindle says openly
+that it is none of them. Your account may be suspended or deleted, and AnkiWeb
+may block this at any time. Export a `.colpkg` backup now and then.
+
+- The password is sent once and not saved. The Kindle keeps a login key, as
+  Anki does; whoever holds the Kindle can use it. **Disconnect** removes it. If
+  the Kindle is lost, change your AnkiWeb password.
+- The Kindle never replaces the collection on the server. If one of the two has
+  to give way, it is the Kindle's copy; reviews not sent yet are entered again.
+- When a study day ends follows the time zone of your other devices.
+- With the USB cable plugged in, some Kindles have no internet.
+
+Not official Anki.

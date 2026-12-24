@@ -152,6 +152,9 @@ local function base_url(host)
     return "http://" .. host, host
 end
 
+-- Where our own engine listens, once it was started (ankiengine.lua).
+local engine_address
+
 -- Returns the decoded reply, or nil plus an error code: one from the add-on
 -- ("not_paired", "wrong_code", …), or "unreachable" / "bad_reply".
 local function request(host, method, path, token, body)
@@ -170,6 +173,9 @@ local function request(host, method, path, token, body)
     -- Anki does its own online sync before it answers, which takes a while. It
     -- also saves every review to disk by itself: weeks of them add up on a NAS.
     local seconds = path == "/v1/sync" and 180 + #(body.reviews or {}) or path == "/v1/cards" and 60 or 15
+    -- Our own engine fetches from the internet, at first the whole collection.
+    -- It notices by itself when the server stops answering.
+    if host == engine_address then seconds = path == "/v1/decks" and 60 or 900 end
     socketutil:set_timeout(seconds, math.max(300, seconds + 120))
     local ok, code = pcall(function()
         return socket.skip(1, http.request{
@@ -204,8 +210,60 @@ function AnkiSync:pair(host, code)
         self:remove_decks()
     end
     config.host, config.token, config.collection = address, reply.token, listing.collection
+    config.direct, config.user, config.server, config.unsent = nil, nil, nil, nil
     self:save_config(config)
     return listing.decks
+end
+
+-- Without Anki on another machine: ankiengine.lua runs a program here that
+-- logs in to AnkiWeb, or to a sync server of the owner's.
+function AnkiSync:is_direct()
+    return self:config().direct == true
+end
+
+-- The engine has a new token each time it is started.
+function AnkiSync:use_engine(address, token)
+    engine_address = address
+    local config = self:config()
+    config.host, config.token = address, token
+    self:save_config(config)
+end
+
+-- Whether the engine has entered reviews that it could not send on yet.
+function AnkiSync:note_unsent(unsent)
+    local config = self:config()
+    config.unsent = unsent or nil
+    self:save_config(config)
+end
+
+-- Reviews not handed back belong to the account they came from.
+function AnkiSync:may_log_in(server, user)
+    local config = self:config()
+    return self:pending_count() == 0
+        or config.direct == true and config.user == user and (config.server or "") == (server or "")
+end
+
+-- Takes a while: the engine fetches the whole collection. Only asks, so it can
+-- run in a subprocess; finish_login keeps the answer.
+function AnkiSync:request_login(address, token, server, user, password)
+    engine_address = address
+    local reply, err, detail = request(address, "POST", "/v1/login", token,
+        { server = server or "", user = user, password = password })
+    if not reply then return { ok = false, error = err, detail = detail } end
+    if type(reply.decks) ~= "table" then return { ok = false, error = "bad_reply" } end
+    return { ok = true, decks = reply.decks, collection = reply.collection }
+end
+
+function AnkiSync:finish_login(result, address, server, user)
+    local config = self:config()
+    if config.collection ~= result.collection then
+        config.decks = {}
+        self:remove_decks()
+    end
+    config.host, config.token, config.collection = address, "", result.collection
+    config.direct, config.user, config.server = true, user, server
+    self:save_config(config)
+    return result.decks
 end
 
 -- The same Anki at a new address: routers hand out new ones now and then.

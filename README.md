@@ -14,7 +14,7 @@ pack lands on the Kindle. Progress on imported packs stays on the Kindle.
 Already using Anki or AnkiDroid? The Kindle can study your own decks and hand
 the reviews back ([Sync with your own Anki](#sync-with-your-own-anki)).
 
-**Not official Anki. Never connects to AnkiWeb itself. Not an Amazon product. Not an
+**Not official Anki. Connects to AnkiWeb itself only if you choose to. Not an Amazon product. Not an
 official KOReader plugin.**
 
 ## Screenshots
@@ -103,8 +103,8 @@ Developers can still run the Python converter from source:
 
 New and not released yet.
 
-Something on your home Wi-Fi has to hold your cards. Pick one; the Kindle side
-is the same for all:
+Best is something on your home Wi-Fi that holds your cards. Pick one; the Kindle
+side is the same for all:
 
 | You have | Use |
 |---|---|
@@ -126,8 +126,20 @@ The first sync brings all cards of those decks. After that study offline as
 long as you like: the Kindle schedules them as your Anki would, with FSRS or
 SM-2. When you sync again, Anki enters each review on its own day, has the last
 word on the schedule, and syncs to AnkiWeb itself, so
-your phone is up to date after its next sync. The Kindle never asks for your AnkiWeb
+your phone is up to date after its next sync. This way the Kindle never sees your AnkiWeb
 login. Details: [docs/USER_GUIDE.md](docs/USER_GUIDE.md#5-sync-with-your-own-anki).
+
+### Without Anki on another machine
+
+The Kindle can also sync by itself, with a sync server of your own or with
+AnkiWeb. It needs one more file: `kindle-anki-engine`, which contains Anki's own
+engine, in `kindle-anki/engine/` on the Kindle
+([how](docs/USER_GUIDE.md#sync-without-anki-elsewhere)).
+
+> **AnkiWeb's [terms](https://ankiweb.net/account/terms) do not allow this.** They
+> name Anki, AnkiMobile, AnkiDroid and AnkiUniversal as the only programs that may
+> connect. Your account may be suspended or deleted, and this may stop working
+> at any time. Keep a backup, and prefer the ways above.
 
 ## Study
 

@@ -219,3 +219,18 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   it one way or the other.
 - The add-on keeps the same kind of record for late reviews, because Anki saves
   the moved card, the answer and the corrected date separately.
+
+## 2026-12-24 — the Kindle may sync by itself
+
+- The first real-device trial, then the question whether a phone that only gives
+  two days of cards makes the project pointless. The owner wants every way
+  offered: Anki on a computer or NAS first, a direct login as well, with its
+  risk said openly. This changes the earlier rule never to connect to AnkiWeb.
+- Kindlearnki writes the sync itself in Lua. Its changelog lists what that cost:
+  reviews reported as sent that were empty, a full sync asked for again and
+  again. Ranki and AnkINK carry Anki's engine. We do that, too, since the
+  collection on the server is all the owner has.
+- Anki's library builds unchanged for a Kindle as one static file of 20 MB. So
+  the engine can speak the add-on's protocol, and the plugin hardly changed.
+- Two things of our own: only images that cards show are fetched, and a
+  collection is never uploaded whole.

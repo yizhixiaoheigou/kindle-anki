@@ -16,6 +16,11 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   and no AnkiWeb account ([docs/ANDROID.md](docs/ANDROID.md)).
 - Anki that is always on, for a NAS: `anki-server/` runs the official Anki with
   the add-on in a container ([docs/ANKI_ON_NAS.md](docs/ANKI_ON_NAS.md)).
+- Sync without Anki on another machine: the Kindle can log in to a sync server of
+  your own or, unofficially, to AnkiWeb. This uses Anki's own engine in an extra
+  program, `kindle-anki-engine`. AnkiWeb's terms do not allow it and your account
+  may be suspended; the Kindle says so before it asks for the login.
+- Decks that contain a filtered deck can be synced; the add-on used to fail.
 - Anki's default export works as it is: both converters read the new `.apkg`
   format, so *Support older Anki versions* no longer has to be checked.
 - Import a newer version of a pack without losing progress: each card keeps its

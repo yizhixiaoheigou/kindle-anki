@@ -16,7 +16,9 @@ device  ⇄  Android app  ⇄  AnkiDroid    ⇄  AnkiWeb  ⇄  computer
      this protocol                 Anki's own sync
 ```
 
-A device never talks to AnkiWeb and never sees its login. Anki renders the
+A device never talks to AnkiWeb and never sees its login. (The Kindle can also
+run `kindle-engine/`, which speaks this protocol to the plugin on the Kindle
+itself and syncs with a sync server; see its README.) Anki renders the
 cards and has the last word on every schedule. A device has two ways to study
 between syncs:
 
