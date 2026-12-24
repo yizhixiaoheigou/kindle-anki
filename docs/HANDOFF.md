@@ -58,7 +58,7 @@ The one current hand-off. Rewrite it in place; history goes to
 - Late reviews checked 2026-12-23 with a shifted clock (libfaketime): the same
   answers given daily in Anki, or on the Kindle and synced on day 3, leave the
   same intervals, due dates and history, with SM-2 and FSRS. That found three
-  faults, fixed on branch `review-project-overview`, not merged yet: a card
+  faults, fixed in `373bcbc`: a card
   buried in Anki got too long an interval, late reviews buried cards today, and
   reviews were entered although AnkiWeb asked for a full sync, where choosing
   "Download" loses them. A review Anki could not take yet no longer brings its
