@@ -75,7 +75,7 @@ The one current hand-off. Rewrite it in place; history goes to
   Anki 23.10.1, 25.02.7 and 26.11; suspending through AnkiDroid 2.25.3 on
   emulated Android 14; the screens in KOReader's Linux build; full suite on the
   Mac. Not on a real Kindle.
-- Built 2026-12-23 on the owner's request, not on `main` yet: whole decks on the
+- Merged to Gitea `main` 2026-12-23 with the owner's OK: whole decks on the
   Kindle. The add-on sends every card's state and the deck options
   (`wholedeck.py`), the Kindle schedules with Anki's algorithm for as long as it
   is offline, and Anki enters the reviews by date and has the last word. Texts
