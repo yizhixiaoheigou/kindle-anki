@@ -37,7 +37,9 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - Typing `m2` counts as `m²`.
 - A failed import leaves nothing half-copied, and says why in plain words.
 - Deleting a pack while it is being studied no longer brings its progress back.
-- Cards you have not touched are no longer written to the settings file.
+- Cards you have not touched are no longer written to the settings file, and
+  those from earlier versions leave it. With 8,000 cards a Kindle stood still
+  for 5 seconds at every tenth rating. Packs also open much faster.
 - Choice cards with all options in one field: the right answer no longer moves
   when it is a number that is also an option's text, or when an image of an
   option is missing. Convert such decks again.

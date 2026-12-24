@@ -17,6 +17,7 @@
 local AnkiDeck = require("ankideck")
 local AnkiSchedule = require("ankischedule")
 local CardStore = require("cardstore")
+local FastJSON = require("fastjson")
 local JSON = require("json")
 local http = require("socket.http")
 local lfs = require("libs/libkoreader-lfs")
@@ -43,26 +44,6 @@ local DAY = 86400
 -- Like Anki, show a card a little early rather than make the reader wait.
 local LEARN_AHEAD_SECONDS = 20 * 60
 local RATING_NUMBERS = { again = 1, hard = 2, good = 3, easy = 4 }
-
--- KOReader brings a much faster JSON reader, which a deck of 20,000 cards needs.
-local has_fast, fast = pcall(require, "rapidjson")
-has_fast = has_fast and type(fast) == "table" and type(fast.decode) == "function"
-
-local function decode_large(text)
-    if has_fast then
-        local ok, value = pcall(fast.decode, text)
-        if ok and type(value) == "table" then return value end
-    end
-    return JSON.decode(text)
-end
-
-local function encode_large(value)
-    if has_fast then
-        local ok, text = pcall(fast.encode, value)
-        if ok and type(text) == "string" then return text end
-    end
-    return JSON.encode(value)
-end
 
 local function read_file(path)
     local file = io.open(path, "rb")
@@ -198,7 +179,7 @@ local function request(host, method, path, token, body)
     end)
     socketutil:reset_timeout()
     if not ok or type(code) ~= "number" then return nil, "unreachable" end
-    local decoded, reply = pcall(decode_large, table.concat(chunks))
+    local decoded, reply = pcall(FastJSON.decode, table.concat(chunks))
     if not decoded or type(reply) ~= "table" then return nil, "bad_reply" end
     if code ~= 200 then
         return nil, type(reply.error) == "string" and reply.error or "failed", reply.message
@@ -424,7 +405,7 @@ function AnkiSync:sync()
         deck.snapshot, deck.day_end, deck.synced = snapshot, reply.day_end, reply.now
         local name = (deck.all and "all-" or "deck-") .. id .. ".json"
         local written, write_err = write_file(self.DIR .. "/" .. name,
-            (deck.all and snapshot .. "\n" or "") .. encode_large(deck))
+            (deck.all and snapshot .. "\n" or "") .. FastJSON.encode(deck))
         if not written then return { ok = false, error = "storage", detail = write_err } end
         kept[name] = true
         summary.cards = summary.cards + #(deck.cards or {})
@@ -627,7 +608,7 @@ function AnkiSync:load_whole(name)
     local contents = file:read("*a")
     file:close()
     self.whole[name] = nil
-    local ok, deck = pcall(decode_large, contents or "")
+    local ok, deck = pcall(FastJSON.decode, contents or "")
     if not ok or type(deck) ~= "table" or type(deck.cards) ~= "table" then return nil end
     pack = {
         format = "kindle-anki", version = 1, sync = true, whole = true,

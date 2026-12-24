@@ -1,3 +1,4 @@
+local FastJSON = require("fastjson")
 local JSON = require("json")
 local DataStorage = require("datastorage")
 local LuaSettings = require("luasettings")
@@ -499,6 +500,21 @@ local function ai_folder(path)
     return folder
 end
 
+-- Versions up to 0.2.0 stored a state for every card, touched or not. All of
+-- the progress is written each time, so thousands of those make a Kindle stand
+-- still for seconds.
+local function drop_untouched(progress)
+    local default = Schedule.default_state()
+    for _, pack in pairs(progress) do
+        local cards = type(pack) == "table" and type(pack.cards) == "table" and pack.cards or {}
+        for id, state in pairs(cards) do
+            local touched = type(state) ~= "table"
+            for key, value in pairs(touched and {} or state) do touched = touched or default[key] ~= value end
+            if not touched then cards[id] = nil end
+        end
+    end
+end
+
 function Store:new(settings)
     if not settings then
         settings = LuaSettings:open(SETTINGS_FILE)
@@ -512,6 +528,7 @@ function Store:new(settings)
     end
     local progress = settings:readSetting("progress", {})
     if type(progress) ~= "table" then progress = {} end
+    drop_untouched(progress)
     local store = setmetatable({
         settings = settings,
         progress = progress,
@@ -685,7 +702,7 @@ end
 function Store:load(path)
     local contents, read_error = read_file(path)
     if not contents then return nil, read_error end
-    local ok, pack = pcall(JSON.decode, contents)
+    local ok, pack = pcall(FastJSON.decode, contents)
     if not ok then return nil, "invalid JSON" end
     local valid, error_text = validate_pack(pack)
     if not valid then return nil, error_text end

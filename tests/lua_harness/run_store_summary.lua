@@ -172,6 +172,19 @@ local path = "/mnt/us/kindle-anki/packs/gone.kindle-anki.json"
 local gone = { _path = path, title = "Gone", decks = pack.decks, cards = pack.cards }
 store:set_daily_new(gone, 20)
 store:record_review(gone, gone.cards[1], "good")
+do
+    -- Progress as versions up to 0.2.0 wrote it: a state for every card.
+    local starred, studied, first = Schedule.default_state(), Schedule.default_state(), { last_rating = "good" }
+    starred.starred, studied.reps, studied.due = true, 1, 20000
+    local old = { ["/p.json"] = { daily_new = 7, days = {}, decks = {},
+        cards = { ["1"] = Schedule.default_state(), ["2"] = starred, ["3"] = studied, ["4"] = first, ["5"] = Schedule.default_state() } },
+        ["/q.json"] = {} }
+    local opened = Store:new({ readSetting = function(_, key) return key == "progress" and old or 2 end })
+    local cards = opened.progress["/p.json"].cards
+    check("cards never touched leave the old progress", cards["1"] == nil and cards["5"] == nil)
+    check("everything else in it stays", cards["2"] == starred and cards["3"] == studied and cards["4"] == first
+        and opened:daily_new_for({ _path = "/p.json" }) == 7)
+end
 check("the pack has progress", store.progress[path] ~= nil)
 check("the pack is deleted", store:delete_pack(gone) == true)
 store:record_review(gone, gone.cards[2], "good")

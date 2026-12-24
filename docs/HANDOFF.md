@@ -16,12 +16,16 @@ The one current hand-off. Rewrite it in place; history goes to
 - `origin` is the owner's private Gitea (the hub between machines), not
   GitHub. For the public state, check
   <https://github.com/yizhixiaoheigou/kindle-anki> itself.
-- The maintainer's Kindle (KOReader v2026.07.1) ran `aa75187` when last
-  checked in October 2026: it lacks 0.2.0, the DeepSeek defaults (`8232f84`) and the `#ai`
-  hashchange fix (`aa69f6c`). It was reset to a first-run state on
-  2026-10-08; the old packs, progress, and AI settings are in
-  `~/kindle-anki-backups/kindle-data-before-reset-20261008.tar` on the Mac.
-  Its KOReader SSH server autostarts (key only) and remote restart is on.
+- The maintainer's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1)
+  got the current code on 2026-12-24 over Wi-Fi from the MacBook. It loads
+  without errors and moved the two AI chats to their new folders. Its SSH host
+  key changed, so the Mac's `known_hosts` entry is outdated. Another plugin
+  opens a dashboard when KOReader starts. Not tried there yet: the screens by
+  hand, and a sync with a real Anki.
+  - Measured on it: a synced deck of 10,000 cards opens in 0.12 s and takes 20
+    ratings in under 0.1 s. Two imported packs with 8,361 cards took 5 s to list
+    and 5.4 s for each save of the progress; now 0.3 s and 0.02 s, with
+    `fastjson.lua` and without the states of cards never touched.
 - Since 2026-12-23 Gitea `main` also has the following, approved by the owner.
   None of it is on GitHub or released.
 - Anki sync v1 (`1e96157`): the add-on in `anki-addon/`,
