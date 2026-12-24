@@ -209,10 +209,25 @@ The one current hand-off. Rewrite it in place; history goes to
 - Known limit: with every card in the deck Default and AnkiDroid's study
   screen open during a sync, AnkiDroid can still refuse. The app stops after
   two cards; the reviews stay on the Kindle until the next sync.
-- Not checked: a real Kindle; a real Android phone, and AnkiDroid from Google
-  Play with its hidden folder; the owner's AnkiWeb account; the container on
-  the NAS itself; the add-on's window on Mac or Windows; sync screens on
-  KOReader before v2026.07. CI skips the add-on tests, because it does not
+- Checked 2026-12-24 with made-up decks, Anki's own sync server in place of
+  AnkiWeb, and KOReader's Linux build as the Kindle:
+  - Anki 26.11 for Mac (macOS 27.3, Apple silicon): the add-on installed from
+    its file, its window, login, pairing, pictures, reviews both ways, Anki
+    closed and opened again, and hidden for four minutes;
+  - `anki-server/` built and run on the owner's NAS (fnOS, x86-64, Docker 28.5)
+    by the guide's steps: window over VNC, download, pairing, reviews to the
+    sync server, a restart and a crash. Port 8768 is another service's there
+    (`jidian-shaiti`), so it used 8778. Debian's own server was too slow from
+    there; `compose.yaml` now offers mirrors. The service is stopped; its
+    folder `docker-自建/kindle-anki` on vol3, without data, and the image remain;
+  - the owner's Kindle reaches both over Wi-Fi (`/v1/info` only).
+  - Found and fixed: after a disconnect or a change to another Anki without a
+    restart of KOReader, `cardstore.lua` could keep the old index in memory
+    ("0 cards"), when the new one was exactly as long.
+- Not checked: a sync of a real Kindle with a computer or the NAS; Anki on
+  Windows; the Mac's firewall switched on; a real Android phone, and AnkiDroid
+  from Google Play with its hidden folder; reviews sent back to the owner's
+  AnkiWeb account; sync screens on KOReader before v2026.07. CI skips the add-on tests, because it does not
   install `anki`, and does not build the app.
 - The computer converter is now the browser page as one offline HTML file
   (`packaging/build_standalone_html.py`). The release ships only the plugin

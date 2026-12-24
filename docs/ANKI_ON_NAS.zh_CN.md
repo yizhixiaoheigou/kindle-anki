@@ -38,6 +38,11 @@ Kindle ⇄ NAS 上的 Anki ⇄ AnkiWeb ⇄ 手机、电脑
 
 ## 注意
 
+- **8768 端口被占用**（报错 `port is already allocated`）：把 `compose.yaml` 里的端口改成
+  `"8778:8768"`，地址后面也带上新端口，例如 `KINDLE_ANKI_ADDRESS: "192.168.1.20:8778"`。
+  Kindle 上也照这样填。
+- **下载很慢或卡住：** 把 `compose.yaml` 里 `args` 那三行前面的 `# ` 去掉，再运行一次。
+  组件会改从清华大学镜像站下载。
 - **只在家里的网络用。** 不要把 8768、5907 端口开放到外网。VNC 没有加密；装好以后可以删掉
   `compose.yaml` 里 `5907` 那一行，再运行一次 `docker compose up -d`。
 - **`anki-server/data/`** 里有牌组库、Anki 的自动备份、AnkiWeb 登录状态和已配对的设备。

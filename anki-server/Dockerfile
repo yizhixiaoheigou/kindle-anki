@@ -6,7 +6,11 @@ FROM python:3.13-slim-trixie
 # TigerVNC is the screen (it needs no monitor), openbox gives Anki's windows
 # a frame, and the rest is what Anki's window toolkit (Qt) loads. The last
 # line is needed on ARM only.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# DEBIAN_MIRROR and PIP_INDEX_URL: other places to download from, where the
+# usual ones are slow. compose.yaml sets them.
+ARG DEBIAN_MIRROR=http://deb.debian.org
+RUN sed -i "s|http://deb.debian.org|${DEBIAN_MIRROR}|g" /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y --no-install-recommends \
         tigervnc-standalone-server tigervnc-tools openbox fonts-noto-cjk tzdata locales \
         libasound2t64 libdbus-1-3 libegl1 libfontconfig1 libgl1 libglib2.0-0t64 libnss3 \
         libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
@@ -18,6 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # aqt is Anki's desktop app, published by the Anki project on PyPI.
 ARG ANKI_VERSION=26.11
+ARG PIP_INDEX_URL=https://pypi.org/simple
 RUN pip install --no-cache-dir "aqt[qt6]==${ANKI_VERSION}"
 
 COPY anki-addon/ /build/anki-addon/

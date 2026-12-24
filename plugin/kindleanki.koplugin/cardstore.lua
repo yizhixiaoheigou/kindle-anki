@@ -199,6 +199,8 @@ function CardStore:remove(up_to)
             os.remove(text)
         end
     end
+    -- The next index can be as long as this one was: `refresh` must read it.
+    self.number, self.size, self.items = nil, nil, {}
 end
 
 return CardStore

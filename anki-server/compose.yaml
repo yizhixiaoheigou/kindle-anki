@@ -5,6 +5,11 @@ services:
     build:
       context: ..
       dockerfile: anki-server/Dockerfile
+      # Slow or stuck downloads in China (国内下载很慢或卡住时): remove the "# "
+      # in front of these three lines.
+      # args:
+      #   DEBIAN_MIRROR: https://mirrors.tuna.tsinghua.edu.cn
+      #   PIP_INDEX_URL: https://pypi.tuna.tsinghua.edu.cn/simple
     image: ghcr.io/yizhixiaoheigou/kindle-anki-server
     container_name: kindle-anki
     environment:

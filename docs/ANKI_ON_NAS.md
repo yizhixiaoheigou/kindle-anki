@@ -48,6 +48,12 @@ sync, open the window and choose there.
 
 ## Good to know
 
+- **Port 8768 is taken** (`port is already allocated`): in `compose.yaml` write
+  `"8778:8768"` instead, and add the new port to the address, for example
+  `KINDLE_ANKI_ADDRESS: "192.168.1.20:8778"`. Enter it like that on the Kindle.
+- **The download is slow or stuck in China:** remove the `# ` in front of the
+  three `args` lines in `compose.yaml` and start it again. The parts then
+  come from Tsinghua University's mirror.
 - **Home network only.** Do not forward ports 8768 or 5907 to the internet.
   VNC is not encrypted; after setup you can delete the `5907` line in
   `compose.yaml` and run `docker compose up -d` again.

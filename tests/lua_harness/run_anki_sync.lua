@@ -171,6 +171,22 @@ if not host then
         and #sync:chosen_decks() == 0 and read(AnkiSync.DIR .. "/cards-1.idx") == nil
         and sync:config().collection == "second")
     http.request = real_request
+
+    -- A sync fetches the texts in a process of its own. This one must see that
+    -- the file is another, even when it is exactly as long as the removed one.
+    local CardStore = require("cardstore")
+    local function fetched_elsewhere(ids)
+        local cards = {}
+        for _, id in ipairs(ids) do table.insert(cards, { id = id, v = "note-code", card = { front = id } }) end
+        CardStore:new(AnkiSync.DIR):add(cards)
+    end
+    local function front(id) return (sync:card_store():read(id) or {}).front end
+    fetched_elsewhere({ "40", "41" })
+    local before_removal = front("40")
+    sync:remove_decks()
+    fetched_elsewhere({ "41", "40" })
+    check("no text of a removed deck stands for a new one", before_removal == "40" and front("40") == "40"
+        and front("41") == "41")
     finish()
 end
 
