@@ -137,11 +137,6 @@ final class Sync implements SyncServer.Service {
      * be "missing" and gone.
      */
     private boolean foreign(Set<Long> ids, JSONArray reviews) throws Refusal {
-        for (Anki.Deck deck : anki.decks()) {
-            if (ids.contains(deck.id)) {
-                return false;
-            }
-        }
         for (int index = 0; index < reviews.length(); index++) {
             JSONObject review = reviews.optJSONObject(index);
             Long card = review == null ? null : number(review.opt("card"));
@@ -149,7 +144,16 @@ final class Sync implements SyncServer.Service {
                 return false;
             }
         }
-        return true;
+        // None of the cards is there. They may just have been deleted, but not
+        // when nothing else is there either: a deck alone says little, every
+        // collection has the deck Default.
+        List<Long> all = new ArrayList<>();
+        boolean known = false;
+        for (Anki.Deck deck : anki.decks()) {
+            all.add(deck.id);
+            known |= ids.contains(deck.id);
+        }
+        return !known || anki.find("(did:" + joined(all) + ")").length == 0;
     }
 
     private static JSONArray list(JSONObject request, String name) throws Refusal {
@@ -222,7 +226,8 @@ final class Sync implements SyncServer.Service {
         for (Review review : reviews) {
             Ledger.Entry known = ledger.get(review.uid);
             if (known != null && !known.result.equals(Ledger.PENDING)) {
-                results.put(result(review.uid, "duplicate"));
+                // One that was refused gets the same answer again.
+                results.put(result(review.uid, known.result.equals("applied") ? "duplicate" : known.result));
                 continue;
             }
             // Two refused cards: someone is studying on the phone right now

@@ -206,3 +206,16 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   (since 26.08), and before 25.07.5 a late FSRS review counts days up to today.
   The last one was a fault in the version on `main`, too.
 - The phone keeps the old way: AnkiDroid's interface gives no memory state.
+
+## 2026-12-23 — an audit by another model
+
+- The owner had GPT 6.3 Astra audit the code. All 15 findings could be
+  reproduced and were fixed.
+- Both converters had agreed on wrong answers: a test that only compares two
+  ports of the same rule says nothing about the rule. Choice answers now have
+  expected values written by hand.
+- Deleting and updating packs touch files and settings, which cannot change
+  together. The settings record how far an update got, and the next start ends
+  it one way or the other.
+- The add-on keeps the same kind of record for late reviews, because Anki saves
+  the moved card, the answer and the corrected date separately.

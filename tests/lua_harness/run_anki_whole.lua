@@ -95,6 +95,9 @@ check("more reviews, more time for Anki", waiting > 0 and longest_wait == 180 + 
 check("Anki takes the reviews", second.ok and second.results.applied == 3 and second.results.stopped == 1
     and sync:pending_count() == 0)
 local before = read(AnkiSync.DIR .. "/cards-1.idx")
+pack = restart()
+check("until its text has come, a card edited in Anki is not shown", names(pack):find("new2") == nil
+    and sync:summary(pack).lacking == 1)
 done, steps = fetch_all()
 check("only the edited card's text is fetched again", steps == 1 and #read(AnkiSync.DIR .. "/cards-1.idx") - #before < 200)
 pack = sync:list()[1]

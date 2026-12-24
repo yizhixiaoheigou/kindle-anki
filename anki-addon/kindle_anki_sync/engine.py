@@ -57,7 +57,17 @@ _STYLE_OR_SCRIPT = re.compile(r"<\s*(style|script)\b.*?<\s*/\s*\1\s*>", re.IGNOR
 _AV_TAG = re.compile(r"\[anki:[^\]]*\]")
 _TYPE_BOX = re.compile(r"\[\[type:([^\]]+)\]\]")
 _ANSWER_RULE = re.compile(r"<\s*hr\b[^>]*\bid\s*=\s*[\"']?answer[\"']?[^>]*>", re.IGNORECASE)
+DEFAULT_DECK = 1  # in every collection
 _BIDI_MARKS = re.compile("[\u2066-\u2069\u200e\u200f]")
+
+
+def _step_seconds(state: Any) -> int:
+    """How long the learning step of a scheduling state lasts; 0 for none."""
+
+    kind = state.normal.WhichOneof("kind") if state.WhichOneof("kind") == "normal" else None
+    if kind == "learning":
+        return state.normal.learning.scheduled_secs
+    return state.normal.relearning.learning.scheduled_secs if kind == "relearning" else 0
 
 
 class Ledger:
@@ -76,6 +86,10 @@ class Ledger:
             if "device" not in [row[1] for row in self._db.execute("pragma table_info(reviews)")]:
                 self._db.execute("alter table reviews add column device text not null default ''")
             self._db.execute("create index if not exists by_card on reviews (card)")
+            # Late reviews being entered, to finish them after a crash.
+            self._db.execute(
+                "create table if not exists started (uid text primary key, card integer, change text)"
+            )
 
     def result(self, uid: str) -> str | None:
         with self._lock:
@@ -98,6 +112,20 @@ class Ledger:
                 "insert or replace into reviews values (?, ?, ?, ?, ?, ?)",
                 (uid, card_id, revlog_id, result, int(time.time()), device),
             )
+            self._db.execute("delete from started where uid = ?", (uid,))
+
+    def start(self, uid: str, card_id: int, change: dict[str, Any]) -> None:
+        with self._lock, self._db:
+            self._db.execute("insert or replace into started values (?, ?, ?)", (uid, card_id, json.dumps(change)))
+
+    def started(self) -> list[tuple[str, int, dict[str, Any]]]:
+        with self._lock:
+            rows = self._db.execute("select uid, card, change from started order by rowid").fetchall()
+        return [(uid, card_id, json.loads(change)) for uid, card_id, change in rows]
+
+    def forget(self, uid: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("delete from started where uid = ?", (uid,))
 
     def close(self) -> None:
         self._db.close()
@@ -212,18 +240,28 @@ class Engine:
         got: it was emptied or replaced. Its reviews would all be "missing"
         and gone."""
 
-        if any(self.col.decks.get(deck_id, default=False) for deck_id in deck_ids):
+        if not self.col.db.scalar("select 1 from cards limit 1"):
+            return True
+        known = {deck_id for deck_id in deck_ids if self.col.decks.get(deck_id, default=False)}
+        if known - {DEFAULT_DECK}:
             return False
-        cards = [_number(entry.get("card")) for entry in reviews if isinstance(entry, dict)]
-        return not any(
-            card and self.col.db.scalar("select 1 from cards where id = ?", card) for card in cards
+        entries = [entry for entry in reviews if isinstance(entry, dict)]
+        if any(self.col.db.scalar("select 1 from cards where id = ?", _number(entry.get("card")) or 0)
+               for entry in entries):
+            return False
+        # Every collection has the deck Default. A deleted card's reviews stay
+        # in the history, so they tell whether it is the same collection.
+        bases = [base for base in (_number(entry.get("base")) for entry in entries) if base]
+        return not known or bool(bases) and not any(
+            self.col.db.scalar("select 1 from revlog where id = ?", base) for base in bases
         )
 
     def apply_reviews(self, reviews: Iterable[dict[str, Any]], device: str = "") -> list[dict[str, str]]:
         """Enter device reviews, oldest first. Each gets one result:
 
         applied             entered in Anki
-        duplicate           this review was already entered
+        duplicate           this review was already entered; one that was
+                            refused gets the same result again
         reviewed_elsewhere  the card was reviewed on another device after the
                             device got it; Anki's state is kept, so one day's
                             study is not counted twice
@@ -248,13 +286,15 @@ class Engine:
             # On the first look of a day Anki brings back what was buried. Have
             # it do so now, not after today's reviews have buried cards.
             self.col.sched.deck_due_tree()
+            self._finish_started(late)
         for entry in entries:
             uid = str(entry.get("uid") or "")
             if not uid:
                 results.append({"uid": uid, "result": "invalid"})
                 continue
-            if self.ledger.result(uid) is not None:
-                results.append({"uid": uid, "result": "duplicate"})
+            before = self.ledger.result(uid)
+            if before is not None:
+                results.append({"uid": uid, "result": "duplicate" if before == "applied" else before})
                 continue
             try:
                 card_id = int(entry["card"])
@@ -275,7 +315,7 @@ class Engine:
                     result, revlog_id = self._suspend(card_id), None
                 else:
                     result, revlog_id = self._apply_one(
-                        card_id, rating, base, answered_ms, took_ms, late, device
+                        uid, card_id, rating, base, answered_ms, took_ms, late, device
                     )
             except Exception as error:
                 print(f"kindle_anki_sync: review of card {card_id} failed: {error!r}")
@@ -302,7 +342,7 @@ class Engine:
         return "applied"
 
     def _apply_one(
-        self, card_id: int, rating: Any, base: int, answered_ms: int, took_ms: int,
+        self, uid: str, card_id: int, rating: Any, base: int, answered_ms: int, took_ms: int,
         late: dict[int, list[int]], device: str,
     ) -> tuple[str, int | None]:
         col = self.col
@@ -337,7 +377,14 @@ class Engine:
         was_new = card.queue == QUEUE_NEW
         was_review = card.queue in (QUEUE_REVIEW, QUEUE_DAY_LEARNING)
         original_due, original_seen = card.due, card.last_review_time
-        siblings = self._siblings(card, buried=False) if late_days else set()
+        change = {
+            "at": answered_ms, "device": device,
+            # The study day of the answer, by Anki's count, and when it ended.
+            "day": col.sched.today - late_days, "end": col.sched.day_cutoff - late_days * DAY,
+            "shift": shift, "due": original_due, "seen": original_seen,
+            "siblings": sorted(self._siblings(card, buried=False)) if late_days else [],
+            "late": [card.odid or card.did, int(was_new), int(was_review)] if late_days else None,
+        }
         if shift and not was_new:
             if card.type != 0 and card.due < FIRST_EPOCH_DUE:
                 card.due += shift
@@ -346,15 +393,19 @@ class Engine:
             seen = original_seen or (max(base, *since, 0) // 1000)
             if seen:
                 card.last_review_time = min(int(now), seen + shift * DAY)
+        if shift:
+            # Anki saves the moved card, the answer and the correction one by
+            # one. After a crash in between, this says what is left to do.
+            self.ledger.start(uid, card_id, {**change, "moved": card.due})
         # Always, even with nothing to move: it makes Anki drop the study queue
         # it has prepared. While it holds one, it takes an answer only for the
         # card at its top.
         col.update_card(card)
         try:
             card.start_timer()
-            answer = col.sched.build_answer(
-                card=card, states=col._backend.get_scheduling_states(card_id), rating=rating
-            )
+            states = col._backend.get_scheduling_states(card_id)
+            answer = col.sched.build_answer(card=card, states=states, rating=rating)
+            step = _step_seconds(answer.new_state)
             answer.answered_at_millis = answered_ms
             answer.milliseconds_taken = took_ms
             col.sched.answer_card(answer)
@@ -364,27 +415,68 @@ class Engine:
                 card.due = original_due
                 card.last_review_time = original_seen
                 col.update_card(card)
+            if shift:
+                self.ledger.forget(uid)
             raise
         revlog_id = col.db.scalar("select max(id) from revlog where cid = ?", card_id)
+        self._date_back(card_id, change, step, late)
+        return "applied", revlog_id
 
+    def _date_back(self, card_id: int, change: dict[str, Any], step: int, late: dict[int, list[int]]) -> None:
+        """Anki has counted from now; count from when the card was answered.
+        Sets fixed dates, so that doing it twice does no harm. ``step``: the
+        seconds of the learning step the answer led to, else 0."""
+
+        col, answered = self.col, change["at"] / 1000
         card = col.get_card(card_id)
-        if card.queue == QUEUE_LEARNING:
-            card.due -= int(now - answered)
+        queue, due = card.queue, card.due
+        if queue in (QUEUE_LEARNING, QUEUE_DAY_LEARNING) and step:
+            # Whether a step ends on the same study day depends on the time of
+            # the answer, too, not on that of the sync.
+            back = answered + step
+            if back < change["end"]:
+                queue, due = QUEUE_LEARNING, int(back)
+            else:
+                queue, due = QUEUE_DAY_LEARNING, change["day"] + int((back - change["end"]) // DAY) + 1
+        elif queue == QUEUE_REVIEW and change["shift"]:
+            due = change["day"] + card.ivl
+        if (queue, due) != (card.queue, card.due):
+            card.queue, card.due = queue, due
             col.update_card(card)
-        elif shift and card.queue in (QUEUE_REVIEW, QUEUE_DAY_LEARNING):
-            card.due -= shift
-            col.update_card(card)
-        if siblings:
+        if change["siblings"]:
             # Answering buried the note's other cards for today. That belonged
             # to the day of the review and has passed.
-            hidden = siblings & self._siblings(card, buried=True)
+            hidden = set(change["siblings"]) & self._siblings(card, buried=True)
             if hidden:
                 col.sched.unbury_cards(sorted(hidden))
-        if late_days and (was_new or was_review):
-            counts = late.setdefault(card.odid or card.did, [0, 0])
-            counts[0] += was_new
-            counts[1] += was_review
-        return "applied", revlog_id
+        if change["late"]:
+            deck_id, new, review = change["late"]
+            counts = late.setdefault(deck_id, [0, 0])
+            counts[0] += new
+            counts[1] += review
+
+    def _finish_started(self, late: dict[int, list[int]]) -> None:
+        """Late reviews that a crash interrupted."""
+
+        for uid, card_id, change in self.ledger.started():
+            try:
+                card = self.col.get_card(card_id)
+            except NotFoundError:
+                self.ledger.forget(uid)
+                continue
+            last = self.col.db.first(
+                "select id, ivl from revlog where cid = ? and ease > 0 order by id desc limit 1", card_id
+            )
+            if last and last[0] == change["at"]:
+                # Anki has the answer, dated from the day of the crash.
+                interval = last[1]
+                self._date_back(card_id, change, -interval if interval < 0 else interval * DAY, late)
+                self.ledger.add(uid, card_id, change["at"], "applied", change["device"])
+                continue
+            if not (last and last[0] > change["at"]) and card.due == change["moved"]:
+                card.due, card.last_review_time = change["due"], change["seen"]
+                self.col.update_card(card)
+            self.ledger.forget(uid)
 
     def _siblings(self, card: Any, buried: bool) -> set[int]:
         return set(self.col.db.list(

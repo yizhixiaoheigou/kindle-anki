@@ -27,7 +27,7 @@ local restarts = 0
 package.preload["ui/uimanager"] = function()
     return {
         show = function(_, widget) table.insert(shown, widget) end,
-        close = function() end,
+        close = function(_, widget) widget.closed = true end,
         scheduleIn = function(_, _, fn) table.insert(scheduled, fn) end,
         flushSettings = function() end,
         forceRePaint = function() end,
@@ -835,6 +835,21 @@ do
         and find_button(last_viewer(), "仍要评分") == nil)
     find_button(last_viewer(), "重新学这张卡").callback()
     check("a card can go back into study", plugin.reviews[1] == "return c1" and plugin.card_position == 2)
+    -- "Rate anyway" holds for one card of the round it was tapped in.
+    plugin.cards = { short_card, second }
+    plugin:begin_session(plugin.deck, "browse")
+    plugin:show_answer(nil, nil)
+    find_button(last_viewer(), "仍要评分").callback()
+    check("browsing can rate a card", find_button(last_viewer(), "良好 · 1 天") ~= nil or find_button(last_viewer(), "良好") ~= nil)
+    plugin:begin_session(plugin.deck, "stopped")
+    plugin:show_answer(nil, nil)
+    check("and the next round starts without", find_button(last_viewer(), "重新学这张卡") ~= nil)
+    -- Undo keeps no second list of a big deck unless it has to.
+    plugin.cards = { short_card, second }
+    local list = plugin.cards
+    plugin:begin_session(plugin.deck, "browse")
+    plugin:stop_card(short_card, true)
+    check("stopping a card that does not come again copies nothing", plugin.cards == list and plugin.steps[1].cards == list)
     plugin.summary.stopped = 2
     shown = {}
     plugin:open_deck_actions(plugin.deck)
@@ -911,6 +926,24 @@ do
     plugin.pack = { _path = "/old.json" }
     plugin:on_web_import_result({ ok = true, title = "Demo" }, { kept = 5, added = 0, removed = 0, old_path = "/old.json" })
     check("update: an open session on the old version is closed", plugin.pack == nil)
+end
+
+do
+    -- Deleted from the browser page while a card is open here. The name can be
+    -- another pack's a moment later.
+    plugin = new_plugin(short_card)
+    local pack = plugin.pack
+    plugin.store.delete_pack = function() return nil, "I/O error" end
+    plugin:show_card()
+    plugin:open_typing_dialog(short_card)
+    local typing, card_window = shown[#shown], plugin.card_view
+    check("a pack that could not be deleted stays open", plugin:on_web_delete_pack(pack).ok == false
+        and plugin.pack == pack and not typing.closed)
+    plugin.store.delete_pack = function() return true end
+    plugin:on_web_delete_pack({ _path = "/other.json", title = "Other" })
+    check("another pack's deletion ends nothing", plugin.pack == pack and not card_window.closed)
+    plugin:on_web_delete_pack(pack)
+    check("its session ends, with the window on top of the card", plugin.pack == nil and typing.closed and card_window.closed)
 end
 
 do

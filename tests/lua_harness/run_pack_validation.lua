@@ -68,7 +68,8 @@ local function base_pack()
     }
 end
 
-local store = Store:new({ readSetting = function(_, _, default) return default end })
+local store = Store:new({ readSetting = function(_, _, default) return default end,
+    saveSetting = function(self) return self end, flush = function() end })
 local counter = 0
 local function load(pack)
     counter = counter + 1

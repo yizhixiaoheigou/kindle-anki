@@ -758,6 +758,7 @@ function KindleAnki:on_web_delete_pack(pack)
         })
         return { ok = false, error = error_text(err or "could not delete pack") }
     end
+    self:leave_pack(pack._path)
     self:refresh_library()
     UIManager:show(InfoMessage:new{
         text = string.format(_("Deleted %s"), pack.title or _("this pack")),
@@ -777,14 +778,17 @@ local function imported_message(title, existing, update)
     return string.format(_("Imported %s"), title)
 end
 
--- A screen still showing the replaced version would save to nothing.
-function KindleAnki:leave_replaced_pack(update)
-    if update and update.old_path and self.pack and self.pack._path == update.old_path then
+-- End a session on a pack that was replaced or deleted from the browser page:
+-- its cards would be saved to nothing, or to another pack of the same name.
+function KindleAnki:leave_pack(path)
+    if path and self.pack and self.pack._path == path then
+        -- A window on top of the card would go on with it.
+        if UIManager:isWidgetShown(self.over_card) then close_widget(self.over_card) end
         close_widget(self.card_view)
         close_widget(self.done_dialog)
         close_widget(self.deck_action_dialog)
         close_widget(self.library_dialog)
-        self.pack, self.steps = nil, {}
+        self.pack, self.steps, self.over_card = nil, {}, nil
         self:open_library()
     end
 end
@@ -801,7 +805,7 @@ function KindleAnki:confirm_removal(pack, update, ok_callback)
 end
 
 function KindleAnki:on_web_import_result(result, update)
-    self:leave_replaced_pack(update)
+    self:leave_pack(update and update.old_path)
     if result.ok and not result.existing then
         self.web_imported = true
         self:refresh_library()
@@ -1150,6 +1154,7 @@ function KindleAnki:begin_session(deck, mode, extra_count)
     self.card_position = 1
     self.steps = {}
     self.selected = {}
+    self._browse_rate_unlocked = false
     self.ai_history = {}
     self.session_tally = { again = 0, hard = 0, good = 0, easy = 0 }
     if #self.cards == 0 then
@@ -1474,6 +1479,11 @@ function KindleAnki:open_card_menu(card, again)
             {{ text = _("Close"), callback = function() close_widget(dialog) end }},
         },
     }
+    self:show_over_card(dialog)
+end
+
+function KindleAnki:show_over_card(dialog)
+    self.over_card = dialog
     UIManager:show(dialog)
 end
 
@@ -1495,12 +1505,15 @@ function KindleAnki:stop_card(card, stop)
         step.take_back = self.store:undo_point(self.pack, card)
         self.store:stop_card(self.pack, card, stop)
     end
-    -- It may be waiting for another turn at the end of the round.
-    local left = {}
+    -- It may be waiting for another turn at the end of the round. The list for
+    -- undo is only a second one if it differs: each can be thousands long.
+    local left, waiting = {}, false
     for index, other in ipairs(self.cards) do
-        if index <= self.card_position or other ~= card then table.insert(left, other) end
+        local again = index > self.card_position and other == card
+        waiting = waiting or again
+        if not again then table.insert(left, other) end
     end
-    self.cards = left
+    if waiting then self.cards = left end
     self:next_card(step)
     UIManager:show(InfoMessage:new{
         timeout = 3,
@@ -1665,7 +1678,7 @@ function KindleAnki:open_typing_dialog(card)
             end },
         }},
     }
-    UIManager:show(dialog)
+    self:show_over_card(dialog)
     dialog:onShowKeyboard()
 end
 
@@ -2490,7 +2503,7 @@ function KindleAnki:show_ai_conversation(card, revealed)
         },
         text_type = "general",
     }
-    UIManager:show(viewer)
+    self:show_over_card(viewer)
     self:scroll_ai_viewer_to_latest(viewer)
 end
 
@@ -2544,7 +2557,7 @@ function KindleAnki:open_ai_input(card, revealed)
             end },
         }},
     }
-    UIManager:show(dialog)
+    self:show_over_card(dialog)
     dialog:onShowKeyboard()
     if pinyin then
         if previous_layout == nil then
@@ -2558,13 +2571,15 @@ end
 function KindleAnki:send_ai(card, config, question, revealed)
     local waiting = InfoMessage:new{text = _("Asking AI…")}
     UIManager:show(waiting)
-    local image_paths = self:card_image_paths(card)
+    local image_paths, pack = self:card_image_paths(card), self.pack
 
     Trapper:wrap(function()
         local completed, result = Trapper:dismissableRunInSubprocess(function()
             return AI:request(config, card, self.ai_history, question, revealed, image_paths)
         end, waiting)
         close_widget(waiting)
+        -- Deleted or replaced from the browser page while the AI was thinking.
+        if self.pack ~= pack then return end
         if not completed or type(result) ~= "table" then
             UIManager:show(InfoMessage:new{text = _("AI request was interrupted")})
             return

@@ -132,11 +132,13 @@ def content_version(files: Iterable[Path]) -> str:
 
 def versions(col: Any, code: str, cards: Iterable[tuple[int, int, int]]) -> list[str]:
     """For (note modified, note type, template) of each card, a short text that
-    changes when the card's content does."""
+    changes when the card's content does. The part after "-" is that of our own
+    code: a device may go on using such a text until it has the new one."""
 
     changed = dict(col.db.all("select id, mtime_secs from notetypes"))
     return [
-        hashlib.sha1(f"{modified}|{model}|{changed.get(model)}|{order}|{code}".encode()).hexdigest()[:10]
+        hashlib.sha1(f"{modified}|{model}|{changed.get(model)}|{order}".encode()).hexdigest()[:10]
+        + "-" + code[:6]
         for modified, model, order in cards
     ]
 
@@ -151,6 +153,7 @@ def snapshot(col: Any, deck_id: int, code: str) -> dict[str, Any]:
         decks.append(col.decks.get(child))
     groups = []
     marks = ",".join(str(int(did)) for did in places)
+    own = len(decks)
     if col.get_config("applyAllParentLimits", False):
         # The decks above have no cards here, but their limits hold too.
         for deck in col.decks.parents(deck_id):
@@ -160,7 +163,12 @@ def snapshot(col: Any, deck_id: int, code: str) -> dict[str, Any]:
         parent = next(
             (places[up["id"]] for up in reversed(col.decks.parents(deck["id"])) if up["id"] in places), None
         )
-        groups.append({"parent": -1 if parent is None else parent, **_options(col, deck, today)})
+        groups.append({
+            "parent": -1 if parent is None else parent,
+            # A deck above can limit several decks the device has.
+            "deck": str(deck["id"]), "above": places[deck["id"]] >= own,
+            **_options(col, deck, today),
+        })
     rows = col.db.all(
         "select c.id, c.nid, c.did, c.ord, c.type, c.queue, c.due, c.ivl, c.factor, c.lapses, c.left,"
         " c.data, n.mod, n.mid from cards c join notes n on n.id = c.nid"

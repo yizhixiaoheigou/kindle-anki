@@ -10,7 +10,8 @@
 读取端还接受版本 1 的 `"format": "folo-kindle-anki"` 和 `*.folo-kindle.*`。
 文件名后缀和 JSON 的 `format` 互相独立。插件不回写已有卡包 JSON。
 
-`correct_indices` 从 0 起。Anki 打包的选项字段用 `||`；那种字段里的答案从 1 起。
+`correct_indices` 从 0 起。Anki 打包的选项字段用 `||`；那种字段里的答案是从 1 起的位置，空选项也占一个位置。
+选项是图片、而导出文件里没有这张图时，它留在原位，显示为 `（图片缺失）`。
 
 `front` 和 `back` 是纯文本。只有当这一面带图片（`front_images` 或 `back_images`）时，
 它的文字才可以为空；插件只检查两者是字符串，所以旧版插件也能加载这种卡。

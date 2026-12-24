@@ -392,7 +392,7 @@ class WebConverterConformance(unittest.TestCase):
         }
         notes = [
             (1, 5, "哪个是设计值？\x1ff<sub>cd</sub>||<b>f<sub>ck</sub></b>||甲\x1f2\x1f见规范"),
-            (2, 3, "哪个是设计值？\x1ff<sub>ck</sub>\x1f\x1f<b>f<sub>cd</sub></b>\x1fB\x1f"),
+            (2, 3, "哪个是设计值？\x1ff<sub>ck</sub>\x1f\x1f<b>f<sub>cd</sub></b>\x1fC\x1f"),
         ]
         with tempfile.TemporaryDirectory(prefix="kindle-web-options-") as temp:
             apkg, output = Path(temp) / "options.apkg", Path(temp) / "js.json"
@@ -403,6 +403,53 @@ class WebConverterConformance(unittest.TestCase):
         packed, separate = python_package["cards"]
         self.assertEqual(packed["options_marks"], [[[1, 5, "sub"]], [[1, 5, "sub"]], []])
         self.assertEqual(separate["options_marks"], [[[1, 5, "sub"]], [[1, 5, "sub"]]])
+        self.assertEqual(separate["correct_indices"], [1])
+
+    def test_an_answer_counts_the_options_of_the_note(self) -> None:
+        # What is right here is written down, not taken from either converter.
+        pictures = "".join(f'<img src="{index}.png">' for index in range(8))
+        packed = {
+            "2 + 2?": ("2||4||6||8", "2", ["2", "4", "6", "8"], [1]),
+            "3 + 3?": ("2||4||6||8", "6", ["2", "4", "6", "8"], [2]),  # no sixth option: the text
+            "even?": ("1||2||3||4", "2,4", ["1", "2", "3", "4"], [1, 3]),
+            "blue?": ('red||<img src="none.png">||blue||green', "3", ["red", "（图片缺失）", "blue", "green"], [2]),
+            "a gap": ("red||||blue||", "3", ["red", "blue"], [1]),
+            "heard": ("red||[sound:x.mp3]||blue||green", "3", ["red", "blue", "green"], [1]),
+            "too many" + pictures: ('a||<img src="8.png">||c', "3", ["a", "（图片缺失）", "c"], [2]),
+        }
+        fields = {
+            "third": (["a", "", "c", "d"], "C", ["a", "c", "d"], [1]),
+            "no fourth": (["a", "b", "c", "<br>"], "C, because D=mc", ["a", "b", "c"], [2]),
+            "by its text": (["2", "4", "6", "8"], "2", ["2", "4", "6", "8"], [0]),
+        }
+        skipped = {"the sound": "red||[sound:x.mp3]||blue||green", "the gap": "red||||blue"}
+        notes = [(index, 5, f"{front}\x1f{raw}\x1f{answer}\x1f")
+                 for index, (front, (raw, answer, _, _)) in enumerate(packed.items(), 1)]
+        notes += [(index, 3, "\x1f".join([front, *raw, answer, ""]))
+                  for index, (front, (raw, answer, _, _)) in enumerate(fields.items(), 50)]
+        notes += [(index, 5, f"{front}\x1f{raw}\x1f2\x1f") for index, (front, raw) in enumerate(skipped.items(), 90)]
+        media = {str(index): f"{index}.png" for index in range(9)}
+        with tempfile.TemporaryDirectory(prefix="kindle-web-answers-") as temp:
+            apkg, output = Path(temp) / "answers.apkg", Path(temp) / "js.json"
+            _write_apkg(apkg, {
+                "5": _model(5, "Packed Choice", ["question", "options", "answer", "notes"]),
+                "3": _model(3, "Single Choice", ["Question", "A", "B", "C", "D", "Answer", "Explanation"]),
+            }, {"1": {"id": 1, "name": "Deck"}}, [(note, model, "", text) for note, model, text in notes],
+                [(note + 1000, note, 1) for note, _, _ in notes],
+                {"media": json.dumps(media), **{entry: b"image" for entry in media}})
+            # With the answer on the back, where it is written out.
+            mapping = {"5": {"front": [0], "back": [2]}, "3": {"front": [0], "back": [5]}}
+            (Path(temp) / "map.json").write_text(json.dumps(mapping), encoding="utf-8")
+            _run_node(RUNNER, "--no-ai", "--map", Path(temp) / "map.json", apkg, output)
+            python_package = import_apkg(apkg, None, field_mapping=mapping)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8")), python_package)
+        expected = {**packed, **fields}
+        self.assertEqual(python_package["report"]["skipped_reasons"], {"unreadable_correct_answer": len(skipped)})
+        self.assertEqual(len(python_package["cards"]), len(expected))
+        for card, (front, (_, _, options, correct)) in zip(python_package["cards"], expected.items()):
+            with self.subTest(front):
+                self.assertEqual((card["options"], card["correct_indices"]), (options, correct))
+                self.assertEqual(card["back"], "、".join(f"{'ABCD'[index]}. {options[index]}" for index in correct))
 
     def test_cloze_and_image_only_cards_match_python(self) -> None:
         with tempfile.TemporaryDirectory(prefix="kindle-web-shapes-") as temp:

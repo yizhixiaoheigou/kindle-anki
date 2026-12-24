@@ -68,9 +68,14 @@ function CardStore:refresh()
     return self
 end
 
-function CardStore:has(id)
+-- Whether a card can be studied: true or false (no small screen can show it),
+-- nil when its text is still to come. A text from before the note was edited
+-- does not count, but one that only our own converter would now write
+-- differently does: that is the part of the version after "-".
+function CardStore:usable(id, version)
     local item = self.items[id]
-    return item ~= nil and not item.skip
+    if not item or item.v ~= version and item.v:match("^[^-~]*") ~= version:match("^[^-~]*") then return nil end
+    return not item.skip
 end
 
 -- Whether the text is the one the last sync told of. An image Anki did not

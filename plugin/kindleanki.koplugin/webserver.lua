@@ -96,6 +96,12 @@ local function basename(path)
     return path:match("([^/]+)$") or path
 end
 
+-- Says which pack the page means. Two library folders may hold a file of the
+-- same name, and a page left open may show a pack that is gone by now.
+local function pack_id(pack)
+    return tostring(pack._path) .. "#" .. tostring(pack.title)
+end
+
 local function usable_ip(ip)
     -- Reject addresses a phone can never reach: loopback, link-local,
     -- 0.0.0.0, and the 192.168.15.x USBNetwork subnet (usb0 on the Kindle
@@ -643,8 +649,8 @@ function WebServer:receive_json_body(client, request)
 end
 
 function WebServer:handle_delete_pack(client, request)
-    -- Delete an existing pack by its JSON filename. The name must match a
-    -- pack the store itself lists; the store's own guards (library folders
+    -- Delete an existing pack by its JSON filename, and by the id from the
+    -- list if there are several. It must match a pack the store itself lists; the store's own guards (library folders
     -- only, JSON only, progress and AI chats cleaned) do the real work.
     local name = self:query_param(request, "name") or ""
     name = name:gsub("^%s+", ""):gsub("%s+$", "")
@@ -658,15 +664,18 @@ function WebServer:handle_delete_pack(client, request)
     if type(self.on_delete_pack) ~= "function" then
         return self:send_json(client, 500, { ok = false, error = "deletion is not configured" })
     end
-    local target
+    local id, matches = self:query_param(request, "id"), {}
     for _, pack in ipairs(self.store:list() or {}) do
-        if basename(pack._path or "") == name then
-            target = pack
-            break
+        if basename(pack._path or "") == name and (id == nil or id == pack_id(pack)) then
+            table.insert(matches, pack)
         end
     end
+    local target = matches[1]
     if not target then
-        return self:send_json(client, 404, { ok = false, error = "no pack named " .. name })
+        return self:send_json(client, 404, { ok = false, error = "this pack is no longer on the Kindle" })
+    end
+    if #matches > 1 then
+        return self:send_json(client, 409, { ok = false, error = "several packs have this file name; reload the page" })
     end
     local ok, result = pcall(self.on_delete_pack, target)
     if not ok or type(result) ~= "table" then
@@ -833,6 +842,7 @@ function WebServer:dispatch(client, request)
             local packs = {}
             for _, pack in ipairs(self.store:list() or {}) do
                 table.insert(packs, {
+                    id = pack_id(pack),
                     name = basename(pack._path or ""),
                     title = tostring(pack.title or ""),
                     cards = #(pack.cards or {}),

@@ -58,12 +58,24 @@ end
 local JSON = require("json")
 local Store = require("store")
 local saved = {}
+-- What a restart would find: the settings as of the last flush.
+local function copy(value)
+    if type(value) ~= "table" then return value end
+    local result = {}
+    for key, item in pairs(value) do result[key] = copy(item) end
+    return result
+end
+local disk = {}
 local settings = {
     readSetting = function(_, key, default) if saved[key] ~= nil then return saved[key] end return default end,
     saveSetting = function(self, key, value) saved[key] = value return self end,
-    flush = function() end,
+    flush = function() disk = copy(saved) end,
 }
 local store = Store:new(settings)
+local function restart()
+    saved = copy(disk)
+    store = Store:new(settings)
+end
 local library = "/mnt/us/kindle-anki/packs"
 
 local function exists(path) return shell("test -e " .. quote(path)) end
@@ -160,6 +172,124 @@ local anew = write_pack("five", "Demo", { { 1766490000001, "qb edited", "b" }, {
 pack = store:import_from_path(anew)
 check("the same text keeps its progress under a new id",
     pack ~= nil and store:card_state(pack, by_front(pack, "qc")).lapses == 1)
+
+-- A question that is nothing but a picture is told apart by the picture.
+local function delete_all() for _, item in ipairs(store:list()) do assert(store:delete_pack(item)) end end
+local function picture_pack(folder, id, picture)
+    local path = write_pack(folder, "Atlas", { { id, "", "river" } }, "x")
+    local file = io.open(path, "rb")
+    local text = file:read("*a")
+    file:close()
+    put(path, (text:gsub('"front":""', '"front":"","front_images":[{"name":"' .. picture .. '","width":8,"height":8}]')))
+    return path
+end
+delete_all()
+pack = store:import_from_path(picture_pack("six", 21, "nile.png"))
+store:record_review(pack, pack.cards[1], "easy")
+store:stop_card(pack, pack.cards[1], true)
+local other_picture, _, _, no_match = store:import_from_path(picture_pack("seven", 22, "rhine.png"))
+check("another picture is another question", no_match == nil and other_picture._path == pack._path)
+pack, _, _, update = store:import_from_path(picture_pack("eight", 23, "nile.png"))
+check("the same picture is the same one", update and update.kept == 1 and store:card_state(pack, pack.cards[1]).stopped)
+
+-- Power cuts and files that cannot be removed.
+local remove, rename = os.remove, os.rename
+local function studied()
+    delete_all()
+    local item = store:import_from_path(write_pack("nine", "Demo", { { A, "original", "a" } }, "old"))
+    store:record_review(item, item.cards[1], "easy")
+    store:save_ai_history(item, item.cards[1], { { role = "user", content = "chat" } })
+    store:flush_progress()
+    return item
+end
+local edited = write_pack("ten", "Demo", { { D, "new one", "d" }, { A, "edited", "a" } }, "new")
+local function cut_during_update(stop)
+    stop()
+    local ok = pcall(function() store:import_from_path(edited) end)
+    os.remove, os.rename = remove, rename
+    restart()
+    return not ok
+end
+local function whole_version(front, count)
+    local item = only_pack()
+    local card = item and #item.cards == count and by_front(item, front)
+    return card and store:card_state(item, card).last_rating == "easy"
+        and (store:load_ai_history(item, card)[1] or {}).content == "chat"
+        and exists(library .. "/" .. item.media_dir .. "/a.png") and not saved.pack_update
+end
+local old = studied()
+check("power cut before the old version is removed", cut_during_update(function()
+    os.remove = function(path) if path == old._path then error("power cut") end return remove(path) end
+end) and whole_version("edited", 2) and not exists(old._path))
+old = studied()
+check("power cut while the chats move", cut_during_update(function()
+    os.rename = function(from, to) if from:find("/ai/", 1, true) and to:find("/2.json", 1, true) then error("power cut") end return rename(from, to) end
+end) and whole_version("edited", 2))
+old = studied()
+check("power cut once the new files are there", cut_during_update(function()
+    os.rename = function(from, to)
+        rename(from, to)
+        if to:find(".r2.kindle-anki.json", 1, true) then error("power cut") end
+        return true
+    end
+end) and whole_version("original", 1) and not exists(library .. "/demo.r2.kindle-anki.media"))
+old = studied()
+os.remove = function(path) if path == old._path then return nil, "I/O error" end return remove(path) end
+store:import_from_path(edited)
+check("an old file that stays is not listed again", only_pack() ~= nil and #only_pack().cards == 2)
+check("nor does another update lose track of it", store:import_from_path(write_pack("eleven", "Demo",
+    { { A, "third", "a" }, { D, "new one", "d" } }, "x")) == nil)
+os.remove = remove
+check("and goes as soon as it can", whole_version("edited", 2) and not exists(old._path))
+
+old = studied()
+os.remove = function(path) if path == old._path then return nil, "I/O error" end return remove(path) end
+local gone, why = store:delete_pack(old)
+os.remove = remove
+restart()
+check("a pack that cannot be deleted keeps everything", gone == nil and why == "I/O error" and whole_version("original", 1))
+store:delete_pack(only_pack())
+restart()
+pack = store:import_from_path(write_pack("twelve", "Demo", { { B, "unrelated", "b" } }, "x"))
+check("after a deletion and a power cut, the name starts afresh",
+    Store.Schedule.is_new(store:card_state(pack, pack.cards[1])))
+
+-- Chinese names leave nothing of themselves in a folder name.
+delete_all()
+local function named(name, front)
+    local source = write_pack(name, name, { { false, front, "x" } }, "x")
+    local path = library .. "/" .. name .. ".kindle-anki.json"
+    os.rename(source, path)
+    return path
+end
+local function find(title) for _, item in ipairs(store:list()) do if item.title == title then return item end end end
+named("法语", "bonjour")
+named("英语", "hello")
+local french, english = find("法语"), find("英语")
+store:save_ai_history(french, french.cards[1], { { role = "user", content = "French" } })
+check("one pack's chat is not the other's", #store:load_ai_history(english, english.cards[1]) == 0)
+store:save_ai_history(english, english.cards[1], { { role = "user", content = "English" } })
+store:delete_pack(english)
+check("nor deleted with it", store:load_ai_history(french, french.cards[1])[1].content == "French")
+
+-- Chats from before: kept under the bare name.
+store:delete_pack(french)
+named("法语", "bonjour")
+local before = "/mnt/us/kindle-anki/ai/_.kindle-anki/1.json"
+local function earlier_version()
+    put(before, '{"messages":[{"role":"user","content":"earlier"}]}')
+    saved.ai_folders = nil
+    store = Store:new(settings)
+end
+earlier_version()
+french = find("法语")
+check("chats of the only pack it can be are kept", store:load_ai_history(french, french.cards[1])[1].content == "earlier"
+    and not exists(before))
+store:clear_ai_history(french, french.cards[1])
+named("英语", "hello")
+earlier_version()
+french = find("法语")
+check("those of either of two are left alone", #store:load_ai_history(french, french.cards[1]) == 0 and exists(before))
 
 if failures > 0 then
     print(failures .. " FAILED")

@@ -84,11 +84,43 @@ local function bury(buried, note, options, queue)
     entry[DAILY] = entry[DAILY] or options.bury_learning and queue <= DAILY
 end
 
+local function count(counts, group)
+    counts[group] = (counts[group] or 0) + 1
+end
+
+-- The daily limits an answer to this card counts against, as the outbox keeps
+-- them: another deck on the Kindle may lie below the same parent.
+function AnkiDeck.spends(pack, id)
+    local row = pack.rows[pack.index[id]]
+    local state = pack.states[id] or row_state(pack, row)
+    local queue = queue_of(state.kind, state.due)
+    if state.gone or queue == SHORT then return nil end
+    local decks, group = {}, group_of(pack, row)
+    while group do
+        if group.deck then table.insert(decks, group.deck) end
+        group = group.parent >= 0 and pack.groups[group.parent + 1] or nil
+    end
+    return decks[1] and { kind = queue == UNSEEN and "new" or "review", decks = decks } or nil
+end
+
+-- An answer to a card of another deck.
+local function replay_elsewhere(pack, entry)
+    local spent = entry.spent
+    if entry.snapshot ~= pack.snapshot or type(spent) ~= "table" or type(spent.decks) ~= "table" then return end
+    local day = AnkiDeck.clock(pack, math.floor(tonumber(entry.at) / 1000)).day
+    local counts = spent.kind == "new" and day_record(pack, day).new or day_record(pack, day).review
+    for _, deck in ipairs(spent.decks) do
+        for index, group in ipairs(pack.groups) do
+            if group.deck == deck then count(counts, index - 1) end
+        end
+    end
+end
+
 -- Take one outbox entry into account. Returns the card's new state.
 function AnkiDeck.replay(pack, entry)
     local id = tostring(entry.card)
     local index = pack.index[id]
-    if not index then return nil end
+    if not index then return replay_elsewhere(pack, entry) end
     if entry.snapshot ~= pack.snapshot then
         -- Answered before the last sync, but Anki could not take it yet. It
         -- is sent again; showing the card now would count it twice.
@@ -111,7 +143,7 @@ function AnkiDeck.replay(pack, entry)
         local counts = queue == UNSEEN and record.new or record.review
         local group = row[pack.columns.group]
         while group and group >= 0 do
-            counts[group] = (counts[group] or 0) + 1
+            count(counts, group)
             group = pack.groups[group + 1] and pack.groups[group + 1].parent
         end
     end
@@ -191,7 +223,7 @@ local function mixed(reviews, new, mix)
     return result
 end
 
--- The ids to study now, in order. `usable(id)` says whether a card can be
+-- The ids to study now, in order. `usable(row)` says whether a card can be
 -- shown; nil that its text is still to come. Also returns how many more come
 -- back later today, when the first of them does, and how many lack their text.
 function AnkiDeck.session(pack, now, usable)
@@ -210,7 +242,7 @@ function AnkiDeck.session(pack, now, usable)
             local queue = queue_of(kind, due)
             local siblings = buried[row[at.note]]
             if not (siblings and siblings[queue] and not siblings[id]) then
-                local shown = usable(id)
+                local shown = usable(row)
                 if shown ~= false then
                     table.insert(piles[queue], { id = id, due = due, row = row, lacking = shown == nil })
                 end

@@ -153,6 +153,71 @@ class ReviewTests(AddonTestCase):
         first, second = self.col.get_card(noted).memory_state, self.col.get_card(plain).memory_state
         self.assertAlmostEqual(first.stability, second.stability, delta=0.01)
 
+    def crash(self, review: dict, before: str | None) -> None:
+        """Anki ends while a review is entered: before that call of the
+        collection, or right after the answer."""
+
+        class Crash(BaseException):
+            pass
+
+        def stop(*_args, **_kwargs):
+            raise Crash
+
+        def answered(*args, **kwargs):
+            answer(*args, **kwargs)
+            raise Crash
+
+        answer = self.col.sched.answer_card
+        self.col.sched.answer_card = stop if before else answered
+        try:
+            with self.assertRaises(Crash):
+                self.apply(review)
+        finally:
+            self.col.sched.answer_card = answer
+
+    def test_a_crash_in_the_middle_of_a_late_review(self) -> None:
+        for before in ("answer", None):
+            with self.subTest(before=before):
+                card_id, = self.add(str(before))
+                self.mature(card_id, due=-7, ivl=10)
+                review = self.review(card_id, ago=7 * DAY)
+                self.crash(review, before)
+                self.assertEqual(self.apply(review), ["applied" if before else "duplicate"])
+                card = self.col.get_card(card_id)
+                self.assertTrue(21 <= card.ivl <= 29, card.ivl)
+                self.assertEqual(card.due, self.col.sched.today - 7 + card.ivl)
+                self.assertEqual(self.col.db.scalar("select count() from revlog where cid = ?", card_id), 1)
+                self.assertEqual(self.engine.ledger.started(), [])
+                self.assertEqual(self.apply(review), ["duplicate"])
+
+    def test_a_refused_review_stays_refused_when_sent_again(self) -> None:
+        card_id, = self.add()
+        self.mature(card_id)
+        self.assertEqual(self.apply(self.review(card_id, ago=50)), ["applied"])
+        late = self.review(card_id, ago=20)
+        for _ in range(2):
+            result = self.engine.apply_reviews([late], "another device")
+            self.assertEqual(result[0]["result"], "reviewed_elsewhere")
+
+    def test_a_learning_step_ends_on_the_day_of_the_answer(self) -> None:
+        # The steps are 1 and 10 minutes. Whatever the time of this test, the
+        # study day ends when the test says so.
+        cutoff = self.col.sched.day_cutoff
+        for ago, end, queue in ((1800, 900, 1), (1800, -1500, 3), (5, 300, 3), (5, 3600, 1)):
+            with self.subTest(ago=ago, end=end):
+                card_id, = self.add(f"{ago} {end}")
+                review = self.review(card_id, 3, ago=ago)
+                answered = int(review["at"]) / 1000
+                change = {"at": int(review["at"]), "day": self.col.sched.today, "end": time.time() + end,
+                          "shift": 0, "siblings": [], "late": None}
+                self.assertEqual(self.apply(review), ["applied"])
+                self.engine._date_back(card_id, change, 600, {})
+                card = self.col.get_card(card_id)
+                self.assertEqual(card.queue, queue)
+                self.assertAlmostEqual(
+                    card.due, answered + 600 if queue == 1 else self.col.sched.today + 1, delta=1)
+        self.assertEqual(cutoff, self.col.sched.day_cutoff)
+
     def bury_siblings(self) -> None:
         config = self.col.decks.config_dict_for_deck_id(self.deck)
         config["new"]["bury"] = config["rev"]["bury"] = True
@@ -412,6 +477,11 @@ class SnapshotTests(AddonTestCase):
         self.assertEqual([cards[item]["held"] for item in (new, buried)], [0, 1])
         self.assertEqual([cards[item]["group"] for item in (new, due)], [0, 1])
         self.assertEqual([group["parent"] for group in whole["groups"]], [-1, 0])
+        # With its parents' limits, a deck chosen by itself names them.
+        self.col.set_config("applyAllParentLimits", True)
+        child = self.whole(sub)["groups"]
+        self.assertEqual([(group["deck"] == str(self.deck), group["above"], group["parent"]) for group in child],
+                         [(False, False, 1), (True, True, -1)])
 
     def test_which_fsrs_rules_this_anki_follows(self) -> None:
         # Anki changed them once. If it does again, the Kindle has to as well.
@@ -652,8 +722,26 @@ class ServerTests(AddonTestCase):
         self.assertEqual((status, reply["error"]), (409, "other_profile"))
         self.assertIsNone(self.engine.ledger.result("x"))
         # The owner chose other decks since: the card is simply gone.
+        self.add("another")
         status, reply = self.call("/v1/sync", {**gone, "decks": [str(self.deck)]}, token)
         self.assertEqual(reply["results"], [{"uid": "x", "result": "missing"}])
+
+    def test_the_deck_default_is_no_proof_of_the_same_collection(self) -> None:
+        token = self.pair()
+        card_id, = self.add(deck=1)
+        self.apply(self.review(card_id, ago=60))
+        base = self.col.db.scalar("select max(id) from revlog")
+        body = {"protocol": 1, "decks": ["1"], "reviews": [self.review(card_id, uid="x", base=base)]}
+        self.col.remove_notes([self.col.get_card(card_id).nid])
+        self.assertEqual(self.call("/v1/sync", body, token)[1]["error"], "other_profile")
+        # Another collection, with cards of its own in Default.
+        self.add("another", deck=1)
+        self.col.db.execute("delete from revlog")
+        self.assertEqual(self.call("/v1/sync", body, token)[1]["error"], "other_profile")
+        self.assertIsNone(self.engine.ledger.result("x"))
+        # The same collection, only the card was deleted.
+        self.col.db.execute("insert into revlog values (?, ?, -1, 3, 1, 1, 0, 1, 1)", base, card_id)
+        self.assertEqual(self.call("/v1/sync", body, token)[1]["results"], [{"uid": "x", "result": "missing"}])
 
     def test_texts_are_only_for_paired_devices_and_this_profile(self) -> None:
         card_id, = self.add("q")

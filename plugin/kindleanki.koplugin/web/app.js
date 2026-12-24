@@ -269,7 +269,7 @@
         if (!fileName) return;
         button.disabled = true;
         button.textContent = "正在删除…";
-        fetch("/api/packs?name=" + encodeURIComponent(fileName), { method: "DELETE" })
+        fetch("/api/packs?name=" + encodeURIComponent(fileName) + "&id=" + encodeURIComponent(item.id || ""), { method: "DELETE" })
             .then(function (response) { return response.json(); })
             .then(function (result) {
                 if (!result.ok) {

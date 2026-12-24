@@ -112,6 +112,65 @@ if not host then
     check("disconnect removes decks and settings", not sync:is_paired() and sync:pending_count() == 0 and #sync:list() == 0)
     local _, bad = sync:pair("not an address", "1")
     check("a bad address is caught early", bad == "bad_address")
+
+    -- Two whole decks below one parent, whose limit holds for both.
+    local fields = { "id", "v", "kind", "due", "ivl", "s", "d", "ease", "left", "lapses", "seen", "base", "note",
+        "group", "held" }
+    local function whole(id, first_card)
+        local function options(deck, parent, above, new)
+            return { deck = deck, parent = parent, above = above, new_limit = new, new_limit_today = new, new_done = 0,
+                review_limit = 100, review_limit_today = 100, review_done = 0, learn = { 60 }, relearn = { 600 },
+                graduate = 1, easy_days = 4, ease = 2.5, hard = 1.2, easy = 1.3, factor = 1, max = 36500 }
+        end
+        local rows = {}
+        for index = 0, 3 do
+            rows[index + 1] = { tostring(first_card + index), "note1-code1", 0, index, 0, 0, 0, 0, 0, 0, 0, "0",
+                first_card + index, 0, 0 }
+        end
+        return "s1\n" .. JSON.encode({ id = id, name = "Deck " .. id, all = true, day_end = os.time() + 3600,
+            synced = os.time(), fields = fields, cards = rows,
+            groups = { options(id, 1, false, 10), options("1", -1, true, 2) } })
+    end
+    write(AnkiSync.DIR .. "/all-2.json", whole("2", 20))
+    write(AnkiSync.DIR .. "/all-3.json", whole("3", 30))
+    local texts = {}
+    for id = 20, 33 do
+        table.insert(texts, { id = tostring(id), v = "note1-code1", card = { type = "short_answer", front = "q", back = "a" } })
+    end
+    sync:card_store():add(texts)
+    local function today(index) return sync:summary(sync:list()[index]).today end
+    check("each may show what the parent allows", today(1) == 2 and today(2) == 2)
+    local below = sync:list()[1]
+    local _, spent_uid = sync:record_review(below, sync:build_session(below)[1], "easy")
+    check("a new card of one leaves fewer for the other", today(1) == 1 and today(2) == 1)
+    sync:undo_review(below, { anki_id = "20" }, spent_uid)
+    check("and undo gives it back", today(1) == 2 and today(2) == 2)
+
+    -- Texts and versions: the note's part and that of our own converter.
+    local store = sync:card_store()
+    check("a text from before an edit is not shown", store:usable("20", "note2-code1") == nil)
+    check("one from before an update of the add-on still is", store:usable("20", "note1-code2") == true
+        and not store:is_current("20", "note1-code2", "0"))
+    store:add({ { id = "20", v = "note1-code1~5", card = texts[1].card }, { id = "21", v = "note1-code1", skip = "sound" } })
+    check("so is one that lacks a picture", store:usable("20", "note1-code1") == true)
+    check("a card no screen can show stays out until it is edited", store:usable("21", "note1-code2") == false
+        and store:usable("21", "note2-code2") == nil)
+
+    -- Paired with another Anki: nothing of the first may be answered into it.
+    settings.data.anki_sync = { host = "h:1", token = "t", collection = "first", decks = { "2" } }
+    local http, collection = require("socket.http"), "first"
+    local real_request = http.request
+    http.request = function(options)
+        options.sink(JSON.encode({ token = "new", collection = collection, decks = { { id = "9", name = "Other" } } }))
+        return 1, 200
+    end
+    check("pairing with the same Anki again keeps the decks", sync:pair("h:1", "1") and #sync:list() == 2
+        and #sync:chosen_decks() == 1)
+    collection = "second"
+    check("pairing with another removes them", sync:pair("h:1", "1") and #sync:list() == 0
+        and #sync:chosen_decks() == 0 and read(AnkiSync.DIR .. "/cards-1.idx") == nil
+        and sync:config().collection == "second")
+    http.request = real_request
     finish()
 end
 
@@ -152,7 +211,8 @@ check("outbox is empty and studied cards are gone", sync:pending_count() == 0 an
 -- The reply got lost last time: the same reviews are sent again.
 write(AnkiSync.DIR .. "/outbox.jsonl", sent)
 local third = sync:sync()
-check("a resend is recognised", third.ok and third.results.duplicate == 4 and third.results.applied == nil)
+check("a resend is recognised", third.ok and third.results.duplicate == 3
+    and third.results.reviewed_elsewhere == 1 and third.results.applied == nil)
 
 write(AnkiSync.DIR .. "/media/old.png", "x")
 sync:set_chosen_decks({})

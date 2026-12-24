@@ -464,10 +464,39 @@ local function pack_key(pack)
     return pack._path or pack.title
 end
 
+-- The folder "media_dir" of the pack at `path`, or nil. One plain name, as in
+-- validate_pack: it can never be the library folder or its parent.
+local function library_media(path, media_dir)
+    if type(media_dir) ~= "string" or media_dir == "" or media_dir == "." or media_dir == ".."
+            or media_dir:find("[/\\]") then
+        return nil
+    end
+    local media = dirname(path) .. "/" .. media_dir
+    for _, root in ipairs(PACK_ROOTS) do
+        if under_directory(media, root) then return media end
+    end
+end
+
 local function sanitize_segment(value)
     value = tostring(value or "pack"):gsub("[^%w%._%-]+", "_")
     if value == "" then value = "pack" end
     return value
+end
+
+local function short_hash(text)
+    local hash = 0
+    for index = 1, #text do hash = (hash * 131 + text:byte(index)) % 4294967291 end
+    return string.format("%08x", hash)
+end
+
+-- The folder of a pack's AI chats. A name in Chinese leaves nothing but "_"
+-- of itself, and another library folder can hold a pack of the same name: what
+-- the name does not tell apart, a number made of the whole path does.
+local function ai_folder(path)
+    local name = basename(path):gsub("%.json$", "")
+    local folder = sanitize_segment(name)
+    if folder ~= name or folder:match("^%.*$") or dirname(path) ~= PACK_DIR then folder = folder .. "-" .. short_hash(path) end
+    return folder
 end
 
 function Store:new(settings)
@@ -483,12 +512,39 @@ function Store:new(settings)
     end
     local progress = settings:readSetting("progress", {})
     if type(progress) ~= "table" then progress = {} end
-    return setmetatable({
+    local store = setmetatable({
         settings = settings,
         progress = progress,
         -- Packs deleted while a study screen may still show them.
         deleted = {},
     }, self)
+    store:rename_ai_folders()
+    return store
+end
+
+-- Once: chats used to be kept under the bare name. Where two packs shared a
+-- folder nobody can tell whose chats they are, so that one stays as it is.
+function Store:rename_ai_folders()
+    if self.settings:readSetting("ai_folders") == 2 then return end
+    local owners = {}
+    for _, directory in ipairs(PACK_ROOTS) do
+        for _, path in ipairs(list_json_files(directory)) do
+            local before = sanitize_segment((basename(path):gsub("%.json$", "")))
+            owners[before] = owners[before] or {}
+            table.insert(owners[before], path)
+        end
+    end
+    for before, paths in pairs(owners) do
+        local after = ai_folder(paths[1])
+        if #paths == 1 and after ~= before and before ~= "." and before ~= ".." then
+            for _, root in ipairs(self:ai_roots()) do
+                if is_directory(root .. "/" .. before) then
+                    os.rename(root .. "/" .. before, root .. "/" .. after)
+                end
+            end
+        end
+    end
+    self.settings:saveSetting("ai_folders", 2):flush()
 end
 
 function Store.clamp_count(value)
@@ -518,8 +574,12 @@ end
 
 function Store:list()
     self:flush_progress()
+    self:finish_update()
     local result = {}
     local seen = {}
+    -- Its successor is in place, but the file could not be removed yet.
+    local update = self.settings:readSetting("pack_update")
+    if type(update) == "table" and update.moved then seen[update.old] = true end
     for _, directory in ipairs(PACK_ROOTS) do
         for _, path in ipairs(list_json_files(directory)) do
             if not seen[path] then
@@ -559,7 +619,18 @@ end
 -- cards without one, or added to Anki anew, are matched by their text.
 -- Returns { [new card id] = old card } and how many were kept, added, removed.
 local function match_cards(old, new)
-    local function text_of(card) return card.front .. "\0" .. card.back end
+    -- Everything that makes it the same question. Pictures by their names,
+    -- which come from Anki: a question can be nothing but a picture.
+    local function text_of(card)
+        local parts = { card.type, card.front, card.back }
+        for _, field in ipairs({ "options", "correct_indices", "front_images", "back_images" }) do
+            table.insert(parts, "\1" .. field)
+            for _, item in ipairs(type(card[field]) == "table" and card[field] or {}) do
+                table.insert(parts, tostring(type(item) == "table" and item.name or item))
+            end
+        end
+        return table.concat(parts, "\0")
+    end
     local function source_of(card)
         local id = tonumber(card.source_card_id)
         return id and string.format("%.0f", id) or nil
@@ -659,15 +730,25 @@ end
 
 -- Put a newer version of a pack in the place of `old`, with the progress,
 -- stars and AI chats of the cards both have. The new version is complete
--- under its own file name before anything of the old one goes, so a crash
--- never leaves progress on the wrong cards.
+-- under its own file name before anything of the old one goes. "pack_update"
+-- in the settings says how far it got, for finish_update after a crash.
 function Store:replace_pack(old, pack, source_json, matches)
+    -- `list` has just tried to finish the last update.
+    if type(self.settings:readSetting("pack_update")) == "table" then
+        return nil, "the files of the last update cannot be removed"
+    end
     local stem, revision = pack_stem(old._path), 2
     while lfs.attributes(PACK_DIR .. "/" .. stem .. ".r" .. revision .. ".kindle-anki.json", "mode") do
         revision = revision + 1
     end
-    local added, err = self:copy_pack_into_library(pack, source_json, stem .. ".r" .. revision)
-    if not added then return nil, err end
+    local name = stem .. ".r" .. revision
+    local update = { new = PACK_DIR .. "/" .. name .. ".kindle-anki.json", new_media = name .. ".kindle-anki.media" }
+    self.settings:saveSetting("pack_update", update):flush()
+    local added, err = self:copy_pack_into_library(pack, source_json, name)
+    if not added then
+        self:finish_update()
+        return nil, err
+    end
 
     local before, after = self:progress_for(old), {}
     for key, value in pairs(before) do after[key] = value end
@@ -680,22 +761,50 @@ function Store:replace_pack(old, pack, source_json, matches)
     end
     self.progress[pack_key(pack)] = after
     self.progress[pack_key(old)] = nil
-    self:save_progress(true)
-
-    local function ai_name(item) return sanitize_segment(basename(item._path):gsub("%.json$", "")) end
+    self.deleted[pack_key(old)] = { cards = {}, decks = {}, days = {} }
+    update.old, update.old_media, update.moved, update.chats = old._path, old.media_dir, true, {}
     for _, root in ipairs(self:ai_roots()) do
-        local from = root .. "/" .. ai_name(old)
-        for _, path in ipairs(list_json_files(from)) do
+        for _, path in ipairs(list_json_files(root .. "/" .. ai_folder(old._path))) do
             local new_id = new_ids[basename(path):match("^(.*)%.json$")]
             if new_id then
-                ensure_directory(root .. "/" .. ai_name(pack))
-                os.rename(path, root .. "/" .. ai_name(pack) .. "/" .. new_id .. ".json")
+                table.insert(update.chats, { path, root .. "/" .. ai_folder(pack._path) .. "/" .. new_id .. ".json" })
             end
         end
     end
-    self:delete_pack(old)
-    self:flush_progress()
+    -- One write for both: from here on the new version is the one that counts.
+    self.settings:saveSetting("pack_update", update)
+    self:save_progress(true)
+    self:finish_update()
     return pack
+end
+
+-- Bring an update of a pack to its end: to the new version once that has the
+-- progress, else back to the old one.
+function Store:finish_update()
+    local update = self.settings:readSetting("pack_update")
+    if type(update) ~= "table" then return end
+    if update.moved then
+        for _, chat in ipairs(update.chats) do
+            if lfs.attributes(chat[1], "mode") == "file" then
+                ensure_directory(dirname(chat[2]))
+                os.rename(chat[1], chat[2])
+            end
+        end
+        if not self:remove_pack_files(update.old, update.old_media) then return end
+    elseif not self:remove_pack_files(update.new, update.new_media) then
+        return
+    end
+    self.settings:saveSetting("pack_update", false):flush()
+end
+
+-- The JSON first: while it is there, the pack is listed and needs the rest.
+function Store:remove_pack_files(path, media_dir)
+    local removed, err = os.remove(path)
+    if not removed and lfs.attributes(path, "mode") == "file" then return nil, err or "cannot remove " .. path end
+    local media = library_media(path, media_dir)
+    if media then remove_directory(media) end
+    for _, root in ipairs(self:ai_roots()) do remove_directory(root .. "/" .. ai_folder(path)) end
+    return true
 end
 
 function Store:add_pack(pack, source_json, options)
@@ -774,30 +883,19 @@ function Store:delete_pack(pack)
     if not path:lower():match("%.json$") then
         return nil, "pack path is not JSON"
     end
-    os.remove(path)
-    self.deleted[pack_key(pack)] = { cards = {}, decks = {}, days = {} }
-    -- Same single-segment rule as validate_pack, so a media_dir can never
-    -- name the library folder or its parent.
-    local media_dir = pack.media_dir
-    if type(media_dir) == "string" and media_dir ~= "" and media_dir ~= "." and media_dir ~= ".."
-            and not media_dir:find("[/\\]") then
-        local media = dirname(path) .. "/" .. media_dir
-        for _, root in ipairs(PACK_ROOTS) do
-            if under_directory(media, root) then
-                remove_directory(media)
-                break
-            end
-        end
+    -- The progress goes first and at once: after a crash in between, another
+    -- pack of this name must not find it.
+    local key, title = pack_key(pack), pack.title or ""
+    local progress, titled = self.progress[key], self.progress[title]
+    self.progress[key], self.progress[title] = nil, nil
+    self:save_progress(true)
+    local removed, err = self:remove_pack_files(path, pack.media_dir)
+    if not removed then
+        self.progress[key], self.progress[title] = progress, titled
+        self:save_progress(true)
+        return nil, err
     end
-    self.progress[pack_key(pack)] = nil
-    if pack.title then self.progress[pack.title] = nil end
-    self:save_progress()
-    local pack_name = sanitize_segment(path:match("([^/]+)%.json$") or pack.title)
-    if pack_name ~= "" and pack_name ~= "." and pack_name ~= ".." then
-        for _, root in ipairs(self:ai_roots()) do
-            remove_directory(root .. "/" .. pack_name)
-        end
-    end
+    self.deleted[key] = { cards = {}, decks = {}, days = {} }
     return true
 end
 
@@ -1219,9 +1317,7 @@ function Store:ai_roots()
 end
 
 function Store:ai_path(pack, card)
-    local base = pack._path and pack._path:match("([^/]+)%.json$") or pack.title
-    local pack_name = sanitize_segment(base)
-    if pack_name == "." or pack_name == ".." then pack_name = "pack" end
+    local pack_name = ai_folder(pack._path or PACK_DIR .. "/" .. tostring(pack.title))
     local card_name = sanitize_segment(card.id)
     if card_name == "." or card_name == ".." then card_name = "card" end
     for _, root in ipairs(self:ai_roots()) do

@@ -47,7 +47,7 @@ day, and the state in the next reply replaces the device's own.
 | `not_paired` | 401 | unknown token: pair again |
 | `pairing_closed` | 403 | no code is open, it expired, or it was tried wrongly 5 times |
 | `wrong_code` | 403 | code does not match |
-| `other_profile` | 409 | Anki has a different profile open, or was emptied: keep the reviews |
+| `other_profile` | 409 | Anki has a different profile open, or was emptied or replaced: keep the reviews |
 | `anki_busy` | 503 | no profile open, or Anki did not answer in time |
 | `phone_not_ready` | 503 | phone: AnkiDroid is missing, or access to it is not allowed; the app says which |
 | `protocol` | 400 | update the device or the add-on |
@@ -137,7 +137,7 @@ the whole request is refused with the error `full_sync_needed` instead.
 | result | meaning |
 |---|---|
 | `applied` | entered in Anki (or the card suspended there) |
-| `duplicate` | was already entered by an earlier sync |
+| `duplicate` | was already entered by an earlier sync; a review that was refused then gets that result again |
 | `reviewed_elsewhere` | the card was reviewed on another device after this one got it; that review stands |
 | `missing`, `suspended` | the card is deleted or suspended in Anki |
 | `invalid` | unusable entry |
@@ -176,8 +176,8 @@ A deck in the reply to `"full": true`:
 {
   "id": "1766480000000", "name": "Law::Contracts", "all": true, "media": "5c1f…",
   "fields": ["id", "v", "kind", "due", "ivl", "s", "d", "ease", "left", "lapses", "seen", "base", "note", "group", "held"],
-  "cards": [["1766480000123", "a01b2c3d4e", 2, 3, 24, 26.4, 5.1, 2.5, 0, 1, 1764300000, "1764300000123", 0, 0, 0]],
-  "groups": [{"parent": -1, "fsrs": true, "…": "…"}],
+  "cards": [["1766480000123", "a01b2c3d4e-5f6a7b", 2, 3, 24, 26.4, 5.1, 2.5, 0, 1, 1764300000, "1764300000123", 0, 0, 0]],
+  "groups": [{"parent": -1, "deck": "1766480000000", "above": false, "fsrs": true, "…": "…"}],
   "new_ignores_reviews": false, "learn_ahead": 1200, "new_mix": 0
 }
 ```
@@ -189,7 +189,7 @@ cards come last, in the order Anki would introduce them.
 | field | meaning |
 |---|---|
 | `id`, `base` | return both with a review |
-| `v` | changes when the card's content may have changed |
+| `v` | changes when the card's content may have changed: before the `-` with the note, after it with the add-on's converter |
 | `kind` | 0 new, 1 learning, 2 review, 3 relearning |
 | `due` | days from today, below 0 when late; for a card in short steps the epoch second; 0 for a new card |
 | `ivl` | current interval in days |
@@ -204,6 +204,8 @@ cards come last, in the order Anki would introduce them.
 
 `groups` has the options of the deck and each subdeck, and of the decks above
 when their limits count too. `parent` is an index in the same list, -1 for none.
+`deck` is the deck's id. `above` marks a deck above: other decks the device has
+may share it, and then an answer there uses up its limits as well.
 
 - Algorithm: `fsrs`, `w` (always 21 weights, FSRS-6), `retention`, `short_term`,
   `short_with_steps`, and two rules that Anki changed in 26.08: `hard_weakens`
@@ -229,7 +231,9 @@ against answers recorded from Anki.
 ### `POST /v1/cards`
 
 The content of cards of whole decks. Ask for those that are new or have another
-`v` than the copy on the device, the ones needed first in front.
+`v` than the copy on the device, the ones needed first in front. Until the new
+content is here, do not show a card whose note has changed; one where only the
+part of `v` after the `-` differs can still be studied.
 
 `{"protocol": 1, "collection": "9f…", "cards": ["1766480000123"]}`, at most 200
 ids → `{"cards": [ … ]}`. Each has `id` and the fields of a pack card, as above, or

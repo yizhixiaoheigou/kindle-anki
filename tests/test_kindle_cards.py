@@ -435,6 +435,10 @@ class KindlePackTests(unittest.TestCase):
                 names = set(archive.namelist())
             self.assertIn("Kindle Demo.kindle-anki.json", names)
             self.assertTrue(any(name.startswith("Kindle Demo.kindle-anki.media/") for name in names))
+            # The folder keeps an image the deck no longer has; the zip must not.
+            (result["media_dir"] / "earlier.png").write_bytes(b"private")
+            with zipfile.ZipFile(write_kindle_bundle(package, apkg, out)["zip"]) as archive:
+                self.assertEqual(set(archive.namelist()), names)
 
     def test_import_titles_pack_after_largest_deck(self) -> None:
         with tempfile.TemporaryDirectory(prefix="kindle-title-") as temp:

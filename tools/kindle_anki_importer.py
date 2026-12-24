@@ -713,16 +713,28 @@ def _option_label(index: int) -> str:
     return label
 
 
-def _correct_indices(raw: str, options: list[str]) -> list[int]:
+_POSITIONS = re.compile(r"[0-9]+(?:[\s|,，;；/、]+[0-9]+)*")
+
+
+def _correct_indices(raw: str, options: list[str | None], packed: bool = False) -> list[int]:
+    """Which of ``options`` the answer field names. None is an option field
+    left blank: it keeps its place, but nothing refers to it. ``packed``: the
+    options come from one ``||`` field, where numbers are positions."""
+
     value = re.sub(r"<[^>]+>", " ", raw or "").strip()
     upper = value.upper()
+    if packed and _POSITIONS.fullmatch(value):
+        # Before the texts: of 2||4||6||8, answer 2 is the second one, 4.
+        positions = sorted({int(number) - 1 for number in re.findall(r"[0-9]+", value)})
+        if all(0 <= index < len(options) and options[index] is not None for index in positions):
+            return positions
 
     # Some decks encode the answer as the option text (for example ``A,E``)
     # rather than as the option labels.  Check delimited tokens first so that
     # a five-option deck can use values that happen to be letters too.
     option_by_text = {
         re.sub(r"\s+", "", option).casefold(): index
-        for index, option in enumerate(options)
+        for index, option in enumerate(options) if option
     }
     tokens = [token for token in re.split(r"[,，;；/、\s]+", value) if token]
     token_matches = [
@@ -734,7 +746,7 @@ def _correct_indices(raw: str, options: list[str]) -> list[int]:
         return sorted(set(token_matches))
     normalized = re.sub(r"\s+", "", value).casefold()
     for index, option in enumerate(options):
-        if normalized == re.sub(r"\s+", "", option).casefold():
+        if option and normalized == re.sub(r"\s+", "", option).casefold():
             return [index]
 
     # Run-together labels ("ACD") only when short and every letter is an
@@ -743,10 +755,10 @@ def _correct_indices(raw: str, options: list[str]) -> list[int]:
     run_together = (
         re.fullmatch(r"[A-Z]+", condensed) is not None
         and len(condensed) <= len(options)
-        and all(ord(letter) - 65 < len(options) for letter in condensed)
+        and all(ord(letter) - 65 < len(options) and options[ord(letter) - 65] is not None for letter in condensed)
     )
     found: list[int] = []
-    for letter, index in ((chr(65 + i), i) for i in range(len(options))):
+    for letter, index in ((chr(65 + i), i) for i in range(len(options)) if options[i] is not None):
         if re.search(rf"(?:^|[^A-Z]){letter}(?:$|[^A-Z])", upper) or (
             run_together and letter in condensed
         ):
@@ -755,14 +767,16 @@ def _correct_indices(raw: str, options: list[str]) -> list[int]:
         return sorted(set(found))
 
     numbers = [int(number) for number in re.findall(r"\d+", value)]
-    if numbers and all(1 <= number <= len(options) for number in numbers):
+    if numbers and all(1 <= number <= len(options) and options[number - 1] is not None for number in numbers):
         return sorted(set(number - 1 for number in numbers))
     return []
 
 
 def _packed_option_parts(raw: str) -> list[str]:
+    """The options with their places: an empty one counts as well."""
+
     text = re.sub(r"<br\s*/?>", "\n", raw or "", flags=re.I)
-    return [part.strip() for part in re.split(r"\|\|", text) if part.strip()]
+    return [part.strip() for part in re.split(r"\|\|", text)]
 
 
 def _packed_options(raw: str) -> list[str]:
@@ -774,15 +788,17 @@ def _packed_options(raw: str) -> list[str]:
     return options
 
 
+MISSING_IMAGE = "（图片缺失）"
+
+
 def _options_with_images(
     raw_options: list[str], front_images: list[dict[str, Any]], catalog: dict[str, dict[str, Any]]
-) -> tuple[list[str], list[str]]:
-    """Option texts and their HTML; an option's images join the question's images and the
-    option says which ones ("（见图）（图2）"), so an image-only option keeps
-    its place."""
+) -> list[str | None]:
+    """The text of each option: None for a blank field, "" when there is
+    nothing a Kindle can show. An option's images join the question's images
+    and the option says which ones ("（见图）（图2）")."""
 
-    options: list[str] = []
-    sources: list[str] = []
+    options: list[str | None] = []
     for raw in raw_options:
         text = _clean(raw) or ""
         numbers: list[str] = []
@@ -796,17 +812,10 @@ def _options_with_images(
             numbers.append(str(names.index(image["name"]) + 1))
         if numbers:
             text = (text + " " if text else "") + "（图" + "、".join(numbers) + "）"
-        if text:
-            options.append(text)
-            sources.append(raw)
-    return options, sources
-
-
-def _format_choice_answer(raw: str, options: list[str]) -> str:
-    indices = _correct_indices(raw, options)
-    if not indices:
-        return _clean(raw) or ""
-    return "、".join(f"{_option_label(index)}. {options[index]}" for index in indices)
+        elif not text and (_IMAGE_SRC.search(raw) or _IMAGE_SHORTCODE.search(raw)):
+            text = MISSING_IMAGE
+        options.append(text or ("" if _has_media(raw) else None))
+    return options
 
 
 def inspect_apkg(apkg_path: Path) -> dict[str, Any]:
@@ -978,18 +987,24 @@ def convert_card(
         front_images = _image_refs(raw_question, media_catalog)
         back_images = _image_refs(raw_back, media_catalog)
         front = _joined_text(fields, model.front_indexes)
-        if model.packed_options_index is not None:
+        packed = model.packed_options_index is not None
+        if packed:
             raw_options = _packed_option_parts(_field(fields, model.packed_options_index))
         else:
             raw_options = [_extract_field(fields, index) for index in model.option_indexes]
         card_has_media = card_has_media or any(_has_media(raw) for raw in raw_options)
-        options, options_from = _options_with_images(raw_options, front_images, media_catalog)
-        correct_raw = _field(fields, model.correct_index)
-        correct = _correct_indices(correct_raw, options)
+        every_option = _options_with_images(raw_options, front_images, media_catalog)
+        kept = [index for index, option in enumerate(every_option) if option]
+        options = [every_option[index] or "" for index in kept]
+        options_from = [raw_options[index] for index in kept]
+        # The answer counts all options, also those that are left out.
+        correct = _correct_indices(_field(fields, model.correct_index), every_option, packed)
+        readable = all(index in kept for index in correct)
+        correct = [kept.index(index) for index in correct] if readable else []
         back_parts = []
         for index in model.back_indexes:
             if model.correct_index is not None and index == model.correct_index:
-                part = _format_choice_answer(_field(fields, index), options)
+                part = "、".join(f"{_option_label(position)}. {options[position]}" for position in correct)
             else:
                 part = _clean(_field(fields, index))
             if part:
@@ -997,7 +1012,7 @@ def convert_card(
         back = "\n".join(back_parts)
         if not front and not front_images:
             return "empty_front"
-        if len(options) < 2:
+        if len([option for option in options if option != MISSING_IMAGE]) < 2:
             return "not_enough_options"
         if not correct:
             return "unreadable_correct_answer"
@@ -1190,15 +1205,21 @@ def import_apkg(
         temp_dir.cleanup()
 
 
-def extract_media(apkg_path: Path, package: dict[str, Any], target_dir: Path) -> int:
-    """Extract only the image files referenced by the normalized package."""
+def image_names(package: dict[str, Any]) -> set[str]:
+    """The files in the media folder that the pack's cards use."""
 
-    references = {
+    return {
         image["name"]
         for card in package.get("cards", [])
         for field in ("front_images", "back_images")
         for image in card.get(field, [])
     }
+
+
+def extract_media(apkg_path: Path, package: dict[str, Any], target_dir: Path) -> int:
+    """Extract only the image files referenced by the normalized package."""
+
+    references = image_names(package)
     if not references:
         return 0
     catalog = _media_catalog(apkg_path)

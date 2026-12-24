@@ -1274,7 +1274,7 @@
         return catalog[sourceName] || catalog[base];
     }
 
-    function imageRefs(value, catalog) {
+    function imageSources(value) {
         var names = [];
         var match;
         IMAGE_SRC.lastIndex = 0;
@@ -1285,6 +1285,11 @@
         while ((match = IMAGE_SHORTCODE.exec(value)) !== null) {
             names.push(match[1]);
         }
+        return names;
+    }
+
+    function imageRefs(value, catalog) {
+        var names = imageSources(value);
         var result = [];
         var seen = {};
         for (var i = 0; i < names.length; i++) {
@@ -1323,13 +1328,33 @@
         return label;
     }
 
-    function correctIndices(raw, options) {
+    var POSITIONS = /^[0-9]+(?:[\s|,，;；\/、]+[0-9]+)*$/;
+
+    // Which of `options` the answer field names. Null is an option field left
+    // blank: it keeps its place, but nothing refers to it. `packed`: the
+    // options come from one || field, where numbers are positions.
+    // Port of _correct_indices.
+    function correctIndices(raw, options, packed) {
         var value = String(raw == null ? "" : raw).replace(/<[^>]+>/g, " ").trim();
         var upper = value.toUpperCase();
+        function offered(index) {
+            return index >= 0 && index < options.length && options[index] !== null;
+        }
+        if (packed && POSITIONS.test(value)) {
+            // Before the texts: of 2||4||6||8, answer 2 is the second one, 4.
+            var positions = sortedUnique(value.match(/[0-9]+/g).map(function (number) {
+                return parseInt(number, 10) - 1;
+            }));
+            if (positions.every(offered)) {
+                return positions;
+            }
+        }
 
         var optionByText = {};
         for (var o = 0; o < options.length; o++) {
-            optionByText[options[o].replace(/\s+/g, "").toLowerCase()] = o;
+            if (options[o]) {
+                optionByText[options[o].replace(/\s+/g, "").toLowerCase()] = o;
+            }
         }
         var tokens = value.split(/[,，;；/、\s]+/).filter(Boolean);
         var tokenMatches = [];
@@ -1344,7 +1369,7 @@
         }
         var normalized = value.replace(/\s+/g, "").toLowerCase();
         for (var n = 0; n < options.length; n++) {
-            if (normalized === options[n].replace(/\s+/g, "").toLowerCase()) {
+            if (options[n] && normalized === options[n].replace(/\s+/g, "").toLowerCase()) {
                 return [n];
             }
         }
@@ -1354,13 +1379,13 @@
         var condensed = upper.replace(/ /g, "");
         var runTogether = /^[A-Z]+$/.test(condensed) && condensed.length <= options.length &&
             condensed.split("").every(function (letter) {
-                return letter.charCodeAt(0) - 65 < options.length;
+                return offered(letter.charCodeAt(0) - 65);
             });
         var found = [];
         for (var i = 0; i < options.length; i++) {
             var letter = String.fromCharCode(65 + i);
             var bounded = new RegExp("(?:^|[^A-Z])" + letter + "(?:$|[^A-Z])").test(upper);
-            if (bounded || (runTogether && condensed.indexOf(letter) >= 0)) {
+            if (offered(i) && (bounded || (runTogether && condensed.indexOf(letter) >= 0))) {
                 found.push(i);
             }
         }
@@ -1371,8 +1396,7 @@
         var numbers = value.match(/\d+/g);
         if (numbers && numbers.length &&
             numbers.every(function (number) {
-                var parsed = parseInt(number, 10);
-                return parsed >= 1 && parsed <= options.length;
+                return offered(parseInt(number, 10) - 1);
             })) {
             return sortedUnique(numbers.map(function (number) { return parseInt(number, 10) - 1; }));
         }
@@ -1383,10 +1407,10 @@
         return Array.from(new Set(values)).sort(function (a, b) { return a - b; });
     }
 
+    // The options with their places: an empty one counts as well.
     function packedOptionParts(raw) {
         var text = String(raw == null ? "" : raw).replace(/<br\s*\/?>/gi, "\n");
-        return text.split(/\|\|/).map(function (part) { return part.trim(); })
-            .filter(Boolean);
+        return text.split(/\|\|/).map(function (part) { return part.trim(); });
     }
 
     function packedOptions(raw) {
@@ -1401,13 +1425,14 @@
         return options;
     }
 
-    // Option texts; an option's images join the question's images and the
-    // option says which ones ("（见图）（图2）"), so an image-only option keeps
-    // its place. Port of _options_with_images.
+    var MISSING_IMAGE = "（图片缺失）";
+
+    // The text of each option: null for a blank field, "" when there is
+    // nothing a Kindle can show. An option's images join the question's
+    // images and the option says which ones ("（见图）（图2）").
+    // Port of _options_with_images.
     function optionsWithImages(rawOptions, frontImages, catalog) {
-        var options = [];
-        var sources = [];
-        rawOptions.forEach(function (raw) {
+        return rawOptions.map(function (raw) {
             var text = clean(raw) || "";
             var numbers = [];
             imageRefs(raw, catalog).forEach(function (image) {
@@ -1423,23 +1448,11 @@
             });
             if (numbers.length) {
                 text = (text ? text + " " : "") + "（图" + numbers.join("、") + "）";
+            } else if (!text && imageSources(raw).length) {
+                text = MISSING_IMAGE;
             }
-            if (text) {
-                options.push(text);
-                sources.push(raw);
-            }
+            return text || (hasMedia(raw) ? "" : null);
         });
-        return [options, sources];
-    }
-
-    function formatChoiceAnswer(raw, options) {
-        var indices = correctIndices(raw, options);
-        if (!indices.length) {
-            return clean(raw) || "";
-        }
-        return indices.map(function (index) {
-            return optionLabel(index) + ". " + options[index];
-        }).join("、");
     }
 
     var OPTION_LINE_START = /^\s*([A-Z])\s*[\.．、:：]/;
@@ -1833,21 +1846,34 @@
             frontImages = imageRefs(rawFront, mediaCatalog);
             backImages = imageRefs(rawBack, mediaCatalog);
             front = joinedText(fields, model.frontIndexes);
-            var rawOptions = model.packedOptionsIndex !== null
+            var packed = model.packedOptionsIndex !== null;
+            var rawOptions = packed
                 ? packedOptionParts(field(fields, model.packedOptionsIndex))
                 : model.optionIndexes.map(function (index) { return extractField(fields, index); });
             cardHasMedia = cardHasMedia || rawOptions.some(hasMedia);
-            var withImages = optionsWithImages(rawOptions, frontImages, mediaCatalog);
-            var options = withImages[0];
-            optionsFrom = withImages[1];
-            var correctRaw = field(fields, model.correctIndex);
-            var correct = correctIndices(correctRaw, options);
+            var everyOption = optionsWithImages(rawOptions, frontImages, mediaCatalog);
+            var kept = [];
+            everyOption.forEach(function (option, position) {
+                if (option) {
+                    kept.push(position);
+                }
+            });
+            var options = kept.map(function (position) { return everyOption[position]; });
+            optionsFrom = kept.map(function (position) { return rawOptions[position]; });
+            // The answer counts all options, also those that are left out.
+            var correct = correctIndices(field(fields, model.correctIndex), everyOption, packed)
+                .map(function (position) { return kept.indexOf(position); });
+            if (correct.indexOf(-1) >= 0) {
+                correct = [];
+            }
             var backParts = [];
             for (var bi = 0; bi < model.backIndexes.length; bi++) {
                 var index = model.backIndexes[bi];
                 var part;
                 if (model.correctIndex !== null && index === model.correctIndex) {
-                    part = formatChoiceAnswer(field(fields, index), options);
+                    part = correct.map(function (position) {
+                        return optionLabel(position) + ". " + options[position];
+                    }).join("、");
                 } else {
                     part = clean(field(fields, index));
                 }
@@ -1859,7 +1885,7 @@
             if (!front && !frontImages.length) {
                 return "empty_front";
             }
-            if (options.length < 2) {
+            if (options.filter(function (option) { return option !== MISSING_IMAGE; }).length < 2) {
                 return "not_enough_options";
             }
             if (!correct.length) {

@@ -8,7 +8,7 @@ import re
 import zipfile
 from typing import Any
 
-from kindle_anki_importer import extract_media
+from kindle_anki_importer import extract_media, image_names
 from kindle_cards import MEDIA_SUFFIX, PACK_SUFFIX, ZIP_SUFFIX, pack_stem, save_package
 
 _WINDOWS_RESERVED = frozenset(
@@ -54,10 +54,10 @@ def write_kindle_bundle(
     zip_path = output_dir / f"{stem}{ZIP_SUFFIX}"
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.write(json_path, json_path.name)
-        if media_dir.is_dir():
-            for file in sorted(media_dir.iterdir()):
-                if file.is_file():
-                    archive.write(file, f"{media_name}/{file.name}")
+        # The folder may still hold images of an earlier export of this name.
+        for name in sorted(image_names(package)):
+            if (media_dir / name).is_file():
+                archive.write(media_dir / name, f"{media_name}/{name}")
     return {
         "json": json_path,
         "media_dir": media_dir,

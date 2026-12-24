@@ -570,6 +570,32 @@ do
 end
 
 do
+    -- Two library folders can hold a file of the same name.
+    local function ask(request)
+        local client = connect()
+        client:settimeout(5)
+        assert(client:send(request .. " HTTP/1.1\r\nHost: kindle\r\n\r\n"))
+        client:settimeout(0)
+        local head, body = drive(client)
+        client:close()
+        reap()
+        return head, body
+    end
+    table.insert(packs_on_device, { title = "Alpha", cards = { 1 }, _path = upload_dir .. "/demo.json" })
+    table.insert(packs_on_device, { title = "Zulu", cards = { 1 }, _path = upload_dir .. "/old/demo.json" })
+    check("a name two packs share deletes neither", ask("DELETE /api/packs?name=demo.json"):find(" 409 ", 1, true) ~= nil
+        and #store:list() == 2)
+    local _, listing = ask("GET /api/packs")
+    check("the list tells them apart", listing:find("/old/demo.json#Zulu", 1, true) ~= nil)
+    local id = (upload_dir .. "/old/demo.json#Zulu"):gsub("[^%w]", function(char) return string.format("%%%02X", char:byte()) end)
+    check("the one that was meant goes", ask("DELETE /api/packs?name=demo.json&id=" .. id):find("200 OK", 1, true) ~= nil
+        and #store:list() == 1 and store:list()[1].title == "Alpha")
+    check("a stale page deletes nothing", ask("DELETE /api/packs?name=demo.json&id=" .. id):find(" 404 ", 1, true) ~= nil
+        and #store:list() == 1)
+    table.remove(packs_on_device)
+end
+
+do
     -- An upload with a bad name is refused before its body touches disk.
     local client = connect()
     -- Head only: the server must answer from the name alone, without

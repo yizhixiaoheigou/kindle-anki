@@ -99,6 +99,25 @@ The one current hand-off. Rewrite it in place; history goes to
     load balancing, filtered decks.
   - Anki saves each review to disk by itself, 33 ms on the VM. The Kindle waits
     180 seconds and one more per review.
+- On branch `review-project-overview`, not merged yet: fixes for the 15 faults
+  an audit by another model found (GPT 6.3 Astra; each was reproduced
+  first, and each has a test now).
+  - Sync: an emptied collection swallowed reviews when only the deck Default was
+    chosen; pairing with another Anki kept the old decks; a crash during a
+    late review left a wrong due date; a text from before an edit could be
+    graded; subdecks each spent their parent's limit; a learning step near
+    4:00 moved to the next day; a refused review was later reported as entered.
+  - Packs: the browser page could delete another pack of the same file name;
+    image questions were matched by their (empty) text; numbers in `||`
+    options were read as texts, and a missing image moved the answer; a
+    session went on after its pack was deleted; deleting and updating were not
+    safe against a power cut; Chinese pack names shared one AI chat folder; an
+    export contained images of an earlier one; undo copied the whole deck.
+  - `store.lua` renames the AI chat folders of packs once, on the first start.
+    A folder two packs shared stays, unused.
+  - Checked: full suite on the Mac, add-on tests on Anki 26.05 and 26.11,
+    Android build, offline simulations against 26.11, and the deletion during a
+    session in KOReader's Linux build. Not on a real Kindle.
 - Known limit, phone app only: AnkiDroid does not tell other apps a card's
   memory state, so the phone stays on the coming two days, 500 cards per deck.
 - Known limit, phone app only: AnkiDroid takes no date, so in the same trial

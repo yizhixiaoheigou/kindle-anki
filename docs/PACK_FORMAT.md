@@ -13,7 +13,8 @@ at version 1. Filename suffix and JSON `format` are independent. The plugin
 never rewrites existing pack JSON.
 
 `correct_indices` are zero-based. Packed Anki option fields use `||`; answers
-in those fields are 1-based.
+in those fields are 1-based positions, and an empty option counts. An option
+that is an image the export lacks stays in its place as `（图片缺失）`.
 
 `front` and `back` are plain text. A side's text may be empty only when that
 side has images (`front_images` or `back_images`); the plugin only checks

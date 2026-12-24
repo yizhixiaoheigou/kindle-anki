@@ -219,6 +219,8 @@ function AnkiSync:pair(host, code)
         -- Unsent reviews belong to the Anki profile they came from.
         if self:pending_count() > 0 then return nil, "unsent_reviews" end
         config.decks = {}
+        -- Its cards must not be answered into the new one.
+        self:remove_decks()
     end
     config.host, config.token, config.collection = address, reply.token, listing.collection
     self:save_config(config)
@@ -249,16 +251,20 @@ function AnkiSync:list_decks()
     return reply.decks
 end
 
+function AnkiSync:remove_decks()
+    for _, name in ipairs(files_in(self.DIR)) do
+        if self.is_deck_file(name) then os.remove(self.DIR .. "/" .. name) end
+    end
+    self.whole = nil
+    self:card_store():remove()
+    self:clean_media({})
+end
+
 -- Forget the Anki, the downloaded cards, and any reviews not handed back.
 function AnkiSync:disconnect()
     self.settings:delSetting("anki_sync"):flush()
-    for _, name in ipairs(files_in(self.DIR)) do
-        if self.is_deck_file(name) or name == "outbox.jsonl" then
-            os.remove(self.DIR .. "/" .. name)
-        end
-    end
-    self:card_store():remove()
-    self:clean_media({})
+    os.remove(self.DIR .. "/outbox.jsonl")
+    self:remove_decks()
 end
 
 -- ----------------------------------------------------------------------
@@ -283,8 +289,12 @@ end
 
 local function append_line(path, line)
     -- After a line cut short by a crash, start on a fresh one.
-    local contents = read_file(path)
-    local prefix = contents and contents ~= "" and contents:sub(-1) ~= "\n" and "\n" or ""
+    local prefix = ""
+    local before = io.open(path, "rb")
+    if before then
+        if before:seek("end", -1) and before:read(1) ~= "\n" then prefix = "\n" end
+        before:close()
+    end
     local file, err = io.open(path, "ab")
     if not file then return nil, err end
     local ok, write_err = file:write(prefix .. line .. "\n")
@@ -591,7 +601,7 @@ function AnkiSync:fetch_more(progress)
     local ids = {}
     for _, card in ipairs(cards) do
         ids[card.id] = true
-        if not store:has(card.id) then result.skipped = result.skipped + 1 end
+        if not store:usable(card.id, card.v) then result.skipped = result.skipped + 1 end
     end
     store:compact(ids)
     self:clean_media(wanted)
@@ -754,6 +764,7 @@ function AnkiSync:record_review(pack, card, rating, options)
         took = math.floor(options and options.took_ms or 0),
         base = tostring(card.base or "0"),
         snapshot = pack.snapshot,
+        spent = pack.whole and AnkiDeck.spends(pack, tostring(card.anki_id)) or nil,
     }
     local ok, err = append_line(self.DIR .. "/outbox.jsonl", JSON.encode(entry))
     if not ok then return nil, err end
@@ -813,12 +824,8 @@ function AnkiSync:undo_review(pack, card, uid)
 end
 
 function AnkiSync:build_whole_session(pack)
-    local store = self:card_store()
-    -- False for a card no small screen can show, nil for one still to come.
-    return AnkiDeck.session(pack, os.time(), function(id)
-        local item = store.items[id]
-        if item then return not item.skip end
-    end)
+    local store, at = self:card_store(), pack.columns
+    return AnkiDeck.session(pack, os.time(), function(row) return store:usable(row[at.id], row[at.v]) end)
 end
 
 -- The cards to study now, in order, and with them how many more come back
@@ -860,7 +867,7 @@ function AnkiSync:ready_count(pack)
     if not pack.whole then return #pack.cards end
     local store, count = self:card_store(), 0
     for _, row in ipairs(pack.rows) do
-        if store:has(row[pack.columns.id]) then count = count + 1 end
+        if store:usable(row[pack.columns.id], row[pack.columns.v]) then count = count + 1 end
     end
     return count
 end

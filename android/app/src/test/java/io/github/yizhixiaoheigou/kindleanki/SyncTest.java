@@ -125,10 +125,28 @@ public class SyncTest {
         // The deck was deleted, but the card moved elsewhere: the same Anki.
         anki.card(10, 1, Anki.QUEUE_REVIEW, 100);
         assertEquals(1, sync.sync(request, "kindle").getJSONArray("results").length());
-        // Other decks were chosen: the owner knows.
+        // Only that card is gone.
         request = request(1).put("reviews", new JSONArray().put(review("b", 99, 3, 1000, 0)));
         assertEquals("missing", sync.sync(request, "kindle").getJSONArray("results")
                 .getJSONObject(0).getString("result"));
+        // The deck Default is there even when AnkiDroid is empty.
+        anki.cards.clear();
+        request = request(1).put("reviews", new JSONArray().put(review("c", 10, 3, 1000, 0)));
+        try {
+            sync.sync(request, "kindle");
+            fail("not refused");
+        } catch (Refusal refusal) {
+            assertEquals("other_profile", refusal.code);
+        }
+        assertNull(ledger.get("c"));
+    }
+
+    @Test
+    public void aRefusedReviewIsNotReportedAsEnteredLater() throws Exception {
+        anki.card(10, 1, Anki.QUEUE_REVIEW, 100).reps = 5;
+        JSONObject review = review("a", 10, 3, 1000, 4);
+        assertEquals(List.of("a=reviewed_elsewhere"), apply(review));
+        assertEquals(List.of("a=reviewed_elsewhere"), apply(review));
     }
 
     @Test

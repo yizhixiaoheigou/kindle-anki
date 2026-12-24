@@ -38,6 +38,15 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - A failed import leaves nothing half-copied, and says why in plain words.
 - Deleting a pack while it is being studied no longer brings its progress back.
 - Cards you have not touched are no longer written to the settings file.
+- Choice cards with all options in one field: the right answer no longer moves
+  when it is a number that is also an option's text, or when an image of an
+  option is missing. Convert such decks again.
+- Updating a pack no longer takes one image question for another, and survives
+  a power cut half way; so does deleting one.
+- The browser page deletes the pack you tapped even if another has the same file
+  name, and ends a study session that is open on it.
+- Packs with Chinese names no longer share their AI chats.
+- The Python converter's zip no longer contains images of an earlier export.
 - Screens and wording on the Kindle:
   - **Study more** goes on with cards you have not learned; it used to start
     with the ones you had just finished.
