@@ -173,3 +173,5 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   queue.
 - Trying the container on ARM showed that it did not start there: Qt needs a
   newer Debian and four more libraries on ARM.
+- The owner asked for a review of the screens and of what each button leads to
+  (`a05fb76`, `041b8c3`), then approved the merge to Gitea `main`.

@@ -22,11 +22,11 @@ The one current hand-off. Rewrite it in place; history goes to
   2026-10-08; the old packs, progress, and AI settings are in
   `~/kindle-anki-backups/kindle-data-before-reset-20261008.tar` on the Mac.
   Its KOReader SSH server autostarts (key only) and remote restart is on.
-- Anki sync v1 (approved by the owner 2026-12-23) is on Gitea `main`
-  (`1e96157`), not on GitHub and not released: the add-on in `anki-addon/`,
+- Since 2026-12-23 Gitea `main` also has the following, approved by the owner.
+  None of it is on GitHub or released.
+- Anki sync v1 (`1e96157`): the add-on in `anki-addon/`,
   `ankisync.lua` in the plugin, protocol in [SYNC_PROTOCOL.md](SYNC_PROTOCOL.md).
-- On branch `review-project-overview`, waiting for the owner's go-ahead to
-  merge:
+- Built after v1:
   - safer pack imports and readable errors; a new Anki address without
     pairing again;
   - **Undo rating**; updating a pack keeps the progress of its cards; both
@@ -70,7 +70,7 @@ The one current hand-off. Rewrite it in place; history goes to
 
 ## Next
 
-1. Each step needs the owner's go-ahead: merge the branch; install the plugin
+1. Each step needs the owner's go-ahead: install the plugin
    on the Kindle; try one way to sync on real devices (the phone app, or the
    owner's Anki backed up as `.colpkg` and `anki-server/` on the NAS: fnOS,
    x86-64; the owner logs in to AnkiWeb themselves).
