@@ -52,6 +52,8 @@ ZH = {
     "The sync service is not running: {}": "同步服务没有启动：{}",
     "Pair a new device": "配对新设备",
     "Pairing code (10 minutes, one device): {}": "配对码（10 分钟内有效，只能用一次）：{}",
+    "The pairing code no longer works. Click Pair a new device for a new one.":
+        "配对码已经失效。请点「配对新设备」换一个新的。",
     "Paired. The Kindle now asks which decks to fetch.": "配对成功。接下来在 Kindle 上选要取的牌组。",
     "Remove selected device": "移除选中的设备",
     "Remove {}? It cannot sync again until you pair it again.": "移除「{}」吗？移除后它不能再同步，除非重新配对。",
@@ -294,11 +296,16 @@ class SyncDialog(QDialog):
             f"<b style='font-size:20pt'>{code}</b>"))
 
     def _refresh(self) -> None:
+        # Asked before the devices: pairing uses the code up.
+        expired = self.waiting and self.controller.devices.open_code() is None
         devices = self.controller.devices.list()
         keys = [key for key, _device in devices]
         if self.waiting and set(keys) - set(self.shown or []):
             self.waiting = False
             self.code.setText(tr("Paired. The Kindle now asks which decks to fetch."))
+        elif expired:
+            self.waiting = False
+            self.code.setText(tr("The pairing code no longer works. Click Pair a new device for a new one."))
         if keys == self.shown:
             return
         self.shown = keys

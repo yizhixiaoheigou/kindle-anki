@@ -533,6 +533,18 @@ class WebConverterConformance(unittest.TestCase):
             )
         self.assertEqual(python_package["report"]["imported_cards"], 6)
 
+    def test_cloze_markup_in_an_ordinary_note_matches_python(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="kindle-web-braces-") as temp:
+            apkg = Path(temp) / "braces.apkg"
+            _write_apkg(
+                apkg, {"1": _model(1, "Basic", ["Front", "Back"])},
+                {"1": {"id": 1, "name": "Deck"}},
+                [(100, 1, "", "首都是 {{c1::巴黎}}\x1f{{cloze:Text}} 是模板写法")], [(200, 100, 1)])
+            python_pack, _zip, node_pack, _zip = _convert_both(apkg, Path(temp))
+        self.assertEqual(python_pack["cards"], node_pack["cards"])
+        card, = python_pack["cards"]
+        self.assertEqual((card["front"], card["back"]), ("首都是 {{c1::巴黎}}", "{{cloze:Text}} 是模板写法"))
+
     def test_all_skipped_error_matches_python(self) -> None:
         with tempfile.TemporaryDirectory(prefix="kindle-web-skipped-") as temp:
             apkg = Path(temp) / "io.apkg"

@@ -2111,7 +2111,13 @@ function KindleAnki:ask_login(own_server, typed)
                 local entered = dialog:getFields()
                 local server = own_server and table.remove(entered, 1):match("^%s*(.-)%s*$") or nil
                 local user, password = entered[1]:match("^%s*(.-)%s*$"), entered[2]
-                if user == "" or password == "" or server == "" then return end
+                local missing = server == "" and _("Fill in the address of the sync server.")
+                    or (user == "" or password == "") and _("Fill in the name and the password.")
+                if missing then
+                    -- The form stays as it is below.
+                    UIManager:show(InfoMessage:new{text = missing})
+                    return
+                end
                 close_widget(dialog)
                 self:when_connected(function() self:log_in(server, user, password) end)
             end },

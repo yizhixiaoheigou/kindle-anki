@@ -57,6 +57,11 @@ class Devices:
             self._expires, self._wrong = time.monotonic() + CODE_LIFETIME, 0
             return self._code
 
+    def open_code(self) -> str | None:
+        """The code that a device can pair with now, if there is one."""
+        with self._lock:
+            return self._code if time.monotonic() <= self._expires else None
+
     def pair(self, code: str, name: str) -> str:
         with self._lock:
             if self._code is None or time.monotonic() > self._expires:

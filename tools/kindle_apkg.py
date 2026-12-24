@@ -248,7 +248,7 @@ class _TextExtractor(HTMLParser):
 
 
 _UNSUPPORTED_MARKUP = re.compile(
-    r"<\s*(?:script|style|math|canvas)\b|\{\{\s*cloze\s*:|\{\{\s*c\d+\s*::",
+    r"<\s*(?:script|style|math|canvas)\b",
     re.IGNORECASE,
 )
 
@@ -351,7 +351,8 @@ def _extract_field(fields: list[str], index: int) -> str:
 
 
 def _card_text(value: str) -> tuple[str | None, str | None]:
-    """Plain text for a field. Images are extracted separately; cloze is skipped."""
+    """Plain text for a field. Images are extracted separately. Cloze markup is
+    rendered before this in cloze notes; in others Anki shows it as it is."""
 
     if _UNSUPPORTED_MARKUP.search(value):
         return None, "unsupported_markup"

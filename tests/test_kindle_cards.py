@@ -823,12 +823,11 @@ class KindlePackTests(unittest.TestCase):
                 archive.writestr("media", json.dumps({"0": "question.jpg"}))
                 archive.writestr("0", b"test-image")
             package = import_apkg(apkg)
-        self.assertEqual(package["report"]["imported_cards"], 1)
-        self.assertEqual(package["report"]["skipped_cards"], 1)
-        self.assertEqual(len(package["cards"]), 1)
+        self.assertEqual(package["report"]["imported_cards"], 2)
         self.assertIn("See the figure", package["cards"][0]["front"])
         self.assertEqual(package["cards"][0]["front_images"][0]["name"], "question.jpg")
-        self.assertNotIn("Paris", package["cards"][0]["front"])
+        # Not a cloze note: Anki shows the braces as they are, and so do we.
+        self.assertEqual(package["cards"][1]["front"], "The capital is {{c1::Paris}}")
 
 
 class SafeStemTests(unittest.TestCase):

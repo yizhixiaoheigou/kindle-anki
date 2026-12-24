@@ -285,14 +285,12 @@ The one current hand-off. Rewrite it in place; history goes to
 
 - The browser page was redrawn on 2026-12-24 (one note type open at a time,
   labels beside fields, the send button always in reach). Tried in Chrome
-  against KOReader on Linux; not on the owner's Kindle or a phone yet. The
-  UX review it came from was not finished. Seen and left, the first two in the
-  code only:
-  - on the Kindle, **Log in** with an empty name or password does nothing and
-    says nothing (`ask_login`);
-  - the add-on's window keeps showing a pairing code after its 10 minutes;
-  - a Basic note with cloze markup in a field is skipped as "empty front",
-    though the preview shows it (`_card_text` in `kindle_apkg.py`).
+  against KOReader on Linux; on the owner's Kindle since that day, not used
+  there by hand yet. The UX review it came from was not finished: the Kindle's
+  screens, the add-on's window and the phone app were read, not walked through.
+- Cloze markup in an ordinary note is kept as it is, as Anki does, instead of
+  dropping the card. `kindle-engine` has `convert.js` built in: the program on
+  a Kindle does this only after it is built and installed again.
 - Left from the 0.2.0 review. Converter:
   - default fields from the card templates (front = question side);
   - furigana shown raw; of LaTeX, `\ce{}` (chemistry) without lowered digits;

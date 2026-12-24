@@ -836,6 +836,17 @@ class WindowTests(AddonTestCase):
             call(hooks.addons_dialog_will_delete_addons, None, ["other", "1234"])
             self.assertIsNone(controller.ledger)
 
+    def test_a_code_that_no_longer_works_leaves_the_window(self) -> None:
+        devices = Devices(self.dir / "devices.json")
+        code = devices.new_code()
+        self.assertEqual(devices.open_code(), code)
+        with mock.patch("kindle_anki_sync.server.time.monotonic", return_value=time.monotonic() + 601):
+            self.assertIsNone(devices.open_code())
+        for _ in range(5):
+            with self.assertRaises(ServiceError):
+                devices.pair("x", "Kindle")
+        self.assertIsNone(devices.open_code())
+
 
 class AndroidCardsTests(AddonTestCase):
     """The Android app turns cards into Kindle cards with JavaScript; the

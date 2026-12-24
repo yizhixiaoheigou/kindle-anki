@@ -1351,8 +1351,13 @@ do
     engine.installed = true
     plugin:ask_login(false)
     check("direct: the form asks for a name and a password only", #last().fields == 2 and last().fields[2].text_type == "password")
+    local form = last()
+    MultiInputDialog.fields_typed = { " me@example.com ", "" }
+    button(form, "Log in").callback()
+    check("direct: an empty password is said, not passed over", last().text == "Fill in the name and the password."
+        and log.login == nil)
     MultiInputDialog.fields_typed = { " me@example.com ", "wrong" }
-    button(last(), "Log in").callback()
+    button(form, "Log in").callback()
     check("direct: a wrong password", last().text:find("did not accept", 1, true) ~= nil and not engine.running and not log.paired)
     last().dismiss_callback()
     check("direct: the name is still there, the password is not", last().fields[1].text == "me@example.com" and last().fields[2].text == "")
@@ -1386,10 +1391,15 @@ do
     engine.broken = nil
     plugin:open_anki_sync()
     check("direct: the menu says which account", last().title:find("AnkiWeb · me@example.com", 1, true) ~= nil)
-    MultiInputDialog.fields_typed = { "192.168.1.5:8080", "me", "right" }
     plugin:ask_login(true)
     check("direct: a server of one's own is asked for, too", #last().fields == 3)
-    button(last(), "Log in").callback()
+    form, log.login = last(), nil
+    MultiInputDialog.fields_typed = { "", "me", "right" }
+    button(form, "Log in").callback()
+    check("direct: and its address, when it is missing", last().text == "Fill in the address of the sync server."
+        and log.login == nil)
+    MultiInputDialog.fields_typed = { "192.168.1.5:8080", "me", "right" }
+    button(form, "Log in").callback()
     check("direct: and used", log.login[3] == "192.168.1.5:8080" and log.login[4] == "me")
     MultiInputDialog.fields_typed = { "https://sync.AnkiWeb.net/", "me", "right" }
     log.login = nil

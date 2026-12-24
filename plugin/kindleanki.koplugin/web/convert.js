@@ -1375,7 +1375,7 @@
         return compact.join("\n").trim();
     }
 
-    var UNSUPPORTED_MARKUP = /<\s*(?:script|style|math|canvas)\b|\{\{\s*cloze\s*:|\{\{\s*c\d+\s*::/i;
+    var UNSUPPORTED_MARKUP = /<\s*(?:script|style|math|canvas)\b/i;
     var MEDIA_MARKUP = /<\s*(?:img|audio|video|iframe|object|embed|svg)\b[^>]*>/gi;
     var MEDIA_SHORTCODE = /\[(?:sound|ankiimage):[^\]]*\]?/gi;
     // Non-global copies for .test(), whose g-flag siblings carry lastIndex.
