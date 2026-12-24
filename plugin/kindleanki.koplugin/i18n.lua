@@ -269,6 +269,7 @@ local catalogs = {
         ["%d images did not arrive; sync again to retry."] = "%d 张图片没有取到，再同步一次会重试。",
         ["Anki is not logged in to AnkiWeb, so your phone will not see these reviews yet."] = "Anki 还没登录 AnkiWeb，手机暂时看不到这些成绩。",
         ["Anki needs you to click Sync there once and choose which side to keep. Until then your phone will not be up to date."] = "需要你在 Anki 里点一次「同步」，选择保留哪一边。在那之前手机上不是最新的。",
+        ["Anki has to sync with AnkiWeb by hand first: click Sync in Anki and choose which side to keep, then sync here again. Your reviews are still on this Kindle."] = "Anki 要先手动同步一次：请在 Anki 里点「同步」，选择保留哪一边，然后再回来同步。成绩都还在 Kindle 上，没有丢。",
         ["Anki could not reach AnkiWeb. Your phone will be up to date after Anki's next sync."] = "Anki 这次没连上 AnkiWeb。等 Anki 下次同步后，手机才是最新的。",
         ["Your phone is up to date. Other devices follow when AnkiDroid next syncs."] = "手机已是最新。AnkiDroid 下次同步后，其他设备也会更新。",
         ["%d reviews have not been sent to Anki and will be lost."] = "还有 %d 条成绩没交给 Anki，断开后会丢失。",

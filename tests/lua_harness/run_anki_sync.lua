@@ -114,6 +114,16 @@ if not host then
     local entries = sync:outbox()
     sync:remove_answered({ { uid = entries[1].uid }, { uid = entries[3].uid } })
     local left = sync:outbox()
+    -- The deck a sync brings while a review is still waiting: the card stays away.
+    local again = { id = "7", name = "Exam", snapshot = "s2", day_end = os.time() + 3600, synced = os.time(), cards = {
+        { id = left[1].card, base = "0", day = 0, due_at = 0, type = "short_answer", front = "q", back = "a" },
+        { id = "999", base = "0", day = 0, due_at = 0, type = "short_answer", front = "q", back = "a" },
+    } }
+    local first_deck = read(AnkiSync.DIR .. "/deck-7.json")
+    write(AnkiSync.DIR .. "/deck-7.json", JSON.encode(again))
+    local session = sync:build_session(sync:list()[1])
+    check("a card whose review is still waiting is not shown again", #session == 1 and session[1].anki_id == "999")
+    write(AnkiSync.DIR .. "/deck-7.json", first_deck)
     check("only answered reviews leave the outbox", #left == 2 and left[1].uid == entries[2].uid and left[2].uid == entries[4].uid)
 
     settings.data.anki_sync = { host = "127.0.0.1:1", token = "t", collection = "c", decks = { "7" } }

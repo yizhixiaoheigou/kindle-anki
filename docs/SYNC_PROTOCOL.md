@@ -44,6 +44,7 @@ which button was pressed.
 | `bad_request`, `too_large` | 4xx | unusable request |
 | `not_found` | 404 | unknown address or image |
 | `failed` | 500 | unexpected error in Anki |
+| `full_sync_needed` | 409 | the owner must click Sync in Anki and choose a side first; nothing was entered, because choosing AnkiWeb's side would discard it |
 
 ## Requests
 
@@ -110,10 +111,11 @@ more: allow 180 seconds of silence.
 ```
 
 `ankiweb`: `ok`; `off` (Anki is not logged in); `failed` (offline, or AnkiWeb
-refused); `full_sync_needed` (the owner must click Sync in Anki and choose a
-side); `later` (phone: AnkiDroid holds the reviews and passes them on at its
-next own sync). The reviews are in Anki in all five cases; only the other
-devices have to wait.
+refused); `later` (phone: AnkiDroid holds the reviews and passes them on at its
+next own sync). `full_sync_needed` here means that AnkiWeb asked for it only
+after the reviews were entered. In all these cases the reviews are in Anki; only
+the other devices have to wait. When AnkiWeb asks for a full sync at the start,
+the whole request is refused with the error `full_sync_needed` instead.
 
 `results` has one entry per review:
 
@@ -127,7 +129,8 @@ devices have to wait.
 
 Every one of these is final. **Drop a review only when its `uid` is in
 `results`.** A review Anki failed on is left out of `results`. In that case, and
-after any error or a lost reply, keep it and send it again.
+after any error or a lost reply, keep it and send it again. Do not show the card
+until then, even if the new decks contain it: it would be counted twice.
 
 `now` and `day_end` (the end of Anki's current study day) are epoch seconds.
 

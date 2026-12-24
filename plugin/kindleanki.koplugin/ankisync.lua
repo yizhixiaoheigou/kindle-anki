@@ -401,7 +401,13 @@ function AnkiSync:load_deck(name)
     if not self.validate(pack) then return nil end
     pack.states = {}
     for _, entry in ipairs(self:outbox()) do
-        if entry.snapshot == pack.snapshot then self:replay(pack, entry) end
+        if entry.snapshot == pack.snapshot then
+            self:replay(pack, entry)
+        else
+            -- Answered before the last sync, but Anki could not take it yet.
+            -- It is sent again; showing the card now would count it twice.
+            pack.states[tostring(entry.card)] = { count = 1 }
+        end
     end
     return pack
 end

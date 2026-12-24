@@ -55,6 +55,19 @@ The one current hand-off. Rewrite it in place; history goes to
     Intel and in an ARM virtual machine on the Mac. It used
     the host's network, because published ports do not work for any container
     on that VM.
+- Late reviews checked 2026-12-23 with a shifted clock (libfaketime): the same
+  answers given daily in Anki, or on the Kindle and synced on day 3, leave the
+  same intervals, due dates and history, with SM-2 and FSRS. That found three
+  faults, fixed on branch `review-project-overview`, not merged yet: a card
+  buried in Anki got too long an interval, late reviews buried cards today, and
+  reviews were entered although AnkiWeb asked for a full sync, where choosing
+  "Download" loses them. A review Anki could not take yet no longer brings its
+  card back on the Kindle.
+- Known limit, phone app only: AnkiDroid takes no date, so in the same trial
+  about three in four cards came due later than they should, by 2 days in the
+  median and 8 at most. Sync daily there.
+- Known limit: a card learned offline that Anki wants back the next day shows
+  up on the Kindle only after a sync.
 - Known limit: with every card in the deck Default and AnkiDroid's study
   screen open during a sync, AnkiDroid can still refuse. The app stops after
   two cards; the reviews stay on the Kindle until the next sync.

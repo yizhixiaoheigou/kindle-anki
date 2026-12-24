@@ -1771,6 +1771,7 @@ function KindleAnki:sync_error_text(err, detail)
         not_paired = _("Anki no longer knows this Kindle. Connect again."),
         other_profile = _("Anki now holds other cards than this Kindle got. On a computer, switch back to the right user; on a phone, let AnkiDroid sync first. If you started anew, choose your decks again."),
         anki_busy = _("Anki is busy. Try again in a moment."),
+        full_sync_needed = _("Anki has to sync with AnkiWeb by hand first: click Sync in Anki and choose which side to keep, then sync here again. Your reviews are still on this Kindle."),
         phone_not_ready = _("AnkiDroid did not answer. Open Kindle Anki on the phone and see what it asks for."),
         protocol = _("Update Kindle Anki on this Kindle and the add-on in Anki to the same version."),
         unsent_reviews = _("This Kindle still has reviews for another Anki user. Sync those first."),

@@ -43,6 +43,10 @@ QUEUE_NEW = 0
 QUEUE_LEARNING = 1  # due is an epoch second
 QUEUE_REVIEW = 2  # due is a day number
 QUEUE_DAY_LEARNING = 3  # due is a day number
+QUEUE_SIBLING_BURIED = -2
+# A buried card keeps its due but not its queue, so tell the two kinds of due
+# apart the way Anki does: a day number is never this large.
+FIRST_EPOCH_DUE = 1_000_000_000
 
 RATINGS = {1: CardAnswer.AGAIN, 2: CardAnswer.HARD, 3: CardAnswer.GOOD, 4: CardAnswer.EASY}
 
@@ -216,6 +220,10 @@ class Engine:
         results = []
         late: dict[int, list[int]] = {}
         failed: set[int] = set()
+        if entries:
+            # On the first look of a day Anki brings back what was buried. Have
+            # it do so now, not after today's reviews have buried cards.
+            self.col.sched.deck_due_tree()
         for entry in entries:
             uid = str(entry.get("uid") or "")
             if not uid:
@@ -294,8 +302,9 @@ class Engine:
         was_review = card.queue == QUEUE_REVIEW
         # Older Anki (25.02, for one) has no last_review_time.
         original_due, original_seen = card.due, getattr(card, "last_review_time", None)
+        siblings = self._siblings(card, buried=False) if late_days else set()
         if shift and not was_new:
-            if card.queue in (QUEUE_REVIEW, QUEUE_DAY_LEARNING):
+            if card.type != 0 and card.due < FIRST_EPOCH_DUE:
                 card.due += shift
             if original_seen:
                 card.last_review_time = min(int(now), original_seen + shift * DAY)
@@ -328,11 +337,23 @@ class Engine:
         elif shift and card.queue in (QUEUE_REVIEW, QUEUE_DAY_LEARNING):
             card.due -= shift
             col.update_card(card)
+        if siblings:
+            # Answering buried the note's other cards for today. That belonged
+            # to the day of the review and has passed.
+            hidden = siblings & self._siblings(card, buried=True)
+            if hidden:
+                col.sched.unbury_cards(sorted(hidden))
         if late_days and (was_new or was_review):
             counts = late.setdefault(card.odid or card.did, [0, 0])
             counts[0] += was_new
             counts[1] += was_review
         return "applied", revlog_id
+
+    def _siblings(self, card: Any, buried: bool) -> set[int]:
+        return set(self.col.db.list(
+            f"select id from cards where nid = ? and id != ? and queue {'=' if buried else '!='} ?",
+            card.nid, card.id, QUEUE_SIBLING_BURIED,
+        ))
 
     def _days_ago(self, when: float) -> int:
         day_start = self.col.sched.day_cutoff - DAY

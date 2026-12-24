@@ -32,7 +32,7 @@ except ImportError:
 REQUIRE_ANKI = os.environ.get("KINDLE_ANKI_REQUIRE_ANKI") == "1"
 if Collection is not None:
     from kindle_anki_sync import engine as addon
-    from kindle_anki_sync.server import Devices, SyncServer
+    from kindle_anki_sync.server import Devices, ServiceError, SyncServer
     from kindle_anki_sync.service import Service
 
 LUA = shutil.which("lua") or shutil.which("luajit")
@@ -136,6 +136,32 @@ class ReviewTests(AddonTestCase):
                     if fsrs:
                         self.assertAlmostEqual(
                             delayed.memory_state.stability, on_time.memory_state.stability, places=2)
+
+    def bury_siblings(self) -> None:
+        config = self.col.decks.config_dict_for_deck_id(self.deck)
+        config["new"]["bury"] = config["rev"]["bury"] = True
+        self.col.decks.update_config(config)
+
+    def test_late_review_of_a_card_buried_today(self) -> None:
+        card_id, = self.add()
+        self.mature(card_id, due=-10)
+        self.col.sched.deck_due_tree()
+        self.col.sched.bury_cards([card_id], manual=False)
+        self.assertEqual(self.apply(self.review(card_id, ago=10 * DAY)), ["applied"])
+        card = self.col.get_card(card_id)
+        # 10 days times 2.5, and Anki's random spread. Counted as 10 days
+        # overdue it would be 37.
+        self.assertTrue(21 <= card.ivl <= 29, card.ivl)
+        self.assertEqual(card.due, self.col.sched.today - 10 + card.ivl)
+
+    def test_late_reviews_do_not_bury_today(self) -> None:
+        self.bury_siblings()
+        for ago, hidden in ((2 * DAY, False), (5, True)):
+            one, two = self.add(f"q{ago}", model="Basic (and reversed card)")
+            self.mature(one, due=-2)
+            self.mature(two)
+            self.assertEqual(self.apply(self.review(one, ago=ago)), ["applied"])
+            self.assertEqual(self.col.get_card(two).queue, -2 if hidden else 2)
 
     def test_late_new_cards_do_not_use_up_todays_quota(self) -> None:
         cards = [self.add(f"q{i}")[0] for i in range(30)]
@@ -478,6 +504,16 @@ class ServerTests(AddonTestCase):
                                                "reviews": [self.review(1)], "decks": []}, token)
         self.assertEqual((status, reply["error"]), (409, "other_profile"))
         self.assertIsNone(self.engine.ledger.result("x"))
+
+    def test_reviews_wait_while_anki_has_to_choose_a_side(self) -> None:
+        # Choosing "Download" then would throw away what was just entered.
+        card_id, = self.add()
+        self.mature(card_id)
+        service = Service(lambda task: task(self.engine), lambda media: "full_sync_needed", lambda: "me")
+        with self.assertRaises(ServiceError) as caught:
+            service.sync({"reviews": [self.review(card_id)], "decks": [str(self.deck)]})
+        self.assertEqual((caught.exception.status, caught.exception.code), (409, "full_sync_needed"))
+        self.assertEqual(self.col.db.scalar("select count() from revlog"), 0)
 
     def test_an_emptied_collection_never_swallows_reviews(self) -> None:
         token = self.pair()

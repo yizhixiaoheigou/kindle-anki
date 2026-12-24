@@ -55,6 +55,10 @@ class Service:
             raise ServiceError(409, "other_profile", "Anki has a different profile open")
 
         ankiweb = self._ankiweb(True)
+        if ankiweb == "full_sync_needed":
+            # The owner has to choose a side in Anki. "Download" would throw
+            # away reviews entered now, so they wait on the device.
+            raise ServiceError(409, "full_sync_needed", "Anki must sync with AnkiWeb by hand first")
         if reviews and deck_ids and self._run(lambda engine: engine.foreign(deck_ids, reviews)):
             raise ServiceError(409, "other_profile", "Anki has none of this device's decks and cards")
         results = self._run(lambda engine: engine.apply_reviews(reviews, device)) if reviews else []
