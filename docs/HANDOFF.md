@@ -43,7 +43,7 @@ The one current hand-off. Rewrite it in place; history goes to
     raised and lowered text. All 1,026 of theirs are understood; a few of their
     cards lost the `\(` in Anki itself and stay as they are.
   - The faster engine and the formulas are on Gitea `main` (`8db0190`) and on the
-    Kindle since 2026-12-24; no sync was run there with them yet.
+    Kindle since 2026-12-24.
   - Measured on it: a synced deck of 10,000 cards opens in 0.12 s and takes 20
     ratings in under 0.1 s. Two imported packs with 8,361 cards took 5 s to list
     and 5.4 s for each save of the progress; now 0.3 s and 0.02 s, with
@@ -194,6 +194,11 @@ The one current hand-off. Rewrite it in place; history goes to
     limited; `convert.js` knows all of HTML's named characters.
   - Typed answers are compared in `typedanswer.lua`, brackets included.
   - The changed conversion makes every synced card come once more.
+  - Checked: full suite on the Mac, add-on tests on Anki 26.11, 17 engine tests, a
+    folder of the engine before continued by the new one, the offline page in
+    real Chrome. Engine and plugin are on the owner's Kindle since 2026-12-24
+    (files verified, KOReader restarted without errors); no sync was run there
+    with them yet.
 - Known limit, phone app only: AnkiDroid does not tell other apps a card's
   memory state, so the phone stays on the coming two days, 500 cards per deck.
 - Known limit, phone app only: AnkiDroid takes no date, so in the same trial
