@@ -63,8 +63,8 @@ The one current hand-off. Rewrite it in place; history goes to
   reviews were entered although AnkiWeb asked for a full sync, where choosing
   "Download" loses them. A review Anki could not take yet no longer brings its
   card back on the Kindle.
-- On the branch, waiting for the owner's OK to merge: what they picked from a
-  list of improvements. (1) Raised, lowered and emphasised text, as
+- Merged to Gitea `main` 2026-12-23 with the owner's OK: what they picked from
+  a list of improvements. (1) Raised, lowered and emphasised text, as
   `front_marks`/`back_marks` in packs and synced cards. (2) FSRS for imported
   packs, a missed card again in the same round, reviews shuffled by the day.
   (3) Text size and "Never show this card again" (`action: "suspend"` in the
