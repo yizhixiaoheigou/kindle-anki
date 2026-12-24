@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import Future
+import errno
 import os
 from pathlib import Path
 import sys
@@ -50,11 +51,17 @@ ZH = {
     "If Windows asks whether Anki may use the network, allow it, or the Kindle cannot connect.":
         "Windows 询问是否允许 Anki 使用网络时，请点「允许」，否则 Kindle 连不上。",
     "The sync service is not running: {}": "同步服务没有启动：{}",
+    "The Kindle cannot sync now: another program on this computer uses port {}. Often it is a second Anki. "
+    "Close it, then restart Anki. If that does not help, choose another port: Tools → Add-ons → Kindle Anki Sync → Config.":
+        "Kindle 现在不能同步：这台电脑上的另一个程序占用了端口 {}，多半是又开了一个 Anki。"
+        "请把它关掉，再重新打开 Anki。如果还不行，就换一个端口：工具 → 插件 → Kindle Anki Sync → 配置。",
+    "last sync {}": "上次同步 {}",
+    "paired {}": "配对于 {}",
     "Pair a new device": "配对新设备",
     "Pairing code (10 minutes, one device): {}": "配对码（10 分钟内有效，只能用一次）：{}",
     "The pairing code no longer works. Click Pair a new device for a new one.":
         "配对码已经失效。请点「配对新设备」换一个新的。",
-    "Paired. The Kindle now asks which decks to fetch.": "配对成功。接下来在 Kindle 上选要取的牌组。",
+    "Paired. Now choose the decks to fetch, on the Kindle or on the web page where you typed the code.": "配对成功。接下来选要取的牌组：在 Kindle 上，或在你填配对码的网页上。",
     "Remove selected device": "移除选中的设备",
     "Remove {}? It cannot sync again until you pair it again.": "移除「{}」吗？移除后它不能再同步，除非重新配对。",
     "Paired devices": "已配对的设备",
@@ -195,7 +202,7 @@ class Controller:
             self.server.start()
             self.error = ""
         except (OSError, ValueError, OverflowError) as error:
-            self.server, self.error = None, str(error)
+            self.server, self.error = None, start_problem(error, config.get("port") or DEFAULT_PORT)
 
     def close(self) -> None:
         self.engine = None
@@ -227,10 +234,21 @@ class _RefreshingService(Service):
         return reply
 
 
+def start_problem(error: Exception, port: Any) -> str:
+    # Windows reports a port it keeps for itself as a missing permission.
+    if isinstance(error, OSError) and error.errno in (errno.EADDRINUSE, errno.EACCES):
+        return tr(
+            "The Kindle cannot sync now: another program on this computer uses port {}. Often it is a second Anki. "
+            "Close it, then restart Anki. If that does not help, choose another port: "
+            "Tools → Add-ons → Kindle Anki Sync → Config.").format(port)
+    return tr("The sync service is not running: {}").format(error)
+
+
 def device_label(device: dict[str, Any]) -> str:
-    # Every Kindle is called Kindle; the date tells two of them apart.
-    paired = time.strftime("%Y-%m-%d %H:%M", time.localtime(int(device.get("paired") or 0)))
-    return f"{device.get('name') or 'Kindle'} · {paired}"
+    # Two Kindles can have the same name; the one in use synced last.
+    synced = int(device.get("synced") or 0)
+    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(synced or int(device.get("paired") or 0)))
+    return f"{device.get('name') or 'Kindle'} · {tr('last sync {}' if synced else 'paired {}').format(when)}"
 
 
 class SyncDialog(QDialog):
@@ -241,7 +259,9 @@ class SyncDialog(QDialog):
         self.setMinimumWidth(460)
         layout = QVBoxLayout(self)
         if controller.server is None:
-            layout.addWidget(QLabel(tr("The sync service is not running: {}").format(controller.error)))
+            problem = QLabel(controller.error)
+            problem.setWordWrap(True)
+            layout.addWidget(problem)
         else:
             from kindle_pack_server import lan_ip
 
@@ -279,7 +299,7 @@ class SyncDialog(QDialog):
         qconnect(self.remove.clicked, self._remove)
         layout.addWidget(self.remove)
         qconnect(self.list.itemSelectionChanged, self._selected)
-        self.shown: list[str] | None = None
+        self.shown: list[tuple[str, str]] | None = None
         self.waiting = False
         self._refresh()
         # The Kindle pairs over the network while this window is open.
@@ -299,21 +319,24 @@ class SyncDialog(QDialog):
         # Asked before the devices: pairing uses the code up.
         expired = self.waiting and self.controller.devices.open_code() is None
         devices = self.controller.devices.list()
-        keys = [key for key, _device in devices]
-        if self.waiting and set(keys) - set(self.shown or []):
+        rows = [(key, device_label(device)) for key, device in devices]
+        if self.waiting and {key for key, _label in rows} - {key for key, _label in self.shown or []}:
             self.waiting = False
-            self.code.setText(tr("Paired. The Kindle now asks which decks to fetch."))
+            self.code.setText(tr("Paired. Now choose the decks to fetch, on the Kindle or on the web page where you typed the code."))
         elif expired:
             self.waiting = False
             self.code.setText(tr("The pairing code no longer works. Click Pair a new device for a new one."))
-        if keys == self.shown:
+        if rows == self.shown:
             return
-        self.shown = keys
+        self.shown = rows
+        # A sync changes a line; what was selected stays selected.
+        selected = {item.data(Qt.ItemDataRole.UserRole) for item in self.list.selectedItems()}
         self.list.clear()
-        for key, device in devices:
-            item = QListWidgetItem(device_label(device))
+        for key, label in rows:
+            item = QListWidgetItem(label)
             item.setData(Qt.ItemDataRole.UserRole, key)
             self.list.addItem(item)
+            item.setSelected(key in selected)
         if not devices:
             item = QListWidgetItem(tr("None yet"))
             item.setFlags(Qt.ItemFlag.NoItemFlags)

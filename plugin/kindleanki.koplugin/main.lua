@@ -141,13 +141,15 @@ local function character_count(text)
     return select(2, text:gsub("[^\128-\191]", ""))
 end
 
--- What an option's button says. A button cannot raise or lower text, so when
--- the card draws the options with such parts, the buttons have letters only.
+-- What an option's button says. The card above has the options in full, so the
+-- buttons need only the letters, side by side.
 local function option_label(card, index, selected)
     local label = option_letter(index)
-    if not (card.options_marks and textviewer_renders_html()) then label = label .. ". " .. card.options[index] end
     return card.mode == "single" and label or (selected and "☑ " or "☐ ") .. label
 end
+
+-- So many letters fit side by side and are still easy to hit.
+local OPTIONS_PER_ROW = 5
 
 local function check_label(selected)
     return next(selected) and _("Check my choices") or _("Choose all that apply, or tap here for the answer")
@@ -1084,6 +1086,8 @@ function KindleAnki:open_deck_actions(deck)
             .. string.format(_("%d cards, %d not started yet"), summary.total, summary.new),
         title_align = "center",
         buttons = buttons,
+        -- A tap beside the window goes back, not out of Kindle Anki.
+        tap_close_callback = function() self:leave_deck() end,
     }
     UIManager:show(self.deck_action_dialog)
 end
@@ -1284,11 +1288,39 @@ local function html_wants_field(fields, name)
     return false
 end
 
+-- Text sizes for cards; 20 is KOReader's own for such windows.
+local TEXT_SIZES = { 14, 16, 18, 20, 22, 25, 28, 32 }
+local STANDARD_SIZE = 4
+
+function KindleAnki:text_size_step()
+    local saved = self.settings and tonumber(self.settings:readSetting("card_text_size"))
+    for step, size in ipairs(TEXT_SIZES) do
+        if size == saved then return step end
+    end
+    return STANDARD_SIZE
+end
+
+-- Whether the question, repeated above the answer, would take so much of the
+-- screen that the answer is hard to see. An estimate: a Chinese character is as
+-- wide as the text is high, others half of that.
+function KindleAnki:question_fills_screen(text)
+    local em = Screen:scaleBySize(TEXT_SIZES[self:text_size_step()]) * 0.9
+    local per_line = math.max(1, (Screen:getWidth() - Screen:scaleBySize(48)) / em)
+    local lines = 0
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        local all = character_count(line)
+        local narrow = select(2, line:gsub("[%z\1-\127\194-\223]", ""))
+        lines = lines + math.max(1, math.ceil((all - narrow / 2) / per_line))
+    end
+    return lines * em * 1.3 > (Screen:getHeight() - Screen:scaleBySize(120)) / 2
+end
+
 -- Text blocks shared by the HTML card body and the plain-text fallback.
 -- The card body as role-tagged blocks, shared by the HTML view and the
 -- plain-text fallback. Roles: "status" (how the answer went), "muted" (the
 -- question, repeated above the answer), "main" (what to read now),
--- "options", and "rule" (the line between question and answer).
+-- "options", and "rule" (the line between question and answer). The second
+-- result says that the answer comes first, because the question is long.
 function KindleAnki:card_text_blocks(card, prefix, include_back)
     local blocks = {}
     if prefix and prefix ~= "" then table.insert(blocks, { role = "status", text = prefix }) end
@@ -1313,11 +1345,18 @@ function KindleAnki:card_text_blocks(card, prefix, include_back)
     local front = tostring(card.front or "")
     local back = tostring(card.back or "")
     if include_back then
-        if front ~= "" then table.insert(blocks, { role = "muted", text = front, marks = card.front_marks }) end
-        if options then table.insert(blocks, { role = "muted", text = options, marks = options_marks }) end
+        local question, answer = {}, {}
+        if front ~= "" then table.insert(question, { role = "muted", text = front, marks = card.front_marks }) end
+        if options then table.insert(question, { role = "muted", text = options, marks = options_marks }) end
+        if back ~= "" then table.insert(answer, { role = "main", text = back, marks = card.back_marks }) end
+        -- Images of the back count only where they are drawn with the text.
+        local has_answer = back ~= "" or textviewer_renders_html() and #(card.back_images or {}) > 0
+        local answer_first = has_answer and front ~= ""
+            and self:question_fills_screen(front .. (options and "\n" .. options or ""))
+        for _index, block in ipairs(answer_first and answer or question) do table.insert(blocks, block) end
         table.insert(blocks, { role = "rule", text = "" })
-        if back ~= "" then table.insert(blocks, { role = "main", text = back, marks = card.back_marks }) end
-        return blocks
+        for _index, block in ipairs(answer_first and question or answer) do table.insert(blocks, block) end
+        return blocks, answer_first
     end
     if front ~= "" then table.insert(blocks, { role = "main", text = front, marks = card.front_marks }) end
     if options then table.insert(blocks, { role = "options", text = options, marks = options_marks }) end
@@ -1392,8 +1431,12 @@ end
 
 function KindleAnki:card_html(card, fields, prefix, include_back)
     local blocks = {}
-    for _, block in ipairs(self:card_text_blocks(card, prefix, include_back)) do
+    local text_blocks, answer_first = self:card_text_blocks(card, prefix, include_back)
+    local back_images = include_back and html_wants_field(fields, "back_images")
+        and self:card_image_html(card, { "back_images" }) or ""
+    for _, block in ipairs(text_blocks) do
         if block.role == "rule" then
+            if answer_first and back_images ~= "" then table.insert(blocks, back_images) end
             -- A question that is only images keeps them above the line, so
             -- the answer is not shown without its question.
             if tostring(card.front or "") == "" and html_wants_field(fields, "front_images") then
@@ -1407,10 +1450,7 @@ function KindleAnki:card_html(card, fields, prefix, include_back)
         end
     end
     if include_back then
-        if html_wants_field(fields, "back_images") then
-            local back_images = self:card_image_html(card, { "back_images" })
-            if back_images ~= "" then table.insert(blocks, back_images) end
-        end
+        if not answer_first and back_images ~= "" then table.insert(blocks, back_images) end
         return table.concat(blocks, "\n")
     end
     if html_wants_field(fields, "front_images") then
@@ -1422,25 +1462,13 @@ end
 
 function KindleAnki:card_html_viewer_options(card, fields, prefix, include_back)
     if not textviewer_renders_html() then
-        return { text = plain_card_text(self:card_text_blocks(card, prefix, include_back)) }
+        return { text = plain_card_text((self:card_text_blocks(card, prefix, include_back))) }
     end
     return {
         text_format = "html",
         file = self.pack._path .. ".kindle-card.html",
         text = self:card_html(card, fields, prefix, include_back),
     }
-end
-
--- Text sizes for cards; 20 is KOReader's own for such windows.
-local TEXT_SIZES = { 14, 16, 18, 20, 22, 25, 28, 32 }
-local STANDARD_SIZE = 4
-
-function KindleAnki:text_size_step()
-    local saved = self.settings and tonumber(self.settings:readSetting("card_text_size"))
-    for step, size in ipairs(TEXT_SIZES) do
-        if size == saved then return step end
-    end
-    return STANDARD_SIZE
 end
 
 -- The window both card screens use. `again` draws the same screen anew.
@@ -1458,10 +1486,16 @@ function KindleAnki:show_card_window(card, viewer_options, buttons, again)
         },
         show_menu = true,
         onShowMenu = function() self:open_card_menu(card, again) return true end,
-        -- The title-bar X and Back close the viewer without Exit deck.
+        -- The title-bar X and Back do the same as Exit deck.
         -- UIManager:close (close_widget) does not call this, so it never
         -- runs twice or loops back into exit_session.
-        close_callback = function() self:onFlushSettings() end,
+        close_callback = function()
+            self:onFlushSettings()
+            self:exit_session()
+        end,
+        -- The window has a narrow blank edge, right beside the rating buttons:
+        -- a tap there is a slip, not a wish to stop.
+        onTapClose = function() return true end,
     }
     UIManager:show(self.card_view)
 end
@@ -1617,13 +1651,16 @@ function KindleAnki:show_card()
         { text = _("Exit deck"), callback = function() self:exit_session() end },
     }
     if card.type == "choice" then
+        -- Six options make two rows of three, not one of five and one alone.
+        local rows = math.ceil(#card.options / OPTIONS_PER_ROW)
+        local per_row = math.ceil(#card.options / math.max(1, rows))
         for index in ipairs(card.options) do
             local option_index = index
+            if (index - 1) % per_row == 0 then table.insert(buttons, {}) end
             -- A box says "tick several"; one tap answers a single choice.
-            table.insert(buttons, {{
+            table.insert(buttons[#buttons], {
                 id = "option" .. option_index,
                 text = option_label(card, option_index, self.selected[option_index]),
-                align = "left",
                 callback = function()
                     if card.mode == "single" then
                         self:show_answer({ [option_index] = true })
@@ -1632,7 +1669,7 @@ function KindleAnki:show_card()
                         self:redraw_choice(card, option_index)
                     end
                 end,
-            }})
+            })
         end
         if card.mode == "multiple" then
             table.insert(buttons, {{
@@ -1674,28 +1711,55 @@ function KindleAnki:redraw_choice(card, index)
     check:refresh()
 end
 
+-- KOReader ships a Simplified Chinese Pinyin IME. `show` builds a window with
+-- a keyboard, which starts in Pinyin if `wanted`; the keyboard's globe key still
+-- switches to another enabled layout. The keyboard reads this setting when it is
+-- built, so the reader's own layout goes back right after, instead of changing
+-- every other keyboard in KOReader.
+local function with_pinyin(wanted, show)
+    if not wanted or I18N.get_locale() ~= "zh_CN" then return show() end
+    local previous_layout = G_reader_settings:readSetting("keyboard_layout")
+    G_reader_settings:saveSetting("keyboard_layout", "zh_CN")
+    show()
+    if previous_layout == nil then
+        G_reader_settings:delSetting("keyboard_layout")
+    else
+        G_reader_settings:saveSetting("keyboard_layout", previous_layout)
+    end
+end
+
+-- Chinese characters, and no kana: Pinyin is no help for Japanese.
+local function is_chinese(text)
+    return text:find("[\228-\233][\128-\191][\128-\191]") ~= nil
+        and text:find("\227[\129-\131][\128-\191]") == nil
+end
+
 function KindleAnki:open_typing_dialog(card)
     local dialog
-    dialog = InputDialog:new{
-        title = _("Type your answer"),
-        -- An image-only question has no text to repeat here; say so
-        -- instead of showing nothing above the input.
-        description = card.front ~= "" and card.front or _("This card's question is an image."),
-        input = "",
-        allow_newline = true,
-        fullscreen = true,
-        condensed = true,
-        buttons = {{
-            { text = _("Cancel"), id = "close", callback = function() close_widget(dialog) end },
-            { text = _("Show back"), is_enter_default = true, callback = function()
-                local typed = dialog:getInputText()
-                close_widget(dialog)
-                self:show_answer(nil, typed)
-            end },
-        }},
-    }
-    self:show_over_card(dialog)
-    dialog:onShowKeyboard()
+    local expected = type(card.expected_answers) == "table" and card.expected_answers[1] or card.back
+    with_pinyin(is_chinese(tostring(expected or "")), function()
+        dialog = InputDialog:new{
+            title = _("Type your answer"),
+            -- An image-only question has no text to repeat here; say so
+            -- instead of showing nothing above the input.
+            description = card.front ~= "" and card.front or _("This card's question is an image."),
+            input = "",
+            allow_newline = true,
+            fullscreen = true,
+            condensed = true,
+            buttons = {{
+                { text = _("Cancel"), id = "close", callback = function() close_widget(dialog) end },
+                { text = _("Show back"), is_enter_default = true, callback = function()
+                    local typed = dialog:getInputText()
+                    close_widget(dialog)
+                    -- Nothing typed: just the back, not an empty "Your answer".
+                    self:show_answer(nil, typed:find("%S") and typed or nil)
+                end },
+            }},
+        }
+        self:show_over_card(dialog)
+        dialog:onShowKeyboard()
+    end)
 end
 
 local function selected_labels(selected)
@@ -1968,6 +2032,7 @@ function KindleAnki:show_round_done()
         title = title,
         title_align = "center",
         buttons = buttons,
+        tap_close_callback = function() self:open_deck_actions(self.deck) end,
     }
     UIManager:show(self.done_dialog)
 end
@@ -2687,6 +2752,7 @@ function KindleAnki:open_sync_deck(pack)
     self.deck_action_dialog = ButtonDialog:new{
         title = title,
         title_align = "center",
+        tap_close_callback = function() self:open_library() end,
         buttons = {
             { first },
             {
@@ -2747,6 +2813,7 @@ function KindleAnki:show_sync_round_done()
         title = title,
         title_align = "center",
         buttons = buttons,
+        tap_close_callback = function() self:open_library() end,
     }
     UIManager:show(self.done_dialog)
 end
@@ -2902,41 +2969,29 @@ function KindleAnki:open_ai_input(card, revealed)
         })
         return
     end
-    -- KOReader ships a Simplified Chinese Pinyin IME. Prefer it while the
-    -- plugin is in Chinese; the keyboard's globe key still allows switching
-    -- to another enabled layout for an English question. The keyboard reads
-    -- this setting when it is built, so the reader's own layout goes back
-    -- right after, instead of changing every other keyboard in KOReader.
-    local pinyin = I18N.get_locale() == "zh_CN"
-    local previous_layout = G_reader_settings:readSetting("keyboard_layout")
-    if pinyin then G_reader_settings:saveSetting("keyboard_layout", "zh_CN") end
+    -- An English question is one tap on the keyboard's globe key away.
     local dialog
-    dialog = InputDialog:new{
-        title = _("Ask AI about this card"),
-        description = _("The previous AI conversation will appear after you send."),
-        input_hint = _("Type what you do not understand"),
-        input = "",
-        allow_newline = true,
-        fullscreen = false,
-        condensed = true,
-        buttons = {{
-            { text = _("Cancel"), id = "close", callback = function() close_widget(dialog) end },
-            { text = _("Send"), is_enter_default = true, callback = function()
-                local question = dialog:getInputText()
-                close_widget(dialog)
-                self:send_ai(card, config, question, revealed)
-            end },
-        }},
-    }
-    self:show_over_card(dialog)
-    dialog:onShowKeyboard()
-    if pinyin then
-        if previous_layout == nil then
-            G_reader_settings:delSetting("keyboard_layout")
-        else
-            G_reader_settings:saveSetting("keyboard_layout", previous_layout)
-        end
-    end
+    with_pinyin(true, function()
+        dialog = InputDialog:new{
+            title = _("Ask AI about this card"),
+            description = _("The previous AI conversation will appear after you send."),
+            input_hint = _("Type what you do not understand"),
+            input = "",
+            allow_newline = true,
+            fullscreen = false,
+            condensed = true,
+            buttons = {{
+                { text = _("Cancel"), id = "close", callback = function() close_widget(dialog) end },
+                { text = _("Send"), is_enter_default = true, callback = function()
+                    local question = dialog:getInputText()
+                    close_widget(dialog)
+                    self:send_ai(card, config, question, revealed)
+                end },
+            }},
+        }
+        self:show_over_card(dialog)
+        dialog:onShowKeyboard()
+    end)
 end
 
 function KindleAnki:send_ai(card, config, question, revealed)

@@ -84,6 +84,16 @@ class Devices:
         with self._lock:
             return key if key in self._devices else None
 
+    def note_sync(self, key: str) -> None:
+        """Remember when a device last synced: it tells two Kindles apart."""
+        with self._lock:
+            if key in self._devices:
+                self._devices[key]["synced"] = int(time.time())
+                try:
+                    self._save()
+                except OSError:
+                    pass  # The sync itself is done; the window only shows an older time.
+
     def list(self) -> list[tuple[str, dict[str, Any]]]:
         with self._lock:
             return [(key, dict(value)) for key, value in self._devices.items()]
@@ -180,7 +190,9 @@ class _Handler(BaseHTTPRequestHandler):
             if body.get("protocol") != PROTOCOL:
                 raise ServiceError(400, "protocol", "update Kindle Anki on the device or in Anki")
             with self.server.sync_lock:
-                self._json(200, self.server.service.sync(body, device))
+                reply = self.server.service.sync(body, device)
+                self.server.devices.note_sync(device)
+                self._json(200, reply)
         elif path == "/v1/cards":
             self._require_token()
             self._json(200, self.server.service.cards(self._body()))

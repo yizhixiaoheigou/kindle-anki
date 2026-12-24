@@ -405,6 +405,14 @@ plugin = new_plugin(short_card)
 plugin:show_answer(nil, nil)
 check("old: a front with text keeps its button to back images", find_button(last_viewer(), "查看图片（2）") ~= nil)
 
+-- KOReader's own settings, always there in the real one.
+local reader_settings = {}
+G_reader_settings = {
+    readSetting = function(_, key) return reader_settings[key] end,
+    saveSetting = function(_, key, value) reader_settings[key] = value end,
+    delSetting = function(_, key) reader_settings[key] = nil end,
+}
+
 -- Typing an answer to an image-only question: say what the question is.
 local InputDialog = classes["ui/widget/inputdialog"]
 for _, card in ipairs({ image_only_card, short_card }) do
@@ -426,11 +434,77 @@ for _, build in ipairs({ "new", "old" }) do
     TextViewer.html_text_formats = build == "new" and NEW_TEXTVIEWER_FORMATS or nil
     plugin = new_plugin(short_card)
     plugin:show_card()
+    local left = 0
+    plugin.exit_session = function() left = left + 1 end
     last_viewer().close_callback()
     check(build .. ": closing the question flushes progress", plugin.flushes == 1)
     plugin:show_answer(nil, nil)
     last_viewer().close_callback()
     check(build .. ": closing the answer flushes progress", plugin.flushes == 2)
+    check(build .. ": closing a card leads to its deck, not out of Kindle Anki", left == 2)
+    check(build .. ": a tap on the blank edge does nothing", last_viewer().onTapClose() == true and left == 2)
+end
+
+-- ------------------------------------------------------------------
+-- A long question does not push the answer off the screen
+-- ------------------------------------------------------------------
+
+do
+    local long = string.rep("前室面积应当满足规范要求。", 200)
+    local function answer_screen(card)
+        plugin = new_plugin(card)
+        plugin:show_answer(nil, nil)
+        return last_viewer().text
+    end
+    local function place(text, part) return text:find(part, 1, true) or 0 end
+    for _, build in ipairs({ "new", "old" }) do
+        TextViewer.html_text_formats = build == "new" and NEW_TEXTVIEWER_FORMATS or nil
+        local text = answer_screen({ id = 7, type = "short_answer", front = long, back = "不小于六平方米" })
+        check(build .. ": a long question comes after the answer",
+            place(text, "不小于") > 0 and place(text, "不小于") < place(text, "前室面积"))
+        text = answer_screen({ id = 7, type = "short_answer", front = "前室面积？", back = "不小于六平方米" })
+        check(build .. ": a short one stays above it", place(text, "前室面积") < place(text, "不小于"))
+        text = answer_screen({ id = 7, type = "choice", mode = "single", front = long, back = "",
+            options = { "甲", "乙" }, correct_indices = { 0 } })
+        check(build .. ": nothing to put first without a back", place(text, long:sub(1, 12)) < place(text, "甲"))
+    end
+    TextViewer.html_text_formats = NEW_TEXTVIEWER_FORMATS
+    plugin = new_plugin(short_card)
+    check("latin letters take half the room", plugin:question_fills_screen(long)
+        and not plugin:question_fills_screen(string.rep("a", 2600)))
+
+    -- Six options: two rows of three letters.
+    plugin = new_plugin({ id = 8, type = "choice", mode = "single", front = "Q", back = "",
+        options = { "1", "2", "3", "4", "5", "6" }, correct_indices = { 0 } })
+    plugin:show_card()
+    local rows = last_viewer().buttons_table
+    check("options are letters side by side", #rows[1] == 3 and #rows[2] == 3 and rows[2][3].text == "F")
+end
+
+do
+    -- Typing: the keyboard follows the answer's language, and nothing typed is
+    -- no answer.
+    local InputDialog = classes["ui/widget/inputdialog"]
+    local build_dialog, layout = InputDialog.new, nil
+    InputDialog.new = function(...)
+        layout = G_reader_settings:readSetting("keyboard_layout")
+        return build_dialog(...)
+    end
+    local before = G_reader_settings:readSetting("keyboard_layout")
+    for back, wanted in pairs({ ["v. 放弃"] = "zh_CN", ["abandon"] = before or "none", ["食べる"] = before or "none" }) do
+        plugin = new_plugin({ id = 9, type = "short_answer", front = "Q", back = back })
+        plugin:show_card()
+        plugin:open_typing_dialog(plugin.cards[1])
+        check("keyboard for " .. back, (layout or "none") == wanted
+            and G_reader_settings:readSetting("keyboard_layout") == before)
+    end
+    InputDialog.new = build_dialog
+    local typing = shown[#shown]
+    for typed, seen in pairs({ [" \n"] = false, ["吃"] = true }) do
+        typing.getInputText = function() return typed end
+        typing.buttons[1][2].callback()
+        check("your answer is shown only if there is one", (last_viewer().text:find("你的答案", 1, true) ~= nil) == seen)
+    end
 end
 plugin = new_plugin(short_card)
 for _, handler in ipairs({ "onFlushSettings", "onSaveSettings", "onSuspend", "onCloseWidget" }) do
@@ -588,12 +662,6 @@ do
 
     -- The Pinyin keyboard is only for the question box: the reader's own
     -- layout is back once the dialog's keyboard is built.
-    local reader_settings = {}
-    G_reader_settings = {
-        readSetting = function(_, key) return reader_settings[key] end,
-        saveSetting = function(_, key, value) reader_settings[key] = value end,
-        delSetting = function(_, key) reader_settings[key] = nil end,
-    }
     local InputDialog = classes["ui/widget/inputdialog"]
     local real_new = InputDialog.new
     local layout_when_built
@@ -617,7 +685,6 @@ do
     end
     require("i18n").set_locale("zh_CN")
     InputDialog.new = real_new
-    G_reader_settings = nil
     saved.ai = nil
 
     -- Typing AI settings on the Kindle starts from the DeepSeek defaults...
@@ -771,7 +838,7 @@ do
         correct_indices = { 0 } }
     plugin.cards = { choice, second }
     plugin:begin_session(plugin.deck, "study")
-    find_button(last_viewer(), "B. y").callback()
+    find_button(last_viewer(), "B").callback()
     find_button(last_viewer(), "跳过").callback()
     find_button(last_viewer(), "上一张").callback()
     check("the right option is marked", last_viewer().text:find("A. x  ✓", 1, true) ~= nil
@@ -916,7 +983,8 @@ do
         options_marks = { {}, { { 1, 5, "sub" } } }, correct_indices = { 1 } }
     plugin = new_plugin(choice)
     plugin:show_card()
-    check("old: options stay on the buttons", find_button(last_viewer(), "B. f_(ck) 值") ~= nil)
+    check("old: the text has the options, the buttons the letters", find_button(last_viewer(), "B") ~= nil
+        and last_viewer().text:find("B. f_(ck) 值", 1, true) ~= nil)
     TextViewer.html_text_formats = NEW_TEXTVIEWER_FORMATS
     plugin:show_card()
     local drawn = 'B. f<sub style="font-size:0.7em">ck</sub> 值'
@@ -990,16 +1058,16 @@ do
     plugin:show_card()
     check("nothing ticked yet offers the answer", find_button(last_viewer(), "可多选；不会就点这里看答案") ~= nil)
     check("the question does not give the answer away", last_viewer().text:find("✓", 1, true) == nil)
-    find_button(last_viewer(), "☐ A. x").callback()
-    check("a tick can be submitted", find_button(last_viewer(), "☑ A. x") ~= nil
+    find_button(last_viewer(), "☐ A").callback()
+    check("a tick can be submitted", find_button(last_viewer(), "☑ A") ~= nil
         and find_button(last_viewer(), "提交选择") ~= nil)
     -- Newer KOReader: the same screen, only the two buttons change.
     local views, changed = #text_viewers, {}
     plugin.card_view.button_table = { getButtonById = function(_, id)
         return { setText = function(_, text) changed[id] = text end, refresh = function() end }
     end }
-    find_button(last_viewer(), "☐ B. y").callback()
-    check("a tick changes the button in place", #text_viewers == views and changed.option2 == "☑ B. y"
+    find_button(last_viewer(), "☐ B").callback()
+    check("a tick changes the button in place", #text_viewers == views and changed.option2 == "☑ B"
         and changed.check == "提交选择")
 end
 

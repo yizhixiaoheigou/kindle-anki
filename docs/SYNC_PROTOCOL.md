@@ -62,14 +62,17 @@ day, and the state in the next reply replaces the device's own.
 
 ### `GET /v1/info`
 
-`{"app": "kindle-anki-sync", "protocol": 1}`. No token needed.
+`{"app": "kindle-anki-sync", "protocol": 1}`. No token needed. Answers at once:
+the Kindle asks it before a sync and gives up after 10 seconds of silence, since
+the sync itself may take minutes.
 
 ### `POST /v1/pair`
 
 `{"code": "123456", "name": "Kindle"}` → `{"token": "…", "protocol": 1}`.
 
 The owner opens a code in Anki (**Tools → Kindle Anki Sync… → Pair a new
-device**). It has 6 digits, lasts 10 minutes, and works once.
+device**). It has 6 digits, lasts 10 minutes, and works once. `name` is what the
+list of paired devices shows; the Kindle sends its model ("Kindle Paperwhite 5").
 
 ### `GET /v1/decks`
 

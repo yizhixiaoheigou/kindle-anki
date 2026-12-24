@@ -170,7 +170,37 @@ if not host then
     check("pairing with another removes them", sync:pair("h:1", "1") and #sync:list() == 0
         and #sync:chosen_decks() == 0 and read(AnkiSync.DIR .. "/cards-1.idx") == nil
         and sync:config().collection == "second")
-    http.request = real_request
+
+    -- A computer that sleeps stays silent: known in seconds, not after the
+    -- minutes a sync may take.
+    local socketutil, waits, asked = require("socketutil"), {}, {}
+    local real_timeout = socketutil.set_timeout
+    socketutil.set_timeout = function(_, seconds) table.insert(waits, seconds) end
+    http.request = function(options)
+        table.insert(asked, options.url:match("/v1/.*"))
+        return nil, "timeout"
+    end
+    local silent = sync:sync()
+    check("a silent computer is given up soon", silent.error == "unreachable" and #asked == 1
+        and asked[1] == "/v1/info" and waits[1] <= 15)
+
+    -- The list in Anki tells this Kindle from another model.
+    local real_device, sent_name = package.loaded["device"], nil
+    http.request = function(options)
+        if options.source then sent_name = JSON.decode(options.source()).name end
+        options.sink(JSON.encode({ token = "new", collection = collection, decks = { { id = "9", name = "Other" } } }))
+        return 1, 200
+    end
+    for model, name in pairs({ KindlePaperWhite5 = "Kindle Paperwhite 5", KindleOasis3 = "Kindle Oasis 3",
+            KindleBasic = "Kindle Basic", KindleColorSoft = "Kindle Colorsoft", Kindle4 = "Kindle 4" }) do
+        package.loaded["device"] = { model = model }
+        sync:pair("h:1", "1")
+        check(model .. " has a readable name", sent_name == name)
+    end
+    package.loaded["device"] = {}
+    sync:pair("h:1", "1")
+    check("an unknown device is a Kindle", sent_name == "Kindle")
+    package.loaded["device"], socketutil.set_timeout, http.request = real_device, real_timeout, real_request
 
     -- A sync fetches the texts in a process of its own. This one must see that
     -- the file is another, even when it is exactly as long as the removed one.

@@ -286,8 +286,14 @@ The one current hand-off. Rewrite it in place; history goes to
 - The browser page was redrawn on 2026-12-24 (one note type open at a time,
   labels beside fields, the send button always in reach). Tried in Chrome
   against KOReader on Linux; on the owner's Kindle since that day, not used
-  there by hand yet. The UX review it came from was not finished: the Kindle's
-  screens, the add-on's window and the phone app were read, not walked through.
+  there by hand yet.
+- UX review of the Kindle's screens, the add-on's window and the phone app,
+  finished 2026-12-24 on simulated devices. Fixed: slips that left Kindle Anki,
+  the long wait for a silent computer, options shown twice, long questions above
+  the answer, typing answers, the add-on's device names and start error. Left:
+  the library's subtitle does not name sync, and Sync now sits among the decks;
+  the number of new cards is typed on a letter keyboard; deleting a pack on the
+  Kindle does not say it is final. The phone app keeps the pairing date only.
 - Cloze markup in an ordinary note is kept as it is, as Anki does, instead of
   dropping the card. `kindle-engine` has `convert.js` built in: the program on
   a Kindle does this only after it is built and installed again.

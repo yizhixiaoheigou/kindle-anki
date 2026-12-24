@@ -175,7 +175,8 @@ local function request(host, method, path, token, body)
     local chunks = {}
     -- Anki does its own online sync before it answers, which takes a while. It
     -- also saves every review to disk by itself: weeks of them add up on a NAS.
-    local seconds = path == "/v1/sync" and 180 + #(body.reviews or {}) or path == "/v1/cards" and 60 or 15
+    local seconds = path == "/v1/sync" and 180 + #(body.reviews or {})
+        or path == "/v1/cards" and 60 or path == "/v1/info" and 10 or 15
     -- Our own engine fetches from the internet, at first the whole collection.
     -- It notices by itself when the server stops answering.
     if host == engine_address then seconds = path == "/v1/decks" and 60 or 900 end
@@ -196,10 +197,20 @@ local function request(host, method, path, token, body)
     return reply
 end
 
+-- What the list of paired devices calls this one: "Kindle Paperwhite 5" says
+-- more than "Kindle" to an owner of two.
+local function device_name()
+    local found, device = pcall(require, "device")
+    local model = found and type(device) == "table" and device.model
+    if type(model) ~= "string" or not model:find("^%a") then return "Kindle" end
+    return (model:gsub("PaperWhite", "Paperwhite"):gsub("ColorSoft", "Colorsoft"):gsub("_", " ")
+        :gsub("(%l)(%u)", "%1 %2"):gsub("(%a)(%d)", "%1 %2"))
+end
+
 function AnkiSync:pair(host, code)
     local url, address = base_url(host)
     if not url then return nil, "bad_address" end
-    local reply, err = request(address, "POST", "/v1/pair", nil, { code = tostring(code or ""), name = "Kindle" })
+    local reply, err = request(address, "POST", "/v1/pair", nil, { code = tostring(code or ""), name = device_name() })
     if not reply then return nil, err end
     if type(reply.token) ~= "string" then return nil, "bad_reply" end
     local listing, list_err = request(address, "GET", "/v1/decks", reply.token)
@@ -472,6 +483,12 @@ end
 function AnkiSync:sync()
     local config = self:config()
     ensure_directory(self.DIR .. "/media")
+    -- The answer to a sync may take minutes. Whether anyone is there at all shows
+    -- in seconds: a computer that sleeps, or has a new address, stays silent.
+    if config.host ~= engine_address then
+        local _info, err = request(config.host, "GET", "/v1/info")
+        if err == "unreachable" then return { ok = false, error = err } end
+    end
     local reply, err, detail = request(config.host, "POST", "/v1/sync", config.token, {
         protocol = self.PROTOCOL,
         collection = config.collection,

@@ -7,6 +7,7 @@ library. Skips without it; KINDLE_ANKI_REQUIRE_ANKI=1 makes that a failure.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 from pathlib import Path
@@ -625,6 +626,16 @@ class ServerTests(AddonTestCase):
         self.devices.remove(self.devices.list()[0][0])
         self.assertEqual(self.call("/v1/decks", token=token)[0], 401)
 
+    def test_a_sync_is_remembered_for_the_device_that_did_it(self) -> None:
+        first, second = self.pair(), self.pair()
+        self.assertEqual([device.get("synced") for _key, device in self.devices.list()], [None, None])
+        body = {"protocol": 1, "reviews": [], "decks": []}
+        self.assertEqual(self.call("/v1/sync", body, second)[0], 200)
+        self.assertEqual(self.call("/v1/sync", {"protocol": 99}, first)[0], 400)
+        synced = {key: device.get("synced") for key, device in Devices(self.dir / "devices.json").list()}
+        self.assertIsNone(synced[self.devices.find(first)])
+        self.assertAlmostEqual(synced[self.devices.find(second)], time.time(), delta=30)
+
     def test_code_closes_after_five_wrong_tries(self) -> None:
         code = self.devices.new_code()
         wrong = "111111" if code != "111111" else "222222"
@@ -835,6 +846,23 @@ class WindowTests(AddonTestCase):
             self.assertIsNone(controller.ledger.result("x"))
             call(hooks.addons_dialog_will_delete_addons, None, ["other", "1234"])
             self.assertIsNone(controller.ledger)
+
+            # Another program on the port: say what to do, not a number.
+            with socket.socket() as other:
+                other.bind(("", window.addonManager.getConfig.return_value["port"]))
+                other.listen()
+                controller.open()
+                self.assertIsNone(controller.server)
+                self.assertIn("another program", controller.error)
+                self.assertNotIn("Errno", controller.error)
+            controller.close()
+            self.assertIn("odd", gui.start_problem(ValueError("odd"), 1))
+            device = {"name": "Kindle Oasis 3", "paired": 86400}
+            self.assertIn("Kindle Oasis 3 · paired 1970", gui.device_label(device))
+            self.assertIn("last sync 20", gui.device_label({**device, "synced": 1_800_000_000}))
+            with mock.patch("anki.lang.current_lang", "zh_CN"):
+                self.assertIn("端口 8768", gui.start_problem(OSError(errno.EADDRINUSE, "x"), 8768))
+                self.assertIn("配对于", gui.device_label(device))
 
     def test_a_code_that_no_longer_works_leaves_the_window(self) -> None:
         devices = Devices(self.dir / "devices.json")

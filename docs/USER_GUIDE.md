@@ -151,12 +151,16 @@ see today's plan (reviews and new cards) and **Start studying**; missed,
 starred, and browse-all are one tap away with their counts. A pack with a
 single deck opens that deck directly.
 
-On a card, **Show back** reveals the answer under the question; the four
+On a card, **Show back** reveals the answer under the question, or above it when
+the question is so long that it would push the answer off the screen. For a
+multiple-choice card, tap the letter of your option. The four
 ratings sit in one row with the next interval on each. A card rated Again
 comes back at the end of the same round, until you know it. At the end of
 a round you see how you rated the cards and can retry the missed ones.
 **Undo rating**, on the next card or at the end of the round, returns to the
 previous answer so you can rate it again, back to the start of the round.
+**Exit deck** and the ✕ at the top right both lead back to the deck; your
+progress is saved.
 
 Imported packs are scheduled with FSRS, the algorithm of today's Anki, with
 its default settings and a goal of remembering 90%. A new card rated Good
