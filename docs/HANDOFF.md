@@ -126,6 +126,13 @@ The one current hand-off. Rewrite it in place; history goes to
   Anki elsewhere (`kindle-engine/`), decided by the owner 2026-12-24 after a look at
   Ranki, AnkINK, Kindlearnki and AnkiPaper. Rules in AGENTS.md, design in
   `kindle-engine/README.md`.
+  - The browser page has an Anki tab for it since 2026-12-24 (`ankipage.lua`),
+    because the owner's password is a generated one: log in, choose decks, sync,
+    disconnect. Checked in KOReader's Linux build at 600×800 with the engine,
+    Anki's own sync server and real Chrome: wrong code, wrong password, empty
+    account, cancelling on the Kindle, a sync refused while a card is open, and
+    the reviews on the server. Not tried on a Kindle yet. Pairing with
+    the add-on is still typed on the Kindle.
   - Checked: 11 tests against Anki's own sync server, among them the same
     collection as the add-on after late reviews with SM-2 and FSRS, and the
     plugin with the engine end to end; the engine on the owner's Kindle with 5,003

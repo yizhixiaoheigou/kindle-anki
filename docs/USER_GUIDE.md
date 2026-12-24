@@ -276,6 +276,14 @@ under "Every day" is the same.
 3. Choose decks. The first login fetches the whole collection, without its
    images and sounds; images come only for the cards that show them.
 
+**With a long password**, log in from a phone or computer. In the login window
+tap **Paste it on a phone or computer instead**, open the address shown, and
+enter the 4-digit code in the page's **Anki sync** tab. The same page chooses
+decks, syncs and disconnects, for every way to sync; later it is under **Sync
+with Anki → Manage it on a phone or computer**. Keep the Kindle awake meanwhile, and do
+not leave it on a card. The way from the page to the Kindle is not encrypted:
+home Wi-Fi only.
+
 **About AnkiWeb.** Its [terms](https://ankiweb.net/account/terms) allow only
 Anki, AnkiMobile, AnkiDroid and AnkiUniversal to connect. The Kindle says openly
 that it is none of them. Your account may be suspended or deleted, and AnkiWeb

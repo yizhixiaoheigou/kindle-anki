@@ -111,7 +111,7 @@ Python 3），或 `desktop/Kindle-Anki-Import.command` / `.bat`。它另外提�
 ### 不靠其他设备上的 Anki
 
 Kindle 也能自己同步：连你自己搭的同步服务器，或者直接登录 AnkiWeb。需要多放一个文件 `kindle-anki-engine`（里面是
-Anki 官方的内核）到 Kindle 的 `kindle-anki/engine/` 文件夹，[步骤见这里](docs/USER_GUIDE.zh_CN.md#不靠其他设备上的-anki-同步)。
+Anki 官方的内核）到 Kindle 的 `kindle-anki/engine/` 文件夹，[步骤见这里](docs/USER_GUIDE.zh_CN.md#不靠其他设备上的-anki-同步)。密码很长的话，可以在手机或电脑上打开 Kindle 的网页来粘贴。
 
 > **AnkiWeb 的[条款](https://ankiweb.net/account/terms)不允许这样登录。** 条款里只列了 Anki 电脑版、AnkiMobile、
 > AnkiDroid 和 AnkiUniversal。你的账号可能被停用或注销，这个功能也可能随时失效。请留好备份，优先用上面的方式。

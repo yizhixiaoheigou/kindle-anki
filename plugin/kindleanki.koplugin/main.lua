@@ -1,5 +1,6 @@
 local AI = require("ai")
 local AnkiEngine = require("ankiengine")
+local AnkiPage = require("ankipage")
 local AnkiSync = require("ankisync")
 local ButtonDialog = require("ui/widget/buttondialog")
 local ConfirmBox = require("ui/widget/confirmbox")
@@ -614,13 +615,15 @@ function KindleAnki:attach_webserver(server)
         return config.endpoint ~= "" or config.api_key ~= ""
     end
     server.on_delete_pack = function(pack) return self:on_web_delete_pack(pack) end
+    server.on_anki = function(order) return AnkiPage.answer(self, order) end
     server.on_idle_stop = function()
         if WebServer.active == server then WebServer.active = nil end
         UIManager:show(InfoMessage:new{text = _("Import page closed after 30 minutes without visits.")})
     end
 end
 
--- `focus` is "ai" when opened from AI settings: same page, its AI tab.
+-- `focus` is "ai" when opened from AI settings, "anki" from syncing: the same
+-- page, at that tab.
 function KindleAnki:open_browser_import(focus)
     if WebServer.active and WebServer.active:is_running() then
         self:attach_webserver(WebServer.active)
@@ -657,7 +660,6 @@ function KindleAnki:show_browser_import_dialog(focus)
     local url = WebServer.active:url()
     local code = WebServer.active.ai_code or ""
     local has_ip = not url:find("<kindle-ip>", 1, true)
-    local for_ai = focus == "ai"
     self.web_imported = false
     -- Opened from KOReader's menu there is no library below to go back to.
     local function show_imported()
@@ -674,23 +676,26 @@ function KindleAnki:show_browser_import_dialog(focus)
     end
     local wifi_note = has_ip and _("Phone and Kindle must be on the same Wi-Fi. If you scan with WeChat, tap ··· at the top right and open the page in your browser; choosing files works better there.")
         or _("No Wi-Fi address found. Check that the Kindle is connected to Wi-Fi, then open this page again.")
-    local code_note = string.format(_("Pairing code (for AI settings): %s"), code)
-    local notes
-    if for_ai then
+    local code_note = string.format(_("Pairing code (for AI settings and Anki sync): %s"), code)
+    local title, notes = _("Import via browser"), nil
+    if focus == "anki" then
+        title = _("Sync with Anki from a phone or computer")
+        notes = { code_note, _("Open the page's Anki tab and enter this code. There you can paste your password, choose decks and sync."), wifi_note }
+    elseif focus == "ai" then
+        title = _("Set up AI from a phone or computer")
         notes = { code_note, _("Fill in the page's AI tab and enter this code. The key is saved on this Kindle only."), wifi_note }
     else
         notes = { wifi_note, code_note }
     end
     table.insert(notes, _("The page keeps working until you tap Stop here, quit KOReader, or nobody visits it for 30 minutes. You can leave this screen and come back later."))
-    local title = for_ai and _("Set up AI from a phone or computer") or _("Import via browser")
     local ok, dialog = pcall(function()
         local ImportDialog = require("importdialog")
         return ImportDialog:new{
             title = title,
             lead = _("Scan with your phone camera, or type this address in a browser:"),
             url = url,
-            -- The page opens its AI tab for #ai.
-            qr_text = for_ai and (url .. "#ai") or url,
+            -- The page opens its AI tab for #ai, its Anki tab for #anki.
+            qr_text = focus and (url .. "#" .. focus) or url,
             show_qr = has_ip,
             notes = notes,
             keep_text = _("Keep it running"),
@@ -708,7 +713,7 @@ function KindleAnki:show_browser_import_dialog(focus)
         title = title,
         text = _("Open this address in your phone or computer browser (same Wi-Fi):")
             .. "\n\n" .. url .. "\n\n"
-            .. (for_ai and "" or (_("Pick the .apkg in the page, convert it there, and it lands on this Kindle.") .. "\n\n"))
+            .. (focus and "" or (_("Pick the .apkg in the page, convert it there, and it lands on this Kindle.") .. "\n\n"))
             .. table.concat(notes, "\n\n"),
         ok_text = _("Keep it running"),
         cancel_text = _("Stop now"),
@@ -804,6 +809,20 @@ function KindleAnki:confirm_removal(pack, update, ok_callback)
         ok_callback = ok_callback,
         cancel_callback = function() self:open_library() end,
     })
+end
+
+-- Before a sync ordered from the browser page: close what shows synced cards.
+-- Returns false while a card is being studied; the reader comes first.
+function KindleAnki:leave_synced_decks()
+    if UIManager:isWidgetShown(self.card_view) then return false end
+    if self.pack and self.pack.sync then
+        local shown = UIManager:isWidgetShown(self.done_dialog) or UIManager:isWidgetShown(self.deck_action_dialog)
+        close_widget(self.done_dialog)
+        close_widget(self.deck_action_dialog)
+        self.pack, self.steps = nil, {}
+        if shown then self:open_library() end
+    end
+    return true
 end
 
 function KindleAnki:on_web_import_result(result, update)
@@ -2092,6 +2111,11 @@ function KindleAnki:ask_login(own_server, typed)
         title = own_server and _("Log in to your sync server") or _("Log in to AnkiWeb"),
         fields = fields,
         buttons = {{
+            { text = _("Paste it on a phone or computer instead"), callback = function()
+                close_widget(dialog)
+                self:open_browser_import("anki")
+            end },
+        }, {
             { text = _("Cancel"), id = "close", callback = function() close_widget(dialog) end },
             { text = _("Log in"), is_enter_default = true, callback = function()
                 local entered = dialog:getFields()
@@ -2107,14 +2131,40 @@ function KindleAnki:ask_login(own_server, typed)
     dialog:onShowKeyboard()
 end
 
-function KindleAnki:log_in(server, user, password)
+-- What the browser page ordered is over: say so here and there.
+function KindleAnki:tell_page(page, ok, text, err, decks)
+    page.done({ ok = ok, text = text, error = err, decks = decks })
+    -- Nobody may be at the Kindle to tap: the next order takes this away.
+    AnkiPage.message = InfoMessage:new{text = text}
+    UIManager:show(AnkiPage.message)
+end
+
+-- Work that waits for Anki while the screen lives on, one at a time: two would
+-- stop each other's engine. `page` hears of it if it breaks.
+function KindleAnki:while_waiting(work, page)
+    Trapper:wrap(function()
+        AnkiSync.busy = true
+        local ok, err = xpcall(work, debug.traceback)
+        AnkiSync.busy = false
+        if ok then return end
+        if page then self:tell_page(page, false, self:sync_error_text("failed"), "failed") end
+        error(err, 0)
+    end)
+end
+
+-- `page` is the browser page that ordered this (ankipage.lua), if one did. It
+-- then goes on there, and not on this screen.
+function KindleAnki:log_in(server, user, password, page)
     if not self.anki_sync:may_log_in(server, user) then
-        UIManager:show(InfoMessage:new{text = self:sync_error_text("unsent_reviews")})
+        local text = self:sync_error_text("unsent_reviews")
+        if page then return self:tell_page(page, false, text, "unsent_reviews") end
+        UIManager:show(InfoMessage:new{text = text})
         return
     end
     local waiting = InfoMessage:new{text = _("Logging in and fetching your cards. The first time takes a few minutes. Tap to cancel.")}
     UIManager:show(waiting)
-    Trapper:wrap(function()
+    if page then page.progress(_("Logging in and fetching your cards. The first time takes a few minutes.")) end
+    self:while_waiting(function()
         local address = self.anki_engine:address()
         local token, start_err, said = self.anki_engine:start()
         local completed, result = true, { ok = false, error = start_err, detail = said }
@@ -2125,8 +2175,19 @@ function KindleAnki:log_in(server, user, password)
         end
         self.anki_engine:stop()
         close_widget(waiting)
-        if not completed then return end
+        if not completed then
+            if page then self:tell_page(page, false, _("Cancelled on the Kindle."), "cancelled") end
+            return
+        end
         if type(result) ~= "table" then result = { ok = false, error = "engine_failed" } end
+        if page then
+            if not result.ok then
+                return self:tell_page(page, false, self:sync_error_text(result.error, result.detail), result.error)
+            end
+            local decks = self.anki_sync:finish_login(result, address, server, user)
+            self:refresh_library()
+            return self:tell_page(page, true, _("Logged in. Now choose your decks on the page."), nil, decks)
+        end
         if not result.ok then
             local retry = result.error == "login_failed" or result.error == "ankiweb_unreachable"
             UIManager:show(InfoMessage:new{
@@ -2140,15 +2201,19 @@ function KindleAnki:log_in(server, user, password)
             return
         end
         self:show_anki_decks(self.anki_sync:finish_login(result, address, server, user))
-    end)
+    end, page)
 end
 
 -- With direct sync, our engine has to run while ankisync.lua asks it things.
--- Returns true, or false after showing why not.
-function KindleAnki:start_engine_if_needed()
+-- Returns true, or false after saying why not.
+function KindleAnki:start_engine_if_needed(page)
     if not self.anki_sync:is_direct() then return true end
     local token, err, said = self.anki_engine:start()
     if not token then
+        if page then
+            self:tell_page(page, false, self:sync_error_text(err, said), err)
+            return false
+        end
         UIManager:show(InfoMessage:new{text = self:sync_error_text(err, said)})
         return false
     end
@@ -2177,13 +2242,14 @@ function KindleAnki:open_anki_sync()
     local buttons = {
         {{ text = _("Sync now"), callback = run(function() self:run_anki_sync() end) }},
         {{ text = _("Choose decks"), callback = run(function() self:choose_anki_decks() end) }},
+        {{ text = _("Manage it on a phone or computer"), callback = run(function() self:open_browser_import("anki") end) }},
         {{ text = _("Log in again or sync another way"), callback = run(function() self:choose_sync_way() end) }},
         {{ text = _("Disconnect"), callback = run(function() self:confirm_anki_disconnect() end) }},
         {{ text = _("Back"), callback = run(function() end) }},
     }
     if direct == "" then
-        buttons[3][1].text = _("Sync another way")
-        table.insert(buttons, 3, {{ text = _("Change address or connect again"),
+        buttons[4][1].text = _("Sync another way")
+        table.insert(buttons, 4, {{ text = _("Change address or connect again"),
             callback = run(function() self:ask_anki_pairing() end) }})
     end
     dialog = ButtonDialog:new{
@@ -2245,19 +2311,26 @@ function KindleAnki:pair_with_anki(host, code)
     self:show_anki_decks(decks)
 end
 
-function KindleAnki:choose_anki_decks()
-    self:when_connected(function()
+function KindleAnki:choose_anki_decks(page)
+    local function work()
         local busy = show_busy(_("Connecting to Anki…"))
-        if not self:start_engine_if_needed() then return close_widget(busy) end
+        if not self:start_engine_if_needed(page) then return close_widget(busy) end
         local decks, err = self.anki_sync:list_decks()
         self:stop_engine()
         close_widget(busy)
+        if page then
+            if not decks then return self:tell_page(page, false, self:sync_error_text(err), err) end
+            page.done({ ok = true, decks = decks })
+            return
+        end
         if not decks then
             UIManager:show(InfoMessage:new{text = self:sync_error_text(err)})
             return
         end
         self:show_anki_decks(decks)
-    end)
+    end
+    -- The page has just reached this Kindle, so the network is there.
+    if page then work() else self:when_connected(work) end
 end
 
 function KindleAnki:show_anki_decks(decks)
@@ -2305,7 +2378,8 @@ function KindleAnki:show_anki_decks(decks)
     show()
 end
 
-function KindleAnki:run_anki_sync()
+-- `page`: as for log_in.
+function KindleAnki:run_anki_sync(page)
     if not self.anki_sync:is_paired() then
         self:choose_sync_way()
         return
@@ -2316,12 +2390,13 @@ function KindleAnki:run_anki_sync()
     end
     -- Wherever this started, it ends in the library, also when the reader
     -- does not turn Wi-Fi on.
-    if not self:refresh_library() then self:open_library() end
-    self:when_connected(function()
+    if not page and not self:refresh_library() then self:open_library() end
+    local function work()
         local waiting = InfoMessage:new{text = _("Syncing with Anki… Tap to cancel.")}
         UIManager:show(waiting)
-        Trapper:wrap(function()
-            if not self:start_engine_if_needed() then return close_widget(waiting) end
+        if page then page.progress(_("Syncing with Anki…")) end
+        self:while_waiting(function()
+            if not self:start_engine_if_needed(page) then return close_widget(waiting) end
             local completed, result = Trapper:dismissableRunInSubprocess(function()
                 return self.anki_sync:sync()
             end, waiting)
@@ -2329,9 +2404,15 @@ function KindleAnki:run_anki_sync()
             if not completed or type(result) ~= "table" then
                 result = { ok = false, error = "cancelled", detail = _("cancelled. Your reviews are still on this Kindle.") }
             end
-            if result.ok and result.whole then self:fetch_synced_cards(result) end
+            if result.ok and result.whole then self:fetch_synced_cards(result, page) end
             self:stop_engine()
             if result.ok and self.anki_sync:is_direct() then self.anki_sync:note_unsent(result.ankiweb ~= "ok") end
+            if page then
+                -- Without a library on screen, one opens with the page's screen.
+                if not self:refresh_library() then self.web_imported = true end
+                return self:tell_page(page, result.ok, result.ok and self:sync_done_text(result)
+                    or self:sync_error_text(result.error, result.detail), result.error)
+            end
             if not self:refresh_library() then self:open_library() end
             if result.error == "login_failed" or result.error == "login_needed" then
                 -- The key is refused after the password was changed.
@@ -2356,13 +2437,14 @@ function KindleAnki:run_anki_sync()
             UIManager:show(InfoMessage:new{
                 text = result.ok and self:sync_done_text(result) or self:sync_error_text(result.error, result.detail),
             })
-        end)
-    end)
+        end, page)
+    end
+    if page then work() else self:when_connected(work) end
 end
 
 -- After a sync of whole decks: the texts and images not on this Kindle yet,
 -- a few hundred at a time. Must run inside Trapper:wrap.
-function KindleAnki:fetch_synced_cards(result)
+function KindleAnki:fetch_synced_cards(result, page)
     local progress
     repeat
         local text = _("Looking for new cards…")
@@ -2372,6 +2454,7 @@ function KindleAnki:fetch_synced_cards(result)
             text = string.format(_("Fetching images: %d of %d"),
                 math.max(0, progress.images_total - progress.images_left), progress.images_total)
         end
+        if page then page.progress(text) end
         local waiting = InfoMessage:new{
             text = text .. "\n" .. _("Tap to stop here. The next sync goes on from there."),
         }
@@ -2452,13 +2535,15 @@ function KindleAnki:confirm_anki_disconnect()
             .. _("Remove the synced decks from this Kindle? Your cards in Anki are not touched."),
         ok_text = _("Disconnect"),
         cancel_text = _("Cancel"),
-        ok_callback = function()
-            if self.anki_sync:is_direct() then self.anki_engine:wipe() end
-            self.anki_sync:disconnect()
-            self:refresh_library()
-            UIManager:show(InfoMessage:new{text = _("Disconnected from Anki.")})
-        end,
+        ok_callback = function() self:disconnect_anki() end,
     })
+end
+
+function KindleAnki:disconnect_anki()
+    if self.anki_sync:is_direct() then self.anki_engine:wipe() end
+    self.anki_sync:disconnect()
+    self:refresh_library()
+    UIManager:show(InfoMessage:new{text = _("Disconnected from Anki.")})
 end
 
 function KindleAnki:open_sync_deck(pack)

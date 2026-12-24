@@ -134,7 +134,8 @@ login. Details: [docs/USER_GUIDE.md](docs/USER_GUIDE.md#5-sync-with-your-own-ank
 The Kindle can also sync by itself, with a sync server of your own or with
 AnkiWeb. It needs one more file: `kindle-anki-engine`, which contains Anki's own
 engine, in `kindle-anki/engine/` on the Kindle
-([how](docs/USER_GUIDE.md#sync-without-anki-elsewhere)).
+([how](docs/USER_GUIDE.md#sync-without-anki-elsewhere)). A long password can be
+pasted on the Kindle's browser page, from a phone or computer.
 
 > **AnkiWeb's [terms](https://ankiweb.net/account/terms) do not allow this.** They
 > name Anki, AnkiMobile, AnkiDroid and AnkiUniversal as the only programs that may

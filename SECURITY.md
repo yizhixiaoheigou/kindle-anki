@@ -26,7 +26,12 @@
   Kindle screen, sent as `application/json` (so other websites cannot
   submit it cross-site); after 5 wrong codes the endpoint locks until the
   page is stopped and reopened with a new code. Writes are write-only: the page can replace the profile but can
-  never read the stored key, progress, or settings back. `DELETE /api/packs`
+  never read the stored key, progress, or settings back. The page's Anki tab
+  (`POST /api/anki`) needs the same code for everything, also for looking, and
+  shares the 5 tries. With the code one can see the account name and deck names,
+  log in, sync, and disconnect. The page is plain HTTP: an AnkiWeb password typed
+  there crosses your Wi-Fi unencrypted, so log in on home Wi-Fi only, or type the
+  password on the Kindle. The plugin does not store or log it. `DELETE /api/packs`
   shares the unauthenticated posture: anyone on the LAN can delete a pack
   (with its progress and AI chats). Names must resolve to a pack the store
   lists; path traversal never reaches the store.

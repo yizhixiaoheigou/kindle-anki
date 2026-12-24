@@ -23,6 +23,7 @@ require("i18n").set_locale("en")
 package.preload["ui/uimanager"] = function()
     return { scheduleIn = function(_, delay, fn) LAST_DELAY = delay table.insert(PENDING, fn) end }
 end
+package.preload["logger"] = function() return { warn = function() end } end
 package.preload["libs/libkoreader-lfs"] = function()
     return {
         attributes = function(_, key)
@@ -723,6 +724,46 @@ do
         ok and head:find("200 OK", 1, true) ~= nil)
     other:close()
     stalled:close()
+    reap()
+end
+
+do
+    -- The Anki tab: nothing without the code, and only as JSON.
+    local function order(query, body, content_type, extra)
+        local client = connect()
+        local request = "POST /api/anki" .. query .. " HTTP/1.1\r\nHost: 192.168.1.5\r\n" .. (extra or "") ..
+            "Content-Type: " .. (content_type or "application/json") .. "\r\nContent-Length: " .. #body .. "\r\n\r\n" .. body
+        client:settimeout(5)
+        assert(client:send(request))
+        client:settimeout(0)
+        local head, reply = drive(client)
+        client:close()
+        reap()
+        return head, reply
+    end
+    local before, orders = server.ai_failures, {}
+    server.on_anki = function(payload)
+        orders[#orders + 1] = payload
+        if payload.action == "break" then error("password=secret") end
+        return { ok = payload.action == "state", error = payload.action ~= "state" and "no" or nil, user = "me" }
+    end
+    local head, reply = order("?code=1111", '{"action":"state"}')
+    check("anki without the right code is 403", head:find(" 403 ", 1, true) ~= nil and reply:find("me", 1, true) == nil and #orders == 0)
+    check("and counts as a wrong try", server.ai_failures == before + 1)
+    server.ai_failures = before
+    check("anki as a form post is 415", order("?code=2468", '{"action":"state"}', "text/plain"):find(" 415 ", 1, true) ~= nil)
+    check("anki from another site is 403",
+        order("?code=2468", '{"action":"state"}', nil, "Origin: http://evil.example\r\n"):find(" 403 ", 1, true) ~= nil)
+    check("nothing got through", #orders == 0)
+    head, reply = order("?code=2468", '{"action":"state"}')
+    check("anki with the code answers", head:find("200 OK", 1, true) ~= nil and reply:find('"user":"me"', 1, true) ~= nil)
+    check("a refused order is 400", order("?code=2468", '{"action":"login"}'):find(" 400 ", 1, true) ~= nil)
+    head, reply = order("?code=2468", '{"action":"break"}')
+    check("a broken order tells nothing about it", head:find(" 500 ", 1, true) ~= nil and reply:find("secret", 1, true) == nil)
+    local client = connect()
+    client:send("GET /api/anki?code=2468 HTTP/1.1\r\nHost: kindle\r\n\r\n")
+    check("anki cannot be read with GET", drive(client):find(" 404 ", 1, true) ~= nil)
+    client:close()
     reap()
 end
 

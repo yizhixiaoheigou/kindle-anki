@@ -69,7 +69,8 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
    - `store.lua`：包和学习进度存放在 `/mnt/us/kindle-anki/{packs,ai}`，同时兼容读取旧的 `/mnt/us/folo-anki/`。
    - `schedule.lua`：自己写的 FSRS-6，用 Anki 的默认参数，按整天计算。Again 在本轮末尾再出一次，换一轮则 10 分钟后到期。公式在 `fsrs.lua`，和同步来的牌组共用。`run_schedule.lua` 拿从 Anki 录下的作答结果对照。
    - `ai.lua`：直接 POST 到 `/v1/chat/completions`，历史条数有上限，卡片图片以 base64 发送。
-   - `webserver.lua`：无认证的 `:8767` 服务，提供 `web/` 静态页面以及 `/api/info`、`/api/packs`（GET/POST/DELETE）、`/api/ai-settings`。
+   - `webserver.lua`：无认证的 `:8767` 服务，提供 `web/` 静态页面以及 `/api/info`、`/api/packs`（GET/POST/DELETE）、`/api/ai-settings`、`/api/anki`；后两个要配对码。
+   - `ankipage.lua`：回应网页的「Anki 同步」一栏。它调用的就是 `main.lua` 里点按钮时用的那些函数，只是多传一个 `page` 对象来接收进展；改同步界面时，两条路都要保持可用。
    - `i18n.lua`：内置的 zh_CN 翻译表。
 
    插件从不解析 `.apkg`，只接收成品包。

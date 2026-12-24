@@ -69,7 +69,8 @@ There are six parts. The first three share one contract, the **pack format** (`d
    - `store.lua` handles pack and progress persistence under `/mnt/us/kindle-anki/{packs,ai}`, and dual-reads legacy `/mnt/us/folo-anki/`.
    - `schedule.lua` is our own FSRS-6 with Anki's default weights, in whole days. Again repeats at the end of the round, and is due after 10 min in a later one. The formulas are in `fsrs.lua`, shared with synced decks. `run_schedule.lua` compares it with answers recorded from Anki.
    - `ai.lua` makes a direct POST to `/v1/chat/completions` with bounded history, and sends card images as base64.
-   - `webserver.lua` is the unauthenticated `:8767` server. It serves `web/` plus `/api/info`, `/api/packs` (GET/POST/DELETE), and `/api/ai-settings`.
+   - `webserver.lua` is the unauthenticated `:8767` server. It serves `web/` plus `/api/info`, `/api/packs` (GET/POST/DELETE), `/api/ai-settings`, and `/api/anki`; the last two need the pairing code.
+   - `ankipage.lua` answers the page's Anki tab. It runs the same functions of `main.lua` as a tap does, with a `page` object that hears how it goes: a change to a sync screen has to keep both ways working.
    - `i18n.lua` is the bundled zh_CN catalog.
 
    The plugin never parses `.apkg`. It only accepts finished packs.

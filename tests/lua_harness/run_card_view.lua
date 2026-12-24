@@ -175,6 +175,7 @@ package.preload["ai"] = function() return {} end
 package.preload["ankisync"] = function() return {} end
 package.preload["store"] = function() return {} end
 package.preload["webserver"] = function() return {} end
+package.preload["logger"] = function() return { warn = function() end } end
 
 local KindleAnki = dofile(plugin_dir .. "/main.lua")
 -- init() creates this; scenarios here build plugins by hand, not connected.
@@ -1312,6 +1313,102 @@ do
     plugin:confirm_anki_disconnect()
     last().ok_callback()
     check("direct: disconnecting forgets the login", engine.wiped == true)
+
+    -- The same from the browser page: orders in, the state out, and no form or
+    -- list on this screen.
+    local AnkiPage, AnkiSyncStub = require("ankipage"), require("ankisync")
+    fake.disconnect = function() log.paired, log.config = false, nil end
+    log.paired, log.config, log.chosen, log.login = false, nil, {}, nil
+    plugin.pack, plugin.card_view, plugin.done_dialog, plugin.deck_action_dialog, plugin.library_dialog = nil, nil, nil, nil, nil
+    scheduled = {}
+    local function run_job()
+        local work = table.remove(scheduled)
+        if work then work() end
+        return AnkiPage.answer(plugin, { action = "state" })
+    end
+    local state = AnkiPage.answer(plugin, { action = "state" })
+    check("page: before a login", state.ok and state.engine and not state.paired and state.user == nil)
+    check("page: unknown orders are refused", not AnkiPage.answer(plugin, { action = "wipe" }).ok and not AnkiPage.answer(plugin, {}).ok)
+    local login = { action = "login", user = " me@example.com ", password = "right" }
+    check("page: no login before the risk is accepted", AnkiPage.answer(plugin, login).error:find("accept the risk", 1, true) ~= nil
+        and #scheduled == 0)
+    login.accept_risk = true
+    login.password = ""
+    check("page: nor without a password", not AnkiPage.answer(plugin, login).ok and #scheduled == 0)
+    login.password = "wrong"
+    state = AnkiPage.answer(plugin, login)
+    check("page: a login is a job, begun after the answer", state.ok and state.job.running and state.job.kind == "login" and log.login == nil)
+    check("page: one job at a time", AnkiPage.answer(plugin, login).error:find("is syncing", 1, true) ~= nil)
+    state = run_job()
+    check("page: a wrong password is told there", not state.job.running and not state.job.ok and state.job.error == "login_failed"
+        and state.job.text:find("did not accept", 1, true) ~= nil and not engine.running and not state.paired)
+    check("page: and here without a form", last().text == state.job.text and last().dismiss_callback == nil)
+    login.password = "right"
+    AnkiPage.answer(plugin, login)
+    state = run_job()
+    check("page: a login brings the decks", state.job.ok and state.way == "ankiweb" and state.user == "me@example.com"
+        and #state.decks == 1 and state.decks[1].id == "7" and not state.decks[1].chosen and last().title == nil)
+    check("page: nothing gives the password away", (function()
+        local function find(value)
+            if type(value) ~= "table" then return tostring(value):find("right", 1, true) ~= nil end
+            for _, item_ in pairs(value) do if find(item_) then return true end end
+        end
+        return not find(state) and not find(AnkiPage.job)
+    end)())
+    check("page: a sync needs a deck", AnkiPage.answer(plugin, { action = "sync" }).error:find("at least one deck", 1, true) ~= nil
+        and not AnkiPage.answer(plugin, { action = "sync", decks = { "7; rm", 8 } }).ok)
+    log.reply = { ok = true, ankiweb = "ok", cards = 3, results = {}, whole = true }
+    given, steps = {}, { { ok = true, total = 50, cards_left = 30 }, { ok = true, done = true, skipped = 0, images_failed = 0 } }
+    local heard = {}
+    fake.fetch_more = function(_, progress)
+        table.insert(given, progress or "start")
+        table.insert(heard, AnkiPage.answer(plugin, { action = "state" }).job.text)
+        return steps[#given]
+    end
+    AnkiPage.answer(plugin, { action = "sync", decks = { "7" } })
+    state = run_job()
+    check("page: the chosen decks are fetched", state.job.ok and log.chosen[1] == "7" and #log.chosen == 1 and not engine.running
+        and state.job.text:find("cards ready", 1, true) ~= nil and state.decks[1].chosen and state.here[1].name == "Exam")
+    check("page: it hears how far it is", (heard[2] or ""):find("Fetching cards: 20 of 50", 1, true) ~= nil)
+    check("page: the library opens later, not over its screen", plugin.web_imported == true and plugin.library_dialog == nil)
+    plugin:begin_sync_session(pack)
+    check("page: a reader is not interrupted", AnkiPage.answer(plugin, { action = "sync" }).error:find("studying", 1, true) ~= nil
+        and AnkiPage.answer(plugin, { action = "state" }).ok and #scheduled == 0)
+    plugin.card_view.closed = true
+    plugin:open_sync_deck(pack)
+    local menu = plugin.deck_action_dialog
+    log.reply = { ok = false, error = "login_needed" }
+    AnkiPage.answer(plugin, { action = "sync" })
+    check("page: a menu of old cards is closed", menu.closed and plugin.pack == nil and last()._class == classes["ui/widget/menu"])
+    state = run_job()
+    check("page: an expired login is told there", state.job.error == "login_needed" and last().ok_callback == nil)
+    fake.list_decks = function() return { { id = "7", name = "Exam", total = 3 }, { id = "8", name = "Other", total = 1 } } end
+    AnkiPage.answer(plugin, { action = "decks" })
+    state = run_job()
+    check("page: the decks anew", state.job.ok and #state.decks == 2 and state.decks[1].chosen and not state.decks[2].chosen
+        and not engine.running)
+    engine.broken = true
+    AnkiPage.answer(plugin, { action = "decks" })
+    state = run_job()
+    check("page: an engine that does not start is told there", state.job.error == "engine_failed" and not state.job.running)
+    engine.broken = nil
+    fake.sync = function() error("broken") end
+    AnkiPage.answer(plugin, { action = "sync" })
+    state = run_job()
+    check("page: a job that breaks ends, too", not state.job.running and not state.job.ok and not AnkiSyncStub.busy)
+    AnkiSyncStub.busy = true
+    check("page: a sync begun on the Kindle comes first", not AnkiPage.answer(plugin, { action = "sync" }).ok)
+    AnkiSyncStub.busy = false
+    Trapper.dismissableRunInSubprocess = function() return false end
+    AnkiPage.answer(plugin, login)
+    state = run_job()
+    check("page: cancelled on the Kindle", state.job.error == "cancelled" and state.job.text:find("Cancelled", 1, true) ~= nil)
+    engine.wiped = nil
+    state = AnkiPage.answer(plugin, { action = "disconnect" })
+    check("page: disconnecting forgets the login and the decks", state.ok and engine.wiped and not state.paired
+        and state.decks == nil and state.user == nil)
+    engine.installed = false
+    check("page: a missing program is told there", AnkiPage.answer(plugin, login).error:find("one more program", 1, true) ~= nil)
     I18N_.set_locale("zh_CN")
 end
 

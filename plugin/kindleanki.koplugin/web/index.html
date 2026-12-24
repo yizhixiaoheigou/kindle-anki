@@ -78,7 +78,7 @@
   /* Tabs. */
   .tabs {
     position: sticky; top: 0; z-index: 2;
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
     padding: 4px; margin: 0 -4px 18px;
     background: var(--paper);
     border-bottom: 1px solid var(--rule);
@@ -203,6 +203,29 @@
   .confirm .row { display: flex; gap: 10px; }
   .empty-state { text-align: center; color: var(--graphite); padding: 32px 12px; font-size: 15px; }
 
+  /* Anki sync. */
+  .block { margin: 0 0 26px; }
+  .block h2 { font-size: 17px; line-height: 1.4; margin: 0 0 8px; }
+  .block .note + h2 { margin-top: 22px; }
+  .block .hint + .choices { margin-top: 10px; }
+  .lede a { color: var(--action); }
+  .state { list-style: none; margin: 0 0 14px; padding: 4px 14px; background: var(--sheet);
+    border: 1px solid var(--rule); border-radius: var(--radius); }
+  .state li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; font-size: 15px; }
+  .state li + li { border-top: 1px solid var(--rule); }
+  .state span:first-child { min-width: 0; overflow-wrap: anywhere; }
+  .state span + span { color: var(--graphite); text-align: right; overflow-wrap: anywhere; }
+  .check { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; cursor: pointer; }
+  .check input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--action); }
+  .choices { list-style: none; margin: 0 0 14px; padding: 0 14px; background: var(--sheet);
+    border: 1px solid var(--rule); border-radius: var(--radius); }
+  .choices li + li { border-top: 1px solid var(--rule); }
+  .choices .check { padding: 12px 0; }
+  .choices .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .choices .total { color: var(--graphite); font-size: 14px; white-space: nowrap; }
+  .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: 6px; }
+  .btn.quiet.leave { color: var(--danger); }
+
   /* AI settings. */
   .form { display: grid; gap: 14px; }
   .code input { font-size: 26px; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums;
@@ -237,6 +260,7 @@
   <nav class="tabs" id="tabs" role="tablist" aria-label="页面">
     <button class="tab" role="tab" id="tab-import" aria-controls="view-import" aria-selected="true">导入</button>
     <button class="tab" role="tab" id="tab-packs" aria-controls="view-packs" aria-selected="false">卡包<span class="count" id="pack-count"></span></button>
+    <button class="tab" role="tab" id="tab-anki" aria-controls="view-anki" aria-selected="false">Anki 同步</button>
     <button class="tab" role="tab" id="tab-ai" aria-controls="view-ai" aria-selected="false">AI</button>
   </nav>
 
@@ -282,6 +306,69 @@
 
     <section id="view-packs" role="tabpanel" aria-labelledby="tab-packs" hidden>
       <ul class="packs" id="pack-list"></ul>
+    </section>
+
+    <section id="view-anki" role="tabpanel" aria-labelledby="tab-anki" hidden>
+      <p class="lede">在这里管理 Kindle 和 Anki 的同步：登录、选牌组、立即同步。加卡和改卡还是在 Anki 或 <a href="https://ankiweb.net/" target="_blank" rel="noopener noreferrer">AnkiWeb 官网</a>上做。</p>
+
+      <div class="form" id="anki-gate">
+        <div class="code">
+          <label class="field-label" for="anki-code">配对码：Kindle 弹窗里显示的 4 位数</label>
+          <input type="text" id="anki-code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code">
+        </div>
+        <button class="btn primary" id="anki-open">继续</button>
+      </div>
+
+      <div class="block" id="anki-home" hidden>
+        <ul class="state" id="anki-state"></ul>
+        <button class="btn primary" id="anki-sync">立即同步</button>
+        <div class="links">
+          <button class="btn quiet" id="anki-choose">选牌组</button>
+          <button class="btn quiet" id="anki-again">重新登录或换账号</button>
+          <button class="btn quiet leave" id="anki-leave">断开</button>
+        </div>
+      </div>
+
+      <div class="block" id="anki-decks" hidden>
+        <h2>选择要放到 Kindle 的牌组</h2>
+        <p class="hint">选上级牌组，会带上它下面的所有子牌组。</p>
+        <ul class="choices" id="anki-deck-list"></ul>
+        <div class="actions">
+          <button class="btn primary" id="anki-fetch">选好了，现在取卡</button>
+          <button class="btn quiet" id="anki-decks-back">返回</button>
+        </div>
+      </div>
+
+      <div class="block" id="anki-login" hidden>
+        <p class="note info">推荐：电脑、NAS 或手机上有 Anki 的，在 Kindle 上打开「与 Anki 同步」，选第一项连接，不需要在这里登录。</p>
+        <h2 id="anki-login-title">直接登录</h2>
+        <div class="form">
+          <div class="sides" role="radiogroup" aria-labelledby="anki-login-title">
+            <label class="chip"><input type="radio" name="anki-where" id="anki-where-web" checked><span>AnkiWeb（非官方）</span></label>
+            <label class="chip"><input type="radio" name="anki-where" id="anki-where-own"><span>自己的同步服务器</span></label>
+          </div>
+          <div class="note err" id="anki-risk">这不是官方提供的登录方式。AnkiWeb 的条款只允许 Anki、AnkiMobile、AnkiDroid 和 AnkiUniversal 连接。在这里登录，你的 AnkiWeb 账号可能被停用或删除，这个功能也可能随时失效。
+账号里的卡很重要的话，先在电脑的 Anki 里导出一份备份。</div>
+          <div id="anki-server-row" hidden>
+            <label class="field-label" for="anki-server">同步服务器地址</label>
+            <input type="url" id="anki-server" placeholder="http://192.168.x.x:8080" autocomplete="off" spellcheck="false">
+          </div>
+          <div>
+            <label class="field-label" for="anki-user" id="anki-user-label">AnkiWeb 邮箱</label>
+            <input type="text" id="anki-user" autocomplete="off" autocapitalize="none" spellcheck="false">
+          </div>
+          <div>
+            <label class="field-label" for="anki-password">密码</label>
+            <input type="password" id="anki-password" autocomplete="off">
+            <p class="hint">密码从这个网页传到 Kindle 时没有加密，只在家里的 Wi-Fi 用，不要在公共 Wi-Fi 上登录。Kindle 用它登录一次，不保存；登录后的钥匙留在 Kindle 上，拿到 Kindle 的人能用它看到你的卡片。</p>
+          </div>
+          <label class="check" id="anki-accept-row"><input type="checkbox" id="anki-accept"><span>我知道这不是官方登录方式，愿意承担上面的风险</span></label>
+          <button class="btn primary" id="anki-log-in">登录</button>
+          <button class="btn quiet" id="anki-back" hidden>返回</button>
+        </div>
+      </div>
+
+      <div class="note" id="anki-result" role="status"></div>
     </section>
 
     <section id="view-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>

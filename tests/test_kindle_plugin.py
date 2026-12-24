@@ -342,9 +342,9 @@ class BrowserImportContractTests(unittest.TestCase):
         self.assertIn("pairing code mismatch", self.webserver)
         self.assertIn("on_web_ai_settings", self.main)
         self.assertIn("generate_pairing_code", self.main)
-        self.assertIn("Pairing code (for AI settings): %s", self.main)
+        self.assertIn("Pairing code (for AI settings and Anki sync): %s", self.main)
         self.assertIn("AI endpoint must be an http:// or https:// URL", self.main)
-        self.assertIn("配对码（网页里保存 AI 设置用）：%s", self.i18n)
+        self.assertIn("配对码（网页里设置 AI、管理 Anki 同步用）：%s", self.i18n)
         app = (PLUGIN / "web" / "app.js").read_text(encoding="utf-8")
         self.assertIn("/api/ai-settings?code=", app)
         self.assertIn("ai-key", app)
@@ -352,6 +352,20 @@ class BrowserImportContractTests(unittest.TestCase):
         self.assertIn("MAX_AI_ATTEMPTS = 5", self.webserver)
         self.assertIn("/dev/urandom", self.main)
         self.assertIn('"Content-Type": "application/json"', app)
+
+    def test_direct_login_on_the_page_names_the_risk(self) -> None:
+        # AGENTS.md: the login is called unofficial and its risk is named
+        # before it is asked for, on the page as on the Kindle.
+        page = (PLUGIN / "web" / "index.html").read_text(encoding="utf-8")
+        login = page.split('id="anki-login"', 1)[1].split('id="anki-log-in"', 1)[0]
+        self.assertLess(login.index("推荐：电脑、NAS"), login.index("AnkiWeb（非官方）"))
+        self.assertLess(login.index("可能被停用或删除"), login.index('id="anki-password"'))
+        self.assertIn("没有加密", login)
+        self.assertIn('id="anki-accept"', login)
+        app = (PLUGIN / "web" / "app.js").read_text(encoding="utf-8")
+        for store in ("localStorage", "sessionStorage", "document.cookie"):
+            self.assertNotIn(store, app)
+        self.assertIn("accept_risk ~= true", (PLUGIN / "ankipage.lua").read_text(encoding="utf-8"))
 
     def test_import_screen_shows_a_qr_code_with_a_text_fallback(self) -> None:
         dialog = (PLUGIN / "importdialog.lua").read_text(encoding="utf-8")

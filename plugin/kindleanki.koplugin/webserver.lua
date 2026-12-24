@@ -11,6 +11,7 @@
 
 local JSON = require("json")
 local lfs = require("libs/libkoreader-lfs")
+local logger = require("logger")
 local socket = require("socket")
 local UIManager = require("ui/uimanager")
 local I18N = require("i18n")
@@ -253,6 +254,7 @@ function WebServer:new(options)
         on_result = options.on_result,
         on_ai_settings = options.on_ai_settings,
         on_delete_pack = options.on_delete_pack,
+        on_anki = options.on_anki,
         on_idle_stop = options.on_idle_stop,
         -- Returns true when the Kindle already has AI settings. Only this
         -- yes/no reaches the page; the settings themselves never do.
@@ -686,31 +688,57 @@ function WebServer:handle_delete_pack(client, request)
     return self:send_json(client, result.ok and 200 or 400, result)
 end
 
-function WebServer:handle_ai_settings(client, request)
-    -- Write-only and code-gated: a visitor may replace the Kindle's AI
-    -- profile but can never read it back through this page.
+-- Whether the request may touch the owner's settings; answers it if not.
+function WebServer:code_accepted(client, request)
     -- JSON only: a cross-site page can POST text/plain without a CORS
     -- preflight, but not application/json, so this keeps other sites the
     -- visitor has open from submitting settings here.
     local content_type = (request.headers["content-type"] or ""):lower()
     if not content_type:match("^application/json") then
-        return self:send_json(client, 415, { ok = false, error = "send the settings as application/json" })
+        self:send_json(client, 415, { ok = false, error = "send the settings as application/json" })
+        return false
     end
     if self.ai_failures >= WebServer.MAX_AI_ATTEMPTS then
-        return self:send_json(client, 429, {
+        self:send_json(client, 429, {
             ok = false,
             error = "too many wrong pairing codes; stop and reopen the import page on the Kindle for a new code",
         })
+        return false
     end
     local code = tostring(self:query_param(request, "code") or "")
     code = code:gsub("^%s+", ""):gsub("%s+$", "")
     if self.ai_code == nil or code == "" or code ~= self.ai_code then
         self.ai_failures = self.ai_failures + 1
-        return self:send_json(client, 403, {
+        self:send_json(client, 403, {
             ok = false,
             error = "pairing code mismatch; check the code shown on the Kindle",
         })
+        return false
     end
+    return true
+end
+
+-- The Anki tab. Everything needs the code, also looking: the answer names the
+-- owner's account and decks. A password in the body is only passed on.
+function WebServer:handle_anki(client, request)
+    if not self:code_accepted(client, request) then return end
+    if type(self.on_anki) ~= "function" then
+        return self:send_json(client, 500, { ok = false, error = "not found" })
+    end
+    local order = self:receive_json_body(client, request)
+    if not order then return end
+    local ok, result = pcall(self.on_anki, order)
+    if not ok or type(result) ~= "table" then
+        logger.warn("Kindle Anki: the page's order failed:", result)
+        return self:send_json(client, 500, { ok = false, error = "the Kindle could not do this" })
+    end
+    return self:send_json(client, result.ok and 200 or 400, result)
+end
+
+function WebServer:handle_ai_settings(client, request)
+    -- Write-only and code-gated: a visitor may replace the Kindle's AI
+    -- profile but can never read it back through this page.
+    if not self:code_accepted(client, request) then return end
     if type(self.on_ai_settings) ~= "function" then
         return self:send_json(client, 500, { ok = false, error = "AI settings are not configured" })
     end
@@ -861,6 +889,8 @@ function WebServer:dispatch(client, request)
         return self:handle_upload(client, name, self:query_param(request, "replace") == "1")
     elseif method == "POST" and request.path == "/api/ai-settings" then
         return self:handle_ai_settings(client, request)
+    elseif method == "POST" and request.path == "/api/anki" then
+        return self:handle_anki(client, request)
     elseif method == "DELETE" and request.path == "/api/packs" then
         return self:handle_delete_pack(client, request)
     end

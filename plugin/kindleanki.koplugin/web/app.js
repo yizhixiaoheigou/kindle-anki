@@ -2,7 +2,8 @@
  * Browser import page logic: pick an .apkg, inspect it, convert it locally
  * (KindleAnkiConvert), then push the finished pack onto this Kindle.
  * No keys and no card content ever leave the browser except the finished
- * pack upload to the Kindle itself.
+ * pack upload to the Kindle itself, and what is typed into the AI and Anki
+ * tabs, which goes to the Kindle only.
  *
  * The same page is also the computer converter: a single offline HTML file
  * (packaging/build_standalone_html.py) that only converts and downloads.
@@ -121,7 +122,7 @@
         $("ai-state").textContent = "已填好 DeepSeek 的接口和模型，只需填你的 API key。用别家就直接改这两项。";
     }
 
-    var TABS = ["import", "packs", "ai"];
+    var TABS = ["import", "packs", "anki", "ai"];
     function showTab(name) {
         TABS.forEach(function (tab) {
             var selected = tab === name;
@@ -131,6 +132,7 @@
         });
         setError("");
         if (name === "packs") refreshPacks();
+        if (name === "anki") openAnki();
     }
 
     function onTabKey(event) {
@@ -173,12 +175,13 @@
                 setStatus("down", "连不上 Kindle。确认地址和 Kindle 屏幕上显示的一致，再刷新本页。");
             });
             refreshPacks();
-            // The Kindle's "Set up AI" QR code points at #ai, also when this
+            // QR codes on the Kindle point at #ai and #anki, also when this
             // page is already open in the tab the phone reuses.
-            if (location.hash === "#ai") showTab("ai");
-            window.addEventListener("hashchange", function () {
-                if (location.hash === "#ai") showTab("ai");
-            });
+            var followHash = function () {
+                if (location.hash === "#ai" || location.hash === "#anki") showTab(location.hash.slice(1));
+            };
+            followHash();
+            window.addEventListener("hashchange", followHash);
         }
         $("file").addEventListener("change", function (event) {
             var file = event.target.files && event.target.files[0];
@@ -205,6 +208,7 @@
         $("download").addEventListener("click", onDownload);
         $("pack-list").addEventListener("click", onPackListClick);
         $("ai-save").addEventListener("click", onSaveAiSettings);
+        initAnki();
         if (typeof DecompressionStream === "undefined") {
             setError("这个浏览器解不开 .apkg（需要较新的 Chrome、Edge、Safari 或 Firefox）。" +
                 (STANDALONE ? "用新版浏览器打开这个文件再试。" : "可以换个浏览器，或用电脑版转换器。"));
@@ -711,6 +715,254 @@
             $("ai-save").disabled = false;
             $("ai-save").textContent = "保存到 Kindle";
         });
+    }
+
+    // ------------------------------------------------------------------
+    // Anki sync: orders for the Kindle, and how they go (ankipage.lua)
+    // ------------------------------------------------------------------
+
+    var POLL_MS = 1500;
+    // `code` once the Kindle took it, `view` what the owner is looking at:
+    // null for what the state calls for, or "login" / "decks".
+    // `job` is the order this page waits for.
+    var anki = { code: null, data: null, view: null, job: null, waiting: false, failures: 0 };
+
+    // Calls back with the Kindle's answer. Rejects when there is none.
+    function askKindle(order) {
+        return fetch("/api/anki?code=" + encodeURIComponent(anki.code), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(order),
+        }).then(function (response) {
+            return response.json().then(function (answer) {
+                // The page was opened anew on the Kindle, or the code was wrong.
+                if (response.status === 403 || response.status === 429) {
+                    anki.code = null;
+                    anki.data = null;
+                }
+                return answer;
+            });
+        });
+    }
+
+    function sendOrder(order, words) {
+        if (anki.waiting) return Promise.resolve(false);
+        anki.waiting = true;
+        setNote("anki-result", "info", words || "正在问 Kindle…");
+        renderAnki();
+        return askKindle(order).then(function (answer) {
+            anki.waiting = false;
+            if (!answer.ok) {
+                setNote("anki-result", "err", answer.error || "Kindle 没有说明原因");
+                renderAnki();
+                return false;
+            }
+            setNote("anki-result", "", "");
+            takeState(answer);
+            return true;
+        }).catch(function () {
+            anki.waiting = false;
+            setNote("anki-result", "err", "连不上 Kindle。确认 Kindle 亮着、导入网页没有关，再试一次。");
+            renderAnki();
+            return false;
+        });
+    }
+
+    function takeState(data) {
+        var job = data.job;
+        anki.data = data;
+        if (job && job.running) {
+            anki.job = job.id;
+            setNote("anki-result", "info", (job.text || "Kindle 正在处理…") + "\n请让 Kindle 亮着。要取消，就点一下 Kindle 的屏幕。");
+            setTimeout(pollAnki, POLL_MS);
+        } else if (job && anki.job === job.id) {
+            anki.job = null;
+            setNote("anki-result", job.ok ? "ok" : "err", job.text);
+            if (job.ok) anki.view = job.kind === "sync" ? null : "decks";
+            if (anki.view === "decks") renderDecks();
+            // Kept for another try only when it was not the password's fault.
+            if (job.ok || job.error === "login_failed") $("anki-password").value = "";
+            // The key is refused after the password was changed.
+            if (job.error === "login_failed" || job.error === "login_needed") anki.view = "login";
+        }
+        renderAnki();
+    }
+
+    // Only while the Kindle works on an order: asking keeps it awake.
+    function pollAnki() {
+        askKindle({ action: "state" }).then(function (answer) {
+            anki.failures = 0;
+            if (answer.ok) return takeState(answer);
+            anki.job = null;
+            setNote("anki-result", "err", answer.error);
+            renderAnki();
+        }).catch(function () {
+            anki.failures += 1;
+            // The Kindle answers nobody for a while when it starts something.
+            if (anki.failures < 20) return setTimeout(pollAnki, POLL_MS);
+            anki.failures = 0;
+            anki.job = null;
+            anki.data = null;
+            anki.code = null;
+            setNote("anki-result", "err", "Kindle 没有回应。看看 Kindle 屏幕上怎么说，再填配对码回到这里。");
+            renderAnki();
+        });
+    }
+
+    function deckName(name) { return String(name || "").replace(/::/g, " › "); }
+
+    function stateRow(left, right) {
+        return "<li><span>" + esc(left) + "</span><span>" + esc(right) + "</span></li>";
+    }
+
+    function renderAnki() {
+        var data = anki.data;
+        var running = !!(data && data.job && data.job.running);
+        var busy = running || anki.waiting;
+        var paired = !!(data && data.paired);
+        var view = !data ? "gate" : running ? null : !paired ? "login" : anki.view || "home";
+        if (view === "decks" && !(data.decks && data.decks.length)) view = "home";
+        ["gate", "home", "login", "decks"].forEach(function (name) { $("anki-" + name).hidden = name !== view; });
+        ["open", "sync", "choose", "again", "leave", "fetch", "log-in", "back", "decks-back"].forEach(function (name) {
+            $("anki-" + name).disabled = busy;
+        });
+        $("anki-back").hidden = !paired;
+        if (view === "home") {
+            $("anki-state").innerHTML =
+                stateRow("连接到", data.way === "anki" ? "Anki（" + data.host + "）" :
+                    (data.way === "server" ? data.host : "AnkiWeb") + " · " + data.user) +
+                stateRow("上次同步", data.synced || "还没有同步过") +
+                stateRow("等着交给 Anki 的刷题记录", data.pending ? data.pending + " 条" : data.unsent ? "有，下次同步送出" : "没有") +
+                (data.here || []).map(function (deck) {
+                    return stateRow(deckName(deck.name), deck.cards + " 张，现在可学 " + deck.today + " 张");
+                }).join("");
+            $("anki-again").hidden = data.way === "anki";
+        }
+        if (view === "login") renderLogin();
+    }
+
+    function renderDecks() {
+        $("anki-deck-list").innerHTML = (anki.data.decks || []).map(function (deck) {
+            return "<li><label class='check'><input type='checkbox' value='" + esc(deck.id) + "'" +
+                (deck.chosen ? " checked" : "") + "><span class='name'>" + esc(deckName(deck.name)) +
+                "</span><span class='total'>" + esc(deck.total) + " 张</span></label></li>";
+        }).join("");
+    }
+
+    function renderLogin() {
+        var own = $("anki-where-own").checked;
+        $("anki-risk").hidden = own;
+        $("anki-accept-row").hidden = own;
+        $("anki-server-row").hidden = !own;
+        $("anki-user-label").textContent = own ? "用户名" : "AnkiWeb 邮箱";
+    }
+
+    function openAnki() {
+        renderAnki();
+        if (!anki.code) $("anki-code").focus();
+    }
+
+    function onAnkiCode() {
+        var code = $("anki-code").value.trim();
+        if (!/^\d{4}$/.test(code)) {
+            setNote("anki-result", "err", "填 Kindle 弹窗里显示的 4 位配对码。");
+            $("anki-code").focus();
+            return;
+        }
+        anki.code = code;
+        anki.view = null;
+        sendOrder({ action: "state" }).then(function (ok) {
+            if (!ok) return;
+            $("anki-code").value = "";
+            if (!anki.data.engine && !anki.data.paired) {
+                setNote("anki-result", "err", "这台 Kindle 还没装直接登录要用的同步程序。做法见用户指南的「直接登录」一节。");
+            }
+        });
+    }
+
+    function onLogIn() {
+        var own = $("anki-where-own").checked;
+        var order = {
+            action: "login",
+            own_server: own,
+            server: own ? $("anki-server").value.trim() : "",
+            user: $("anki-user").value.trim(),
+            password: $("anki-password").value,
+            accept_risk: !own && $("anki-accept").checked,
+        };
+        var missing = own && !order.server ? "请填写同步服务器的地址。" :
+            !order.user || !order.password ? "请填写账号和密码。" :
+            !own && !order.accept_risk ? "请先看完上面的提示，并勾选接受风险。" : "";
+        if (missing) {
+            setNote("anki-result", "err", missing);
+            return;
+        }
+        anki.view = "login";
+        sendOrder(order, "正在把登录信息交给 Kindle…");
+    }
+
+    function onChooseDecks() {
+        sendOrder({ action: "decks" }, "正在读取牌组…");
+    }
+
+    function onFetchDecks() {
+        var ids = [];
+        $("anki-deck-list").querySelectorAll("input:checked").forEach(function (box) { ids.push(box.value); });
+        if (!ids.length) {
+            setNote("anki-result", "err", "至少选一个牌组。");
+            return;
+        }
+        sendOrder({ action: "sync", decks: ids }, "正在交给 Kindle…");
+    }
+
+    function onSyncNow() {
+        if (!anki.data.here && !(anki.data.decks || []).some(function (deck) { return deck.chosen; })) {
+            onChooseDecks();
+            return;
+        }
+        sendOrder({ action: "sync" }, "正在交给 Kindle…");
+    }
+
+    function onLeaveAnki() {
+        var lost = anki.data.pending ? "还有 " + anki.data.pending + " 条刷题记录没有交给 Anki，断开后会丢失。\n\n" :
+            anki.data.unsent ? "上次同步的刷题记录还没送到同步服务器，断开后会丢失。\n\n" : "";
+        if (!window.confirm(lost + "断开后，Kindle 会忘掉这个账号，并移除同步来的牌组。Anki 里的卡片不受影响。\n确定断开吗？")) return;
+        anki.view = null;
+        sendOrder({ action: "disconnect" }, "正在断开…").then(function (ok) {
+            if (ok) setNote("anki-result", "ok", "已断开。");
+        });
+    }
+
+    function initAnki() {
+        function onEnter(id, action) {
+            $(id).addEventListener("keydown", function (event) { if (event.key === "Enter") action(); });
+        }
+        function look(view) {
+            anki.view = view;
+            setNote("anki-result", "", "");
+            renderAnki();
+        }
+        $("anki-open").addEventListener("click", onAnkiCode);
+        onEnter("anki-code", onAnkiCode);
+        $("anki-log-in").addEventListener("click", onLogIn);
+        onEnter("anki-password", onLogIn);
+        $("anki-where-web").addEventListener("change", renderLogin);
+        $("anki-where-own").addEventListener("change", renderLogin);
+        $("anki-sync").addEventListener("click", onSyncNow);
+        $("anki-choose").addEventListener("click", onChooseDecks);
+        $("anki-fetch").addEventListener("click", onFetchDecks);
+        $("anki-again").addEventListener("click", function () {
+            look("login");
+            if (anki.data.way === "server") {
+                $("anki-where-own").checked = true;
+                $("anki-server").value = anki.data.host || "";
+            }
+            $("anki-user").value = anki.data.user || "";
+            renderLogin();
+        });
+        $("anki-back").addEventListener("click", function () { look(null); });
+        $("anki-decks-back").addEventListener("click", function () { look(null); });
+        $("anki-leave").addEventListener("click", onLeaveAnki);
     }
 
     init();
