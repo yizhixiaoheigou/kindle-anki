@@ -36,6 +36,7 @@ from kindle_apkg import (
     read_export_file,
     read_media_list,
     read_models_and_decks,
+    MAX_MARKS,
     text_marks,
 )
 from kindle_cards import (
@@ -594,13 +595,54 @@ def _clean(value: str) -> str | None:
     return None if reason else text
 
 
-def _add_marks(card: dict[str, Any], front_sources: list[str], back_sources: list[str]) -> None:
-    """Note on the card where its text is bold, raised or lowered."""
+def _add_marks(
+    card: dict[str, Any], front_sources: list[str], back_sources: list[str], options_from: list[str] | str = ""
+) -> None:
+    """Note on the card where its text is bold, raised or lowered.
+
+    ``options_from`` says where the options of a choice come from: their own
+    HTML sources, or the front's text they were part of. Of an option only
+    raised and lowered parts are noted: bold could give the answer away.
+    """
 
     for side, sources in (("front", front_sources), ("back", back_sources)):
         marks = text_marks(card[side], [_without_media(source) for source in sources])
         if marks:
             card[side + "_marks"] = marks
+    if not options_from or "options" not in card:
+        return
+    options, found = card["options"], []
+    if isinstance(options_from, str):
+        whole = text_marks(options_from, [_without_media(source) for source in front_sources])
+        cursor = len(card["front"])
+        for index, option in enumerate(options):
+            cursor = options_from.find(_option_label(index), cursor) + 1
+            at = options_from.find(option, cursor)
+            end = at + len(option)
+            found.append([
+                [start - at, length, kind] for start, length, kind in whole
+                if at >= 0 and start >= at and start + length <= end
+            ])
+            cursor = max(cursor, end)
+    else:
+        for option, source in zip(options, options_from):
+            found.append(text_marks(option, [_without_media(source)]))
+    found = [[mark for mark in marks if mark[2] != "b"] for marks in found]
+    if not any(found):
+        return
+    card["options_marks"] = found
+    # The back repeats the right options.
+    back_marks = card.get("back_marks", [])
+    for index in card["correct_indices"]:
+        label = f"{_option_label(index)}. "
+        at = card["back"].find(label + options[index])
+        if at >= 0:
+            back_marks += [
+                mark for mark in ([at + len(label) + start, length, kind] for start, length, kind in found[index])
+                if mark not in back_marks
+            ]
+    if back_marks:
+        card["back_marks"] = sorted(back_marks, key=lambda mark: (mark[0], mark[2]))[:MAX_MARKS]
 
 
 _OPTION_LINE_START = re.compile(r"^\s*([A-Z])\s*[\.．、:：]")
@@ -734,12 +776,13 @@ def _packed_options(raw: str) -> list[str]:
 
 def _options_with_images(
     raw_options: list[str], front_images: list[dict[str, Any]], catalog: dict[str, dict[str, Any]]
-) -> list[str]:
-    """Option texts; an option's images join the question's images and the
+) -> tuple[list[str], list[str]]:
+    """Option texts and their HTML; an option's images join the question's images and the
     option says which ones ("（见图）（图2）"), so an image-only option keeps
     its place."""
 
     options: list[str] = []
+    sources: list[str] = []
     for raw in raw_options:
         text = _clean(raw) or ""
         numbers: list[str] = []
@@ -755,7 +798,8 @@ def _options_with_images(
             text = (text + " " if text else "") + "（图" + "、".join(numbers) + "）"
         if text:
             options.append(text)
-    return options
+            sources.append(raw)
+    return options, sources
 
 
 def _format_choice_answer(raw: str, options: list[str]) -> str:
@@ -909,6 +953,7 @@ def convert_card(
         return "non_primary_template"
     reverse = model.kind == "short_answer" and card_ord in model.reverse_ords
     card_has_media = False
+    options_from: list[str] | str = ""
     if model.kind == "cloze":
         rendered = _cloze_card(fields, model, card_ord + 1)
         if isinstance(rendered, str):
@@ -938,7 +983,7 @@ def convert_card(
         else:
             raw_options = [_extract_field(fields, index) for index in model.option_indexes]
         card_has_media = card_has_media or any(_has_media(raw) for raw in raw_options)
-        options = _options_with_images(raw_options, front_images, media_catalog)
+        options, options_from = _options_with_images(raw_options, front_images, media_catalog)
         correct_raw = _field(fields, model.correct_index)
         correct = _correct_indices(correct_raw, options)
         back_parts = []
@@ -987,6 +1032,7 @@ def convert_card(
         embedded = _embedded_choice(front, back)
         if embedded:
             question, options, correct = embedded
+            options_from = front
             card_fields = {
                 "type": "choice",
                 "mode": "multiple" if len(correct) > 1 else "single",
@@ -1007,7 +1053,7 @@ def convert_card(
         card_fields["front_images"] = front_images
     if back_images:
         card_fields["back_images"] = back_images
-    _add_marks(card_fields, front_sources, back_sources)
+    _add_marks(card_fields, front_sources, back_sources, options_from)
     return card_fields, card_has_media
 
 

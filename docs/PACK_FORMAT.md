@@ -27,6 +27,8 @@ points, not bytes) from 0, at most 200 per side. Kinds: `"b"` for what stands
 out in Anki (bold, underlined, coloured or highlighted text), and `"sup"` /
 `"sub"` for a raised or lowered part, with its `^`, `_` and brackets included
 in the range. A reader may ignore marks; the plugin drops those it cannot use.
+`options_marks` does the same for `options`: one list per option, `"sup"` and
+`"sub"` only, because bold could give the answer away.
 
 Cloze notes become `short_answer` cards, one per cloze number. The front
 shows the active deletion as `[...]` (or `[hint]`) and the others as plain

@@ -189,3 +189,20 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
 - KOReader's Chinese font has no bold face, and its HTML renderer
   draws `<b>` there like ordinary text: such characters get a thicker outline
   (`-webkit-text-stroke-width`) instead.
+
+## 2026-12-23 — the Kindle schedules synced decks itself
+
+- The owner did not agree with fetching two days of cards and leaving all
+  scheduling to Anki: a sync should bring all cards, the Kindle should use the
+  same algorithm as Anki, and a sync should hand over the record of answers.
+  This replaces the earlier rule that a device needs no scheduler.
+- Anki's result stays final. Anki varies long intervals by chance, so two
+  schedulers can never agree to the day; replacing the Kindle's state at each
+  sync keeps them from drifting apart.
+- State on the Kindle is the last snapshot plus a replay of the unsent answers.
+  So undo is a replay of one less, and nothing has to be merged.
+- Comparing with Anki found what no document says: an interval that would shrink
+  only slightly stays (since 26.08), Hard on the same day no longer weakens a card
+  (since 26.08), and before 25.07.5 a late FSRS review counts days up to today.
+  The last one was a fault in the version on `main`, too.
+- The phone keeps the old way: AnkiDroid's interface gives no memory state.

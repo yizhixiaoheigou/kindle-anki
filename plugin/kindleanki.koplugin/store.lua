@@ -408,6 +408,13 @@ local function validate_pack(pack)
                 return false, "short answer card has invalid expected answers"
             end
         elseif card.type == "choice" then
+            local marks = card.options_marks
+            if type(marks) ~= "table" or type(card.options) ~= "table" or #marks ~= #card.options then
+                card.options_marks = nil
+            else
+                -- check_marks works on a field, and here the field is a number.
+                for index = 1, #marks do check_marks(marks, index) end
+            end
             if card.mode ~= "single" and card.mode ~= "multiple" then
                 return false, "choice card has invalid mode"
             end
@@ -1073,7 +1080,8 @@ function Store:deck_summary(pack, deck)
     local stats = self:day_stats(pack, today)
     local daily_new = self:daily_new_for(pack)
     local new_remaining = math.max(0, (daily_new or 0) - (stats.new_done or 0))
-    local summary = { total = 0, due = 0, new = 0, starred = 0, missed = 0, stopped = 0, daily_new = daily_new }
+    local summary = { total = 0, due = 0, new = 0, starred = 0, missed = 0, stopped = 0, waiting = 0,
+        daily_new = daily_new }
     for _, card in ipairs(pack.cards) do
         local state = card.deck_id == deck.id and self:card_state(pack, card)
         if state and state.stopped then
@@ -1084,6 +1092,8 @@ function Store:deck_summary(pack, deck)
                 summary.new = summary.new + 1
             elseif Schedule.is_due(state, today) then
                 summary.due = summary.due + 1
+            elseif Schedule.is_waiting(state, today) then
+                summary.waiting = summary.waiting + 1
             end
             if state.starred == true then summary.starred = summary.starred + 1 end
             if state.last_rating == "again" then summary.missed = summary.missed + 1 end
@@ -1097,11 +1107,11 @@ end
 -- Same numbers for a whole pack. The new-card quota is per pack, so it is
 -- applied once to the pack's total rather than summed over decks.
 function Store:pack_summary(pack)
-    local summary = { total = 0, due = 0, new = 0, starred = 0, missed = 0, stopped = 0,
+    local summary = { total = 0, due = 0, new = 0, starred = 0, missed = 0, stopped = 0, waiting = 0,
         daily_new = self:daily_new_for(pack) }
     for _, deck in ipairs(pack.decks) do
         local part = self:deck_summary(pack, deck)
-        for _, key in ipairs({ "total", "due", "new", "starred", "missed", "stopped" }) do
+        for _, key in ipairs({ "total", "due", "new", "starred", "missed", "stopped", "waiting" }) do
             summary[key] = summary[key] + part[key]
         end
     end

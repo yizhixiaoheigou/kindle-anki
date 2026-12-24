@@ -28,12 +28,15 @@ sys.path.insert(0, str(ROOT / "tests"))
 import kindle_anki_importer as converter  # noqa: E402
 from test_kindle_cards import (  # noqa: E402
     MARKED,
+    OPTIONS_MARKED,
     _cloze_model,
     _make_apkg,
     _make_quirks_apkg,
     _make_shapes_apkg,
     _make_unrecognised_apkg,
+    _model,
     _write_collection,
+    option_card,
 )
 
 from kindle_anki_importer import import_apkg, inspect_apkg  # noqa: E402
@@ -359,6 +362,47 @@ class WebConverterConformance(unittest.TestCase):
             capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), expected)
+
+    def test_marks_of_options_match_python(self) -> None:
+        cases = [case[:2] for case in OPTIONS_MARKED] + [
+            ("𠮷f<sub>ck</sub><br>A. 𠮷f<sub>ck</sub><br>B. A<sub>s</sub>", "A. 𠮷f<sub>ck</sub>"),
+        ]
+        expected = []
+        for question, answer in cases:
+            card = option_card(question, answer)
+            expected.append({key: value for key, value in card.items() if value})
+        script = (
+            "const C = require(process.argv[1]);"
+            "const cases = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+            "console.log(JSON.stringify(cases.map(([q, a]) => {"
+            " const front = C.clean(q), back = C.clean(a), found = C.embeddedChoice(front, back);"
+            " const card = {front: found[0], back, options: found[1], correct_indices: found[2]};"
+            " C.addMarks(card, [q], [a], front); return card; })))"
+        )
+        result = subprocess.run(
+            [NODE, "-e", script, str(WEB_DIR / "convert.js")], input=json.dumps(cases),
+            capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), expected)
+
+    def test_options_in_their_own_fields_keep_subscripts(self) -> None:
+        models = {
+            "5": _model(5, "Packed Choice", ["question", "options", "answer", "notes"]),
+            "3": _model(3, "Single Choice", ["Question", "A", "B", "C", "Answer", "Explanation"]),
+        }
+        notes = [
+            (1, 5, "哪个是设计值？\x1ff<sub>cd</sub>||<b>f<sub>ck</sub></b>||甲\x1f2\x1f见规范"),
+            (2, 3, "哪个是设计值？\x1ff<sub>ck</sub>\x1f\x1f<b>f<sub>cd</sub></b>\x1fB\x1f"),
+        ]
+        with tempfile.TemporaryDirectory(prefix="kindle-web-options-") as temp:
+            apkg, output = Path(temp) / "options.apkg", Path(temp) / "js.json"
+            _write_collection(apkg, models, notes, [(11, 1, 0), (12, 2, 0)])
+            _run_node(RUNNER, "--no-ai", apkg, output)
+            python_package = import_apkg(apkg, None)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8")), python_package)
+        packed, separate = python_package["cards"]
+        self.assertEqual(packed["options_marks"], [[[1, 5, "sub"]], [[1, 5, "sub"]], []])
+        self.assertEqual(separate["options_marks"], [[[1, 5, "sub"]], [[1, 5, "sub"]]])
 
     def test_cloze_and_image_only_cards_match_python(self) -> None:
         with tempfile.TemporaryDirectory(prefix="kindle-web-shapes-") as temp:

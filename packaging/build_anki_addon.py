@@ -13,7 +13,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "anki-addon" / "kindle_anki_sync"
 FILES = (
-    "__init__.py", "engine.py", "server.py", "service.py", "gui.py",
+    "__init__.py", "engine.py", "wholedeck.py", "server.py", "service.py", "gui.py",
     "manifest.json", "config.json", "config.md",
 )
 # The converter's card rules, and lan_ip() for the address shown in Anki.

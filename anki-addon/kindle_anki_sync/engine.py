@@ -34,7 +34,10 @@ if str(_CONVERTER) not in sys.path:
     sys.path.insert(0, str(_CONVERTER))
 import kindle_anki_importer as converter  # noqa: E402
 
+from . import wholedeck  # noqa: E402
+
 MAX_CARDS_PER_DECK = 500
+MAX_CARDS_PER_REQUEST = 200
 MAX_AHEAD_DAYS = 7
 DAY = 86400
 
@@ -123,11 +126,26 @@ class MediaCatalog:
         self.images = images
         self.files: dict[str, Path] = {}
         self._known: dict[str, dict[str, Any] | None] = {}
+        # Whether a card asked for an image that is not there (yet).
+        self.missed = False
 
     def get(self, name: str) -> dict[str, Any] | None:
         if name not in self._known:
             self._known[name] = self._look_up(name)
+        if self._known[name] is None:
+            self.missed = True
         return self._known[name]
+
+    def forget(self) -> None:
+        """Look at the files again: Anki fetches images after the cards."""
+        self._known.clear()
+
+    def stamp(self) -> str:
+        """Changes when a file is added to the folder."""
+        try:
+            return str(self.folder.stat().st_mtime_ns)
+        except OSError:
+            return "0"
 
     def _look_up(self, name: str) -> dict[str, Any] | None:
         if not name or name in (".", "..") or "/" in name or "\\" in name:
@@ -159,6 +177,9 @@ class Engine:
         self.ledger = ledger
         self.media = MediaCatalog(col.media.dir(), images or PlainImages())
         self._models: dict[int, Any] = {}
+        self._code = wholedeck.content_version([
+            Path(__file__), *(_CONVERTER / f"{name}.py" for name in ("kindle_anki_importer", "kindle_apkg", "kindle_cards"))
+        ])
 
     # -- decks -------------------------------------------------------------
 
@@ -314,15 +335,17 @@ class Engine:
         # both the interval and the due date are those of the real day.
         shift = late_days if not card.odid else 0
         was_new = card.queue == QUEUE_NEW
-        was_review = card.queue == QUEUE_REVIEW
-        # Older Anki (25.02, for one) has no last_review_time.
-        original_due, original_seen = card.due, getattr(card, "last_review_time", None)
+        was_review = card.queue in (QUEUE_REVIEW, QUEUE_DAY_LEARNING)
+        original_due, original_seen = card.due, card.last_review_time
         siblings = self._siblings(card, buried=False) if late_days else set()
         if shift and not was_new:
             if card.type != 0 and card.due < FIRST_EPOCH_DUE:
                 card.due += shift
-            if original_seen:
-                card.last_review_time = min(int(now), original_seen + shift * DAY)
+            # A card last answered in an older Anki does not carry the time,
+            # and FSRS would count the days from its history up to today.
+            seen = original_seen or (max(base, *since, 0) // 1000)
+            if seen:
+                card.last_review_time = min(int(now), seen + shift * DAY)
         # Always, even with nothing to move: it makes Anki drop the study queue
         # it has prepared. While it holds one, it takes an answer only for the
         # card at its top.
@@ -339,8 +362,7 @@ class Engine:
             if shift and not was_new:
                 card = col.get_card(card_id)
                 card.due = original_due
-                if original_seen:
-                    card.last_review_time = original_seen
+                card.last_review_time = original_seen
                 col.update_card(card)
             raise
         revlog_id = col.db.scalar("select max(id) from revlog where cid = ?", card_id)
@@ -376,14 +398,16 @@ class Engine:
 
     # -- cards -------------------------------------------------------------
 
-    def snapshot(self, deck_ids: Iterable[int], ahead_days: int = 0) -> list[dict[str, Any]]:
-        """The chosen decks with the cards to study today, plus those coming
-        up in ``ahead_days`` so the device can stay offline for a while."""
+    def snapshot(
+        self, deck_ids: Iterable[int], ahead_days: int = 0, full: bool = False
+    ) -> list[dict[str, Any]]:
+        """The chosen decks. ``full`` gives the schedule of every card, for a
+        device that schedules by itself and asks for the texts separately.
+        Otherwise the cards to study today, plus those coming up in
+        ``ahead_days``."""
 
         ahead_days = min(max(ahead_days, 0), MAX_AHEAD_DAYS)
-        self._models, _ = converter._models(
-            json.dumps({str(model["id"]): model for model in self.col.models.all()})
-        )
+        self._load_models()
         wanted = []
         for deck_id in dict.fromkeys(deck_ids):
             deck = self.col.decks.get(deck_id, default=False)
@@ -394,11 +418,44 @@ class Engine:
             child for deck_id in wanted for child in self.col.decks.deck_and_child_ids(deck_id)
             if child != deck_id
         }
+        if full:
+            return [
+                {
+                    "id": str(deck_id), "name": self.col.decks.name(deck_id), "all": True,
+                    "media": self.media.stamp(), **wholedeck.snapshot(self.col, deck_id, self._code),
+                }
+                for deck_id in wanted if deck_id not in covered
+            ]
         seen: set[int] = set()
         return [
             self._deck_snapshot(deck_id, ahead_days, seen)
             for deck_id in wanted if deck_id not in covered
         ]
+
+    def _load_models(self) -> None:
+        self.media.forget()
+        self._models, _ = converter._models(
+            json.dumps({str(model["id"]): model for model in self.col.models.all()})
+        )
+
+    def cards(self, card_ids: Iterable[int]) -> list[dict[str, Any]]:
+        """The texts of these cards, for a device that has their schedule.
+        Cards deleted meanwhile are left out. ``images_missing`` tells it to
+        ask again once the media folder has changed."""
+
+        self._load_models()
+        result = []
+        for card_id in list(dict.fromkeys(card_ids))[:MAX_CARDS_PER_REQUEST]:
+            self.media.missed = False
+            try:
+                content = self._content(card_id)
+            except NotFoundError:
+                continue
+            item = {"id": str(card_id), **({"skip": content} if isinstance(content, str) else content)}
+            if self.media.missed:
+                item["images_missing"] = True
+            result.append(item)
+        return result
 
     def _deck_snapshot(self, deck_id: int, ahead_days: int, seen: set[int]) -> dict[str, Any]:
         col = self.col
@@ -540,7 +597,7 @@ class Engine:
             fields["front_images"] = front_images
         if back_images:
             fields["back_images"] = back_images
-        converter._add_marks(fields, [question], [answer])
+        converter._add_marks(fields, [question], [answer], front if embedded else "")
         return fields
 
     def media_bytes(self, name: str) -> bytes | None:

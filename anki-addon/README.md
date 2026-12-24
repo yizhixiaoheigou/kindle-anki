@@ -7,16 +7,16 @@
 Study your own Anki decks on a jailbroken Kindle, or any e-reader that runs
 KOReader, and get the reviews back into Anki.
 
-- The Kindle fetches today's cards and those for the next days, and works
-  without Wi-Fi in between.
+- The Kindle fetches all cards of the decks you choose, then works without
+  Wi-Fi for as long as you like. It schedules them as Anki does.
 - Your answers are entered by Anki's own scheduler, FSRS or SM-2, with the
-  time you gave them. Your phone sees them after AnkiWeb has synced.
+  time you gave them, and Anki's result counts. Your phone sees them after AnkiWeb has synced.
 - Basic, cloze and custom note types, with pictures. No sound, no image
   occlusion, no formulas.
 - The add-on never sees your AnkiWeb login. It only answers devices you have
   paired, on your home Wi-Fi.
 
-**You need** Anki 23.10 or newer, and on the Kindle the plugin from
+**You need** Anki 25.07.5 or newer, and on the Kindle the plugin from
 <https://github.com/yizhixiaoheigou/kindle-anki>. Computer and Kindle must be
 on the same Wi-Fi, with Anki open while the Kindle syncs.
 

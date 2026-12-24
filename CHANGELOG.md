@@ -4,10 +4,11 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 
 ## Unreleased
 
-- Sync with your own Anki. A new add-on (`anki-addon/`) for Anki 23.10+ gives
-  your decks to the Kindle over home Wi-Fi and enters the Kindle's reviews with Anki's
-  own scheduler; Anki then syncs to AnkiWeb and the phone. Study works
-  offline. **Tools → Kindle Anki → Sync with Anki**. Imported packs are
+- Sync with your own Anki. A new add-on (`anki-addon/`) for Anki 25.07.5+
+  gives your decks to the Kindle over home Wi-Fi: every card, with its state and
+  the deck options. The Kindle then schedules like your Anki, with FSRS or SM-2,
+  however long it is offline. At the next sync Anki enters the reviews on their
+  own days, has the last word, and syncs to AnkiWeb and the phone. **Tools → Kindle Anki → Sync with Anki**. Imported packs are
   unchanged. The protocol is open to other devices
   ([docs/SYNC_PROTOCOL.md](docs/SYNC_PROTOCOL.md)).
 
@@ -30,6 +31,9 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   and 59 days (before: 1, 3 and 8).
 - On a card: change the text size, or **Never show this card again** (for
   synced decks, Anki suspends it).
+- Superscripts and subscripts in answer options, too.
+- A missed card that is the last of the round no longer comes back at once, and
+  leaving it out no longer ends in "Today's goal reached".
 - Typing `m2` counts as `m²`.
 - A failed import leaves nothing half-copied, and says why in plain words.
 - Deleting a pack while it is being studied no longer brings its progress back.

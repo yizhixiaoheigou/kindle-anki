@@ -88,7 +88,7 @@ def _media_refs(raw: Any, label: str) -> list[dict[str, Any]]:
     return result
 
 
-def _marks(raw: Any, text: str, label: str) -> list[list[Any]]:
+def _marks(raw: Any, text: str, label: str, kinds: set[str] = MARK_KINDS) -> list[list[Any]]:
     """[start, length, kind] in characters of ``text``."""
 
     if raw is None:
@@ -103,7 +103,7 @@ def _marks(raw: Any, text: str, label: str) -> list[list[Any]]:
             or mark[0] < 0
             or mark[1] < 1
             or mark[0] + mark[1] > len(text)
-            or mark[2] not in MARK_KINDS
+            or mark[2] not in kinds
         ):
             raise KindlePackageError(f"{label} has an invalid mark")
     return [list(mark) for mark in raw]
@@ -234,6 +234,16 @@ def validate_package(package: dict[str, Any]) -> dict[str, Any]:
                 _text(option, f"card {card_id} option {index + 1}")
                 for index, option in enumerate(options)
             ]
+            raw_marks = raw_card.get("options_marks")
+            if raw_marks is not None:
+                if not isinstance(raw_marks, list) or len(raw_marks) != len(options):
+                    raise KindlePackageError(f"card {card_id} options_marks needs one list per option")
+                marks = [
+                    _marks(item, option, f"card {card_id} options_marks", {"sup", "sub"})
+                    for item, option in zip(raw_marks, card["options"])
+                ]
+                if any(marks):
+                    card["options_marks"] = marks
             correct = raw_card.get("correct_indices")
             if not isinstance(correct, list) or not correct:
                 raise KindlePackageError(f"card {card_id} needs correct_indices")

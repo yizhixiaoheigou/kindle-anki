@@ -234,6 +234,23 @@ MARKED = [
 ]
 
 
+# A question with its options in one field; bold is left out, it could be the answer.
+OPTIONS_MARKED = [
+    ("强度f<sub>ck</sub>是？<br>A. f<sub>ck</sub><br>B. <b>f<sub>y</sub></b><br>C. 面积m<sup>2</sup>", "A",
+     [[("_(ck)", "sub")], [("_y", "sub")], []]),
+    ("选<br>A. A<sub>s</sub> B. B<br>C. <b>甲</b>", "B", [[("_s", "sub")], [], []]),
+    ("选<br>A. 甲<br>B. <b>乙</b>", "B", [[], []]),
+]
+
+
+def option_card(question: str, answer: str) -> dict:
+    front, back = converter._clean(question), converter._clean(answer)
+    question_text, options, correct = converter._embedded_choice(front, back)
+    card = {"front": question_text, "back": back, "options": options, "correct_indices": correct}
+    converter._add_marks(card, [question], [answer], front)
+    return card
+
+
 class KindlePackTests(unittest.TestCase):
     def test_raised_lowered_and_emphasised_text(self) -> None:
         for html, text, marked in MARKED:
@@ -243,6 +260,30 @@ class KindlePackTests(unittest.TestCase):
                 self.assertEqual(card["front"], text)
                 self.assertEqual(
                     [(text[at:at + size], kind) for at, size, kind in card.get("front_marks", [])], marked)
+
+    def test_raised_and_lowered_parts_of_options(self) -> None:
+        for question, answer, expected in OPTIONS_MARKED:
+            with self.subTest(question=question):
+                card = option_card(question, answer)
+                shown = [
+                    [(option[at:at + size], kind) for at, size, kind in marks]
+                    for option, marks in zip(card["options"], card.get("options_marks", [[]] * len(card["options"])))
+                ]
+                self.assertEqual(shown, expected)
+                for at, size, _ in card.get("back_marks", []):
+                    self.assertIn(card["back"][at:at + size], ("_(ck)",))
+
+    def test_marks_of_options_need_one_list_each(self) -> None:
+        package = copy.deepcopy(self._package())
+        card = next(card for card in package["cards"] if card["type"] == "choice")
+        count = len(card["options"])
+        card["options_marks"] = [[[0, 1, "sub"]]] + [[]] * (count - 1)
+        checked = next(card for card in validate_package(package)["cards"] if card["type"] == "choice")
+        self.assertEqual(checked["options_marks"], card["options_marks"])
+        for bad in ([[]], [[[0, 1, "b"]]] + [[]] * (count - 1), [[[0, 999, "sub"]]] + [[]] * (count - 1), "x"):
+            card["options_marks"] = bad
+            with self.subTest(bad=bad), self.assertRaises(KindlePackageError):
+                validate_package(package)
 
     def test_marks_must_lie_inside_the_text(self) -> None:
         package = copy.deepcopy(self._package())

@@ -132,8 +132,16 @@ local function option_letter(index)
     return label
 end
 
-local function option_label(index, text, selected)
-    return string.format("%s %s. %s", selected and "☑" or "☐", option_letter(index), text)
+local function character_count(text)
+    return select(2, text:gsub("[^\128-\191]", ""))
+end
+
+-- What an option's button says. A button cannot raise or lower text, so when
+-- the card draws the options with such parts, the buttons have letters only.
+local function option_label(card, index, selected)
+    local label = option_letter(index)
+    if not (card.options_marks and textviewer_renders_html()) then label = label .. ". " .. card.options[index] end
+    return card.mode == "single" and label or (selected and "☑ " or "☐ ") .. label
 end
 
 local function check_label(selected)
@@ -336,7 +344,18 @@ local function today_label(summary)
     if summary.today > 0 then
         return string.format(_("%d to study"), summary.today)
     end
+    if (summary.waiting or 0) > 0 then
+        return string.format(_("%d later today"), summary.waiting)
+    end
     return _("Done today")
+end
+
+-- When a card comes back, in Anki's units. `after` has secs or days.
+local function delay_label(after)
+    if not after.secs then return string.format(_("%d days"), after.days) end
+    if after.secs < 3600 then return string.format(_("%d min"), math.max(1, math.floor(after.secs / 60 + 0.5))) end
+    if after.secs < 86400 then return string.format(_("%d hours"), math.floor(after.secs / 3600 + 0.5)) end
+    return string.format(_("%d days"), math.floor(after.secs / 86400 + 0.5))
 end
 
 -- Full-screen list in KOReader's own file-browser style. `back` puts a
@@ -1003,7 +1022,7 @@ function KindleAnki:open_deck_actions(deck)
         study_button = { text = string.format("%s (%d)", _("Start studying"), summary.today),
             callback = go(function() self:begin_session(deck, "study") end) }
     else
-        study_button = { text = _("Done for today. Study more"),
+        study_button = { text = summary.waiting > 0 and _("Study more") or _("Done for today. Study more"),
             callback = go(function() self:ask_extra_count(deck) end) }
     end
     local buttons = {
@@ -1033,6 +1052,7 @@ function KindleAnki:open_deck_actions(deck)
     self.deck_action_dialog = ButtonDialog:new{
         title = display_deck_name(deck) .. "\n"
             .. string.format(_("Today: %d reviews, %d new"), summary.due, summary.new_today) .. "\n"
+            .. (summary.waiting > 0 and string.format(_("%d missed cards come back in a few minutes"), summary.waiting) .. "\n" or "")
             .. string.format(_("%d cards, %d not started yet"), summary.total, summary.new),
         title_align = "center",
         buttons = buttons,
@@ -1243,12 +1263,20 @@ end
 function KindleAnki:card_text_blocks(card, prefix, include_back)
     local blocks = {}
     if prefix and prefix ~= "" then table.insert(blocks, { role = "status", text = prefix }) end
-    local options
+    local options, options_marks
     if card.type == "choice" then
         local lines, correct = {}, {}
+        local position = 0
         for _index, option in ipairs(include_back and card.correct_indices or {}) do correct[option + 1] = true end
         for index, option in ipairs(card.options) do
-            table.insert(lines, string.format("%s. %s%s", option_letter(index), option, correct[index] and "  ✓" or ""))
+            local label = option_letter(index) .. ". "
+            local line = label .. option .. (correct[index] and "  ✓" or "")
+            table.insert(lines, line)
+            for _mark, mark in ipairs(card.options_marks and card.options_marks[index] or {}) do
+                options_marks = options_marks or {}
+                table.insert(options_marks, { position + #label + mark[1], mark[2], mark[3] })
+            end
+            position = position + character_count(line) + 1
         end
         options = table.concat(lines, "\n")
     end
@@ -1257,13 +1285,13 @@ function KindleAnki:card_text_blocks(card, prefix, include_back)
     local back = tostring(card.back or "")
     if include_back then
         if front ~= "" then table.insert(blocks, { role = "muted", text = front, marks = card.front_marks }) end
-        if options then table.insert(blocks, { role = "muted", text = options }) end
+        if options then table.insert(blocks, { role = "muted", text = options, marks = options_marks }) end
         table.insert(blocks, { role = "rule", text = "" })
         if back ~= "" then table.insert(blocks, { role = "main", text = back, marks = card.back_marks }) end
         return blocks
     end
     if front ~= "" then table.insert(blocks, { role = "main", text = front, marks = card.front_marks }) end
-    if options then table.insert(blocks, { role = "options", text = options }) end
+    if options then table.insert(blocks, { role = "options", text = options, marks = options_marks }) end
     return blocks
 end
 
@@ -1560,13 +1588,12 @@ function KindleAnki:show_card()
         { text = _("Exit deck"), callback = function() self:exit_session() end },
     }
     if card.type == "choice" then
-        for index, option in ipairs(card.options) do
+        for index in ipairs(card.options) do
             local option_index = index
             -- A box says "tick several"; one tap answers a single choice.
             table.insert(buttons, {{
                 id = "option" .. option_index,
-                text = card.mode == "single" and string.format("%s. %s", option_letter(option_index), option)
-                    or option_label(option_index, option, self.selected[option_index]),
+                text = option_label(card, option_index, self.selected[option_index]),
                 align = "left",
                 callback = function()
                     if card.mode == "single" then
@@ -1612,7 +1639,7 @@ function KindleAnki:redraw_choice(card, index)
     local option = buttons and buttons.getButtonById and buttons:getButtonById("option" .. index)
     local check = option and buttons:getButtonById("check")
     if not check then return self:show_card() end
-    option:setText(option_label(index, card.options[index], self.selected[index]), option.width)
+    option:setText(option_label(card, index, self.selected[index]), option.width)
     check:setText(check_label(self.selected), check.width)
     option:refresh()
     check:refresh()
@@ -1704,8 +1731,8 @@ function KindleAnki:show_answer(selected, typed)
     local function rating_label(name, rating)
         if self:is_browsing() then return _(name) end
         if synced then
-            -- Anki's own label; none once it would no longer be exact.
-            local label = self.anki_sync:button_label(self.pack, card, rating)
+            local label, after = self.anki_sync:button_label(self.pack, card, rating)
+            if after then label = delay_label(after) end
             return label and string.format("%s · %s", _(name), label) or _(name)
         end
         if rating == "again" then
@@ -1805,11 +1832,27 @@ function KindleAnki:next_card(step)
     self.selected = {}
     self._browse_rate_unlocked = false
     self.ai_history = {}
-    if self.card_position > #self.cards then
+    local next_card = self.cards[self.card_position]
+    -- The last card of the round, missed: asking it again right away would
+    -- only test what is still on the reader's mind.
+    if not next_card or step.rating == "again" and not self:is_browsing()
+            and next_card == self.cards[step.position] then
         self:show_round_done()
         return
     end
     self:show_card()
+end
+
+-- The button for that card at the end of the round, and a line about it.
+function KindleAnki:missed_last()
+    if self.card_position > #self.cards then return nil end
+    return {
+        text = _("Look at the missed card again now"),
+        callback = function()
+            close_widget(self.done_dialog)
+            self:show_card()
+        end,
+    }
 end
 
 -- Nil on the first card of a round.
@@ -1863,13 +1906,16 @@ function KindleAnki:show_round_done()
     local summary = self.store:deck_summary(self.pack, self.deck)
     local title = self:is_browsing() and _("Browse complete")
         or self.session_mode == "extra" and _("Extra study complete")
-        or (self.session_mode ~= "study" or summary.today > 0) and _("Round finished")
+        or (self.session_mode ~= "study" or summary.today + summary.waiting > 0) and _("Round finished")
         or _("Today's goal reached")
     local tally = self.session_tally or {}
     local rated = (tally.again or 0) + (tally.hard or 0) + (tally.good or 0) + (tally.easy or 0)
     if rated > 0 then
         title = title .. "\n" .. string.format(_("%d ratings: Again %d, Hard %d, Good %d, Easy %d"),
             rated, tally.again or 0, tally.hard or 0, tally.good or 0, tally.easy or 0)
+    end
+    if summary.waiting > 0 and not self:is_browsing() then
+        title = title .. "\n" .. string.format(_("%d missed cards come back in a few minutes"), summary.waiting)
     end
     local function go(action)
         return function()
@@ -1878,7 +1924,10 @@ function KindleAnki:show_round_done()
         end
     end
     local buttons = {}
-    if self.session_mode ~= "errors" and summary.missed > 0 then
+    local missed_last = self:missed_last()
+    if missed_last then
+        table.insert(buttons, { missed_last })
+    elseif self.session_mode ~= "errors" and summary.missed > 0 then
         table.insert(buttons, {{ text = string.format("%s (%d)", _("Retry missed"), summary.missed),
             callback = go(function() self:begin_session(self.deck, "errors") end) }})
     end
@@ -1921,7 +1970,7 @@ function KindleAnki:rate_synced(card, rating, step)
     end
     self.session_tally = self.session_tally or {}
     self.session_tally[rating] = (self.session_tally[rating] or 0) + 1
-    -- Due again within minutes: once more at the end of this round.
+    -- Due again soon: once more at the end of this round.
     if result == "again" then table.insert(self.cards, card) end
     step.take_back = function()
         local ok, err = self.anki_sync:undo_review(pack, card, uid)
@@ -2117,6 +2166,7 @@ function KindleAnki:run_anki_sync()
             if not completed or type(result) ~= "table" then
                 result = { ok = false, error = "cancelled", detail = _("cancelled. Your reviews are still on this Kindle.") }
             end
+            if result.ok and result.whole then self:fetch_synced_cards(result) end
             if not self:refresh_library() then self:open_library() end
             if result.error == "unreachable" or result.error == "not_paired" then
                 -- Routers hand out new addresses, so offer the way to fix it.
@@ -2135,9 +2185,50 @@ function KindleAnki:run_anki_sync()
     end)
 end
 
+-- After a sync of whole decks: the texts and images not on this Kindle yet,
+-- a few hundred at a time. Must run inside Trapper:wrap.
+function KindleAnki:fetch_synced_cards(result)
+    local progress
+    repeat
+        local text = _("Looking for new cards…")
+        if progress and progress.cards_left > 0 then
+            text = string.format(_("Fetching cards: %d of %d"), progress.total - progress.cards_left, progress.total)
+        elseif progress then
+            text = string.format(_("Fetching images: %d of %d"),
+                math.max(0, progress.images_total - progress.images_left), progress.images_total)
+        end
+        local waiting = InfoMessage:new{
+            text = text .. "\n" .. _("Tap to stop here. The next sync goes on from there."),
+        }
+        UIManager:show(waiting)
+        local completed, step = Trapper:dismissableRunInSubprocess(function()
+            return self.anki_sync:fetch_more(progress)
+        end, waiting)
+        close_widget(waiting)
+        if not completed or type(step) ~= "table" or not step.ok then
+            result.unfinished = true
+            result.fetch_error = completed and type(step) == "table" and step.error or nil
+            return
+        end
+        progress = step
+    until step.done
+    result.skipped, result.images_failed = progress.skipped, progress.images_failed
+end
+
 function KindleAnki:sync_done_text(result)
     local counts = result.results or {}
-    local lines = { string.format(_("%d cards ready on this Kindle."), result.cards or 0) }
+    local ready = result.cards or 0
+    if result.whole then
+        -- Counted from what is here, wherever fetching stopped.
+        ready = 0
+        for _index, pack in ipairs(self.anki_sync:list()) do ready = ready + self.anki_sync:ready_count(pack) end
+    end
+    local lines = { string.format(_("%d cards ready on this Kindle."), ready) }
+    if result.unfinished then
+        table.insert(lines, result.fetch_error
+            and _("The connection broke off before all cards were here. Sync again to fetch the rest.")
+            or _("Not all cards are here yet. The next sync fetches the rest."))
+    end
     local entered = (counts.applied or 0) + (counts.duplicate or 0)
     if entered > 0 then
         table.insert(lines, 1, string.format(_("%d reviews entered in Anki."), entered))
@@ -2203,9 +2294,14 @@ function KindleAnki:open_sync_deck(pack)
     local first = summary.today > 0
         and { text = string.format("%s (%d)", _("Start studying"), summary.today),
               callback = go(function() self:begin_sync_session(pack) end) }
-        or { text = _("Done today"), enabled = false }
+        or { text = summary.waiting > 0 and string.format(_("%d later today"), summary.waiting) or _("Done today"),
+             enabled = false }
+    local title = sync_deck_name(pack.title) .. "\n" .. string.format(_("Last sync: %s"), os.date("%m-%d %H:%M", pack.synced))
+    if summary.lacking > 0 then
+        title = title .. "\n" .. string.format(_("%d cards for today are not here yet. Sync to fetch them."), summary.lacking)
+    end
     self.deck_action_dialog = ButtonDialog:new{
-        title = sync_deck_name(pack.title) .. "\n" .. string.format(_("Last sync: %s"), os.date("%m-%d %H:%M", pack.synced)),
+        title = title,
         title_align = "center",
         buttons = {
             { first },
@@ -2245,11 +2341,23 @@ function KindleAnki:show_sync_round_done()
     }
     local undo_button = self:undo_button()
     if undo_button then table.insert(buttons, 2, { undo_button }) end
-    local title = _("Round finished")
+    local summary, missed_last = self.anki_sync:summary(self.pack), self:missed_last()
+    if missed_last then
+        table.insert(buttons, 1, { missed_last })
+    elseif summary.today > 0 then
+        table.insert(buttons, 1, {{ text = string.format("%s (%d)", _("Start studying"), summary.today),
+            callback = go(function() self:begin_sync_session(self.pack) end) }})
+    end
+    local title = summary.today + summary.waiting + summary.lacking > 0 and _("Round finished")
+        or _("Today's goal reached")
     if rated > 0 then
         title = title .. "\n" .. string.format(_("%d ratings: Again %d, Hard %d, Good %d, Easy %d"),
             rated, tally.again or 0, tally.hard or 0, tally.good or 0, tally.easy or 0)
             .. "\n" .. _("Sync now so your phone sees it, or later when you are on Wi-Fi.")
+    end
+    if summary.waiting > 0 then
+        title = title .. "\n" .. string.format(_("%d cards come back later today, the first at %s"),
+            summary.waiting, os.date("%H:%M", summary.first_waiting))
     end
     self.done_dialog = ButtonDialog:new{
         title = title,

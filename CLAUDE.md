@@ -63,7 +63,7 @@ There are five parts. The first three share one contract, the **pack format** (`
 3. **KOReader plugin (`plugin/kindleanki.koplugin/`, Lua, AGPL).**
    - `main.lua` holds the menu (Tools → Kindle Anki), the review UI for both card families, the imports (USB, `:8766` pull, browser page), and AI settings.
    - `store.lua` handles pack and progress persistence under `/mnt/us/kindle-anki/{packs,ai}`, and dual-reads legacy `/mnt/us/folo-anki/`.
-   - `schedule.lua` is our own FSRS-6 with Anki's default weights, in whole days. Again repeats at the end of the round, and is due after 10 min in a later one. `run_schedule.lua` compares it with answers recorded from Anki.
+   - `schedule.lua` is our own FSRS-6 with Anki's default weights, in whole days. Again repeats at the end of the round, and is due after 10 min in a later one. The formulas are in `fsrs.lua`, shared with synced decks. `run_schedule.lua` compares it with answers recorded from Anki.
    - `ai.lua` makes a direct POST to `/v1/chat/completions` with bounded history, and sends card images as base64.
    - `webserver.lua` is the unauthenticated `:8767` server. It serves `web/` plus `/api/info`, `/api/packs` (GET/POST/DELETE), and `/api/ai-settings`.
    - `i18n.lua` is the bundled zh_CN catalog.
@@ -71,10 +71,11 @@ There are five parts. The first three share one contract, the **pack format** (`
    The plugin never parses `.apkg`. It only accepts finished packs.
 
 4. **Anki sync (`anki-addon/kindle_anki_sync/`, Python, AGPL, and the plugin's `ankisync.lua`).** The contract is `docs/SYNC_PROTOCOL.md`.
-   - `engine.py` is the only file that touches the collection: it renders cards (reusing `convert_card` from `kindle_anki_importer.py`), enters reviews through Anki's scheduler, and keeps a ledger of review uids.
+   - `engine.py` and `wholedeck.py` are the only files that touch the collection. `wholedeck.py` reads the state of every card and the deck options for a device that schedules by itself; `engine.py` renders cards (reusing `convert_card` from `kindle_anki_importer.py`), enters reviews through Anki's scheduler, and keeps a ledger of review uids.
    - `service.py` sets the order of a sync, `server.py` is the `:8768` HTTP server with pairing, and `gui.py` is the Anki menu and dialog. Only `gui.py` imports `aqt`.
    - `anki-server/` is a container with the official desktop Anki and the add-on, for a NAS. The root `.dockerignore` lists the files its build may see: a new file the add-on needs from `tools/` is covered, one from elsewhere is not.
-   - `ankisync.lua` keeps `deck-<id>.json` and `outbox.jsonl` under `/mnt/us/kindle-anki/sync`. A review leaves the outbox only after Anki has answered for it. It never schedules.
+   - `ankisync.lua` keeps the decks and `outbox.jsonl` under `/mnt/us/kindle-anki/sync`. A review leaves the outbox only after Anki has answered for it. From the add-on it gets whole decks (`all-<id>.json`), from the phone app only the coming days (`deck-<id>.json`); both ways must keep working.
+   - Whole decks: `ankischedule.lua` is one card's four outcomes (FSRS and SM-2), `ankideck.lua` picks today's cards (limits, siblings, order) and replays the outbox over the last snapshot, `cardstore.lua` keeps the texts. Anki's result is final and replaces the state at every sync. `run_anki_schedule.lua` compares with answers and days recorded from Anki, `run_anki_whole.lua` runs against the real add-on.
 
 5. **Android app (`android/`, Java without libraries, AGPL).** The same protocol served from AnkiDroid on the phone, through its public interface.
    - `Sync.java` is the counterpart of `engine.py`, `AnkiDroid.java` the only file that knows AnkiDroid's interface. `android/README.md` lists AnkiDroid's quirks.

@@ -113,7 +113,7 @@ is the same for all:
 | A NAS or another machine that is always on | Anki in a container: [docs/ANKI_ON_NAS.md](docs/ANKI_ON_NAS.md) |
 | Only an iPhone | A computer or NAS, with AnkiWeb in between: Anki on the iPhone lets no other app in |
 
-On a computer, with Anki 23.10 or newer:
+On a computer, with Anki 25.07.5 or newer:
 
 1. Back up: **File → Export**, format `.colpkg`. Then double-click the
    `.ankiaddon` file (`python3 packaging/build_anki_addon.py
@@ -122,8 +122,10 @@ On a computer, with Anki 23.10 or newer:
 3. On the Kindle: **Tools → Kindle Anki → Sync with Anki**. Enter the address
    and code Anki shows, then choose decks.
 
-Study offline as long as you like and sync again when you are on Wi-Fi. Anki
-enters each review with its own scheduler and syncs to AnkiWeb itself, so
+The first sync brings all cards of those decks. After that study offline as
+long as you like: the Kindle schedules them as your Anki would, with FSRS or
+SM-2. When you sync again, Anki enters each review on its own day, has the last
+word on the schedule, and syncs to AnkiWeb itself, so
 your phone is up to date after its next sync. The Kindle never asks for your AnkiWeb
 login. Details: [docs/USER_GUIDE.md](docs/USER_GUIDE.md#5-sync-with-your-own-anki).
 

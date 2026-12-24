@@ -8,6 +8,7 @@ io.stdout:setvbuf("line")
 
 local zone = arg[1] or error("usage: TZ=<zone> run_schedule.lua <zone>")
 local root = (arg[0] or ""):match("^(.*)/tests/lua_harness/[^/]+$") or "."
+package.path = root .. "/plugin/kindleanki.koplugin/?.lua;" .. package.path
 local Schedule = dofile(root .. "/plugin/kindleanki.koplugin/schedule.lua")
 
 local failures = 0

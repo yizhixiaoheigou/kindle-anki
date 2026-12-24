@@ -212,13 +212,17 @@ local function new_plugin(card)
     plugin.reviews = {}
     plugin.flushes = 0
     plugin.summary = { total = 1, due = 0, new = 1, new_today = 1, today = 1, starred = 0, missed = 0, daily_new = 20 }
+    local function summary()
+        plugin.summary.waiting = plugin.summary.waiting or 0
+        return plugin.summary
+    end
     plugin.store = {
         card_state = function() return { interval = 0 } end,
         is_starred = function() return false end,
         Schedule = { preview_days = function() return 1 end },
         daily_new_for = function() return plugin.summary.daily_new end,
-        deck_summary = function() return plugin.summary end,
-        pack_summary = function() return plugin.summary end,
+        deck_summary = summary,
+        pack_summary = summary,
         flush_progress = function() plugin.flushes = plugin.flushes + 1 end,
         record_review = function(_, _, card, rating) table.insert(plugin.reviews, rating) end,
         undo_point = function() return function() table.remove(plugin.reviews) return true end end,
@@ -764,6 +768,24 @@ do
 end
 
 do
+    -- The last card, missed: not again at once, unless asked for.
+    plugin = new_plugin(short_card)
+    plugin.summary = { total = 2, due = 0, new = 0, new_today = 0, today = 0, starred = 0, missed = 1, daily_new = 20 }
+    plugin:begin_session(plugin.deck, "study")
+    plugin:show_answer(nil, nil)
+    plugin.summary.waiting = 1
+    find_button(last_viewer(), "重来 · 稍后").callback()
+    local pause = last_of(ButtonDialog)
+    check("a card missed last ends the round", pause.title:find("这一轮刷完了", 1, true) ~= nil
+        and pause.title:find("忘了的 1 张几分钟后再来", 1, true) ~= nil and plugin.card_position == 2)
+    dialog_button(pause, "刚才忘了的那张，现在再看一遍").callback()
+    find_button(last_viewer(), "显示答案").callback()
+    find_button(last_viewer(), "跳过").callback()
+    check("and skipped after that, today is not called done",
+        last_of(ButtonDialog).title:find("今日目标达成", 1, true) == nil)
+end
+
+do
     -- The menu behind the title bar's icon: text size, and a card to be rid of.
     TextViewer.html_text_formats = NEW_TEXTVIEWER_FORMATS
     local second = { id = "c9", deck_id = 1, type = "short_answer", front = "Q2", back = "A2" }
@@ -845,6 +867,24 @@ do
     plugin = new_plugin(marked)
     plugin:show_card()
     check("old: marks leave the text alone", last_viewer().text:find("f_(ck) ≤ 25<30 kN·m²", 1, true) ~= nil)
+
+    -- The same in options: drawn in the card, and letters on the buttons.
+    local choice = { id = 4, type = "choice", mode = "single", front = "哪个？", back = "B", options = { "强度", "f_(ck) 值" },
+        options_marks = { {}, { { 1, 5, "sub" } } }, correct_indices = { 1 } }
+    plugin = new_plugin(choice)
+    plugin:show_card()
+    check("old: options stay on the buttons", find_button(last_viewer(), "B. f_(ck) 值") ~= nil)
+    TextViewer.html_text_formats = NEW_TEXTVIEWER_FORMATS
+    plugin:show_card()
+    local drawn = 'B. f<sub style="font-size:0.7em">ck</sub> 值'
+    check("an option's lowered part is drawn lowered", last_viewer().text:find(drawn, 1, true) ~= nil)
+    check("and its button has the letter", find_button(last_viewer(), "B") ~= nil)
+    find_button(last_viewer(), "B").callback()
+    check("also with the answer", last_viewer().text:find(drawn .. "  ✓", 1, true) ~= nil)
+    choice.mode = "multiple"
+    plugin:show_card()
+    find_button(last_viewer(), "☐ B").callback()
+    check("several to tick work the same", find_button(last_viewer(), "☑ B") ~= nil)
 end
 
 do
@@ -1004,7 +1044,10 @@ do
         set_chosen_decks = function(_, ids) log.chosen = ids end,
         pending_count = function() return log.pending end,
         list = function() return { pack } end,
-        summary = function() return { total = 1, today = #log.reviews < 2 and 1 or 0, daily_new = 0 } end,
+        summary = function()
+            return { total = 1, today = #log.reviews < 2 and 1 or 0, daily_new = 0, waiting = log.waiting or 0,
+                first_waiting = 0, lacking = log.lacking or 0 }
+        end,
         build_session = function() return { card }, {} end,
         button_label = function(_, _, _, rating) return #log.reviews == 0 and rating == "good" and "10d" or nil end,
         record_review = function(_, _, _, rating, options)
@@ -1067,7 +1110,10 @@ do
     check("sync: an unsaved review does not move on", last().text:find("disk full", 1, true) ~= nil and plugin.card_position == 1)
     log.full = nil
     button(answer, "Again").callback()
-    check("sync: Again shows the card once more", plugin.card_position == 2 and #plugin.cards == 2)
+    check("sync: the last card, missed, does not come back at once", plugin.card_position == 2 and #plugin.cards == 2
+        and last().title:find("Round finished", 1, true) ~= nil)
+    button(last(), "Look at the missed card again now").callback()
+    check("sync: but can be looked at again", button(last(), "Show back") ~= nil)
     log.sent = true
     button(last(), "Undo rating").callback()
     check("sync: a review already sent cannot be undone", last().text:find("already sent", 1, true) ~= nil
@@ -1078,10 +1124,32 @@ do
     check("sync: undo takes the review and the repeat back", log.undone == "uid1" and #log.reviews == 0
         and plugin.card_position == 1 and #plugin.cards == 1)
     button(last(), "Again").callback()
+    button(last(), "Look at the missed card again now").callback()
     button(last(), "Show back").callback()
     button(last(), "Good").callback()
     check("sync: the round ends with an offer to sync", last().title:find("Again 1, Hard 0, Good 1", 1, true) ~= nil
-        and log.took ~= nil and button(last(), "Later") ~= nil)
+        and log.took ~= nil and button(last(), "Later") ~= nil and last().title:find("Today's goal reached", 1, true) ~= nil)
+    log.waiting = 2
+    plugin:show_round_done()
+    check("sync: cards still to come today are named", last().title:find("Round finished", 1, true) ~= nil
+        and last().title:find("2 cards come back later today", 1, true) ~= nil)
+    plugin:open_library()
+    check("sync: also in the library", last()._class == classes["ui/widget/menu"]
+        and item(last(), "Anki · Exam").mandatory == "2 later today")
+    log.waiting, log.lacking = nil, 3
+    plugin:open_sync_deck(pack)
+    check("sync: missing texts are said", last().title:find("3 cards for today are not here yet", 1, true) ~= nil)
+    log.lacking = nil
+    -- A deck scheduled on the Kindle has no labels from Anki, only the outcome.
+    fake.button_label = function(_, _, _, rating)
+        return nil, rating == "again" and { secs = 60 } or rating == "hard" and { secs = 5400 * 4 } or { days = 9 }
+    end
+    plugin:begin_sync_session(pack)
+    button(last(), "Show back").callback()
+    check("sync: the Kindle's own times on the buttons", button(last(), "Again · 1 min") ~= nil
+        and button(last(), "Hard · 6 hours") ~= nil and button(last(), "Good · 9 days") ~= nil)
+    fake.button_label = function() end
+    plugin:open_sync_deck(pack)
     log.reply = { ok = true, ankiweb = "failed", cards = 0, results = { applied = 2, reviewed_elsewhere = 1 } }
     button(last(), "Sync now").callback()
     check("sync: a missing AnkiWeb step is not called done", last().text:find("2 reviews entered", 1, true) ~= nil
@@ -1090,6 +1158,26 @@ do
     plugin:run_anki_sync()
     check("sync: with the phone, other devices follow later", last().text:find("Your phone is up to date", 1, true) ~= nil
         and last().text:find("AnkiWeb", 1, true) == nil)
+    -- Texts of whole decks follow in steps; stopping in between keeps them.
+    fake.ready_count = function() return 40 end
+    log.reply = { ok = true, ankiweb = "ok", cards = 50, results = {}, whole = true }
+    local steps = { { ok = true, total = 50, cards_left = 30 }, { ok = true, total = 50, cards_left = 0, images_total = 8, images_left = 3 },
+        { ok = true, done = true, skipped = 2, images_failed = 1 } }
+    local given = {}
+    fake.fetch_more = function(_, progress) table.insert(given, progress or "start") return steps[#given] end
+    local before = #shown
+    plugin:run_anki_sync()
+    local texts = {}
+    for index = before + 1, #shown do table.insert(texts, tostring(shown[index].text)) end
+    texts = table.concat(texts, "|")
+    check("sync: fetching goes on until all is here", #given == 3 and given[2] == steps[1] and given[3] == steps[2])
+    check("sync: and says how far it is", texts:find("Fetching cards: 20 of 50", 1, true) ~= nil
+        and texts:find("Fetching images: 5 of 8", 1, true) ~= nil and last().text:find("40 cards ready", 1, true) ~= nil
+        and last().text:find("2 cards cannot", 1, true) ~= nil and last().text:find("1 images did not", 1, true) ~= nil)
+    given, steps = {}, { { ok = false, error = "unreachable" } }
+    plugin:run_anki_sync()
+    check("sync: a lost connection is not called done", last().text:find("connection broke off", 1, true) ~= nil)
+
     log.reply = { ok = false, error = "phone_not_ready", detail = "AnkiDroid is not installed" }
     plugin:run_anki_sync()
     check("sync: a phone that needs attention is explained", last().text:find("on the phone", 1, true) ~= nil)

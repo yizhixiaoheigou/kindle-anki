@@ -93,7 +93,7 @@
         if (backImages.length) {
             fields.back_images = backImages;
         }
-        C.addMarks(fields, [question], [answer]);
+        C.addMarks(fields, [question], [answer], embedded ? front : "");
         return fields;
     }
 

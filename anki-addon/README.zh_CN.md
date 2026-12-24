@@ -6,12 +6,12 @@
 
 在越狱的 Kindle（或别的装了 KOReader 的阅读器）上刷你自己的 Anki 牌组，成绩回到 Anki。
 
-- Kindle 一次取走今天和之后几天的卡，中间没有 Wi-Fi 也能刷。
-- 成绩由 Anki 自己的排期（FSRS 或 SM-2）登记，保留实际作答时间。AnkiWeb 同步后，手机上就能看到。
+- Kindle 把你选的牌组整副取走，之后没有 Wi-Fi 也能一直刷，排期算法和 Anki 一样。
+- 成绩由 Anki 自己的排期（FSRS 或 SM-2）登记，保留实际作答时间，以 Anki 的结果为准。AnkiWeb 同步后，手机上就能看到。
 - 支持 Basic、填空和自定义笔记类型，支持图片。不支持声音、图片遮挡和公式。
 - 插件接触不到你的 AnkiWeb 账号，只回应你配对过的设备，只在家里的 Wi-Fi 里用。
 
-**需要** Anki 23.10 或更新版本；Kindle 上要装
+**需要** Anki 25.07.5 或更新版本；Kindle 上要装
 <https://github.com/yizhixiaoheigou/kindle-anki> 的插件。电脑和 Kindle 连同一个 Wi-Fi，Kindle 同步时
 Anki 要开着。
 

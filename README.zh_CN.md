@@ -96,15 +96,16 @@ Python 3），或 `desktop/Kindle-Anki-Import.command` / `.bat`。它另外提�
 | NAS 或其他一直开着的机器 | 用容器运行 Anki：[docs/ANKI_ON_NAS.zh_CN.md](docs/ANKI_ON_NAS.zh_CN.md) |
 | 只有 iPhone | 用电脑或 NAS，经 AnkiWeb 中转：iPhone 上的 Anki 不让别的应用接入 |
 
-用电脑时，需要 Anki 23.10 或更新版本：
+用电脑时，需要 Anki 25.07.5 或更新版本：
 
 1. 先备份：Anki 里 **文件 → 导出**，格式选 `.colpkg`。再双击 `.ankiaddon` 文件安装，重启 Anki。插件文件用
    `python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon` 生成。
 2. 在 Anki 里：**工具 → Kindle 同步… → 配对新设备**。
 3. 在 Kindle 上：**工具 → Kindle Anki → 与 Anki 同步**，填 Anki 显示的地址和配对码，再选牌组。
 
-之后可以一直离线刷，连上 Wi-Fi 再同步。成绩由 Anki 用自己的排期登记，也由 Anki 自己同步到 AnkiWeb，
-手机下次同步后就是最新的。Kindle 从不要求你的 AnkiWeb 账号。细节见
+第一次同步把这些牌组的卡全部取来。之后可以一直离线刷：Kindle 用和你的 Anki 一样的算法（FSRS 或 SM-2）排期。
+再同步时，Anki 按作答日期逐条登记，排期以它为准，并由它自己同步到 AnkiWeb，手机下次同步后就是最新的。
+Kindle 从不要求你的 AnkiWeb 账号。细节见
 [docs/USER_GUIDE.zh_CN.md](docs/USER_GUIDE.zh_CN.md#5-与自己的-anki-同步)。
 
 ## 刷题

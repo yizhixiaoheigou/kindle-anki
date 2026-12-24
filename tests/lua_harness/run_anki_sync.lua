@@ -10,55 +10,9 @@ local plugin = root .. "/plugin/kindleanki.koplugin"
 package.path = plugin .. "/?.lua;" .. root .. "/tests/lua_harness/?.lua;" .. package.path
 local work, host, code, deck_id = arg[1], arg[2], arg[3], arg[4]
 
-local failures = 0
-local function check(name, ok)
-    print((ok and "ok   " or "FAIL ") .. name)
-    if not ok then failures = failures + 1 end
-end
-
-local JSON = require("json_min")
-local function run(command) local ok = os.execute(command) return ok == true or ok == 0 end
-package.preload["json"] = function() return JSON end
-package.preload["libs/libkoreader-lfs"] = function()
-    return {
-        attributes = function(path)
-            if run("test -d '" .. path .. "'") then return "directory" end
-            return run("test -f '" .. path .. "'") and "file" or nil
-        end,
-        mkdir = function(path) return run("mkdir '" .. path .. "'") end,
-        dir = function(path)
-            local handle = io.popen("ls -a '" .. path .. "'")
-            local names = handle:read("*a")
-            handle:close()
-            return names:gmatch("[^\n]+")
-        end,
-    }
-end
-package.preload["socketutil"] = function()
-    return { set_timeout = function() end, reset_timeout = function() end }
-end
-package.preload["datastorage"] = function()
-    return { getDataDir = function() return work end, getSettingsDir = function() return work end }
-end
-package.preload["luasettings"] = function() return {} end
-local Store = require("store")
-local AnkiSync = require("ankisync")
-AnkiSync.DIR = work .. "/sync"
-
-local settings = { data = {} }
-function settings:readSetting(key, default) return self.data[key] == nil and default or self.data[key] end
-function settings:saveSetting(key, value) self.data[key] = value return self end
-function settings:delSetting(key) self.data[key] = nil return self end
-function settings:flush() end
-local sync = AnkiSync:new(settings, Store.validate_pack)
-
-local function write(path, text) local f = assert(io.open(path, "wb")) f:write(text) f:close() end
-local function read(path) local f = io.open(path, "rb") if not f then return nil end local t = f:read("*a") f:close() return t end
-local function finish()
-    if failures > 0 then print(failures .. " FAILED") os.exit(1) end
-    print("ALL OK")
-    os.exit(0)
-end
+local H = require("sync_harness")(work)
+local JSON, Store, AnkiSync, settings, sync = H.JSON, H.Store, H.AnkiSync, H.settings, H.sync
+local check, write, read, finish = H.check, H.write, H.read, H.finish
 
 if not host then
     -- A deck as the add-on sends it, without any network.
@@ -161,7 +115,8 @@ if not host then
     finish()
 end
 
--- Against the real add-on --------------------------------------------------
+-- Against the real add-on, with the next days' cards only, as from the phone --
+AnkiSync.FULL = false
 local _, wrong = sync:pair(host, "000000x")
 check("a wrong code is named as such", wrong == "wrong_code")
 local decks = sync:pair("http://" .. host .. "/", code)

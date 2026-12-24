@@ -15,7 +15,10 @@
   调度算法登记成绩。与 AnkiWeb 的通信由 Anki 和 AnkiDroid 自己完成。
 - KOReader 插件、固件或我们的任何程序都不直连 AnkiWeb，也不索要 AnkiWeb 账号密码：它的条款只允许
   Anki、AnkiMobile、AnkiDroid、AnkiUniversal。
-- 设备协议（`docs/SYNC_PROTOCOL.md`）不限于 Kindle；调度和卡片渲染都放在 Anki 这一侧，小设备才能接入。
+- 两次同步之间，Kindle 用 Anki 的算法和选项给同步来的牌组排期，再把「什么时候、答了什么」交回去。Anki 按日期
+  登记，以 Anki 的结果为准。
+- 设备协议（`docs/SYNC_PROTOCOL.md`）不限于 Kindle。卡片渲染放在 Anki 这一侧，不用设备自己排期的那种方式也要保留，
+  小设备才能接入。
 - 不要把 API key 写进卡包 JSON。密钥只放 KOReader 插件设置。
 - 局域网卡包服务器（`:8766`）和 Kindle 端浏览器导入页（`:8767`）无认证，只建议家里 Wi-Fi。
 - 双读旧路径 `/mnt/us/folo-anki/` 和 `foloanki.koplugin`。不要自动删除。不要回写已有卡包 JSON。

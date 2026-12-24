@@ -524,14 +524,75 @@
         return result[1] ? null : result[0];
     }
 
-    // Note on the card where its text is bold, raised or lowered.
-    function addMarks(card, frontSources, backSources) {
+    function charCount(value) {
+        return Array.from(value).length;
+    }
+
+    // Note on the card where its text is bold, raised or lowered. Port of
+    // _add_marks: `optionsFrom` is the options' own HTML, or the front's text
+    // they were part of; only raised and lowered parts of an option count,
+    // because bold could give the answer away.
+    function addMarks(card, frontSources, backSources, optionsFrom) {
         [["front", frontSources], ["back", backSources]].forEach(function (side) {
             var marks = textMarks(card[side[0]], side[1].map(withoutMedia));
             if (marks.length) {
                 card[side[0] + "_marks"] = marks;
             }
         });
+        if (!optionsFrom || !optionsFrom.length || !card.options) {
+            return;
+        }
+        var found;
+        if (typeof optionsFrom === "string") {
+            var whole = textMarks(optionsFrom, frontSources.map(withoutMedia));
+            var cursor = card.front.length;
+            found = card.options.map(function (option, index) {
+                cursor = optionsFrom.indexOf(optionLabel(index), cursor) + 1;
+                var at = optionsFrom.indexOf(option, cursor);
+                cursor = Math.max(cursor, at + option.length);
+                if (at < 0) {
+                    return [];
+                }
+                var first = charCount(optionsFrom.slice(0, at));
+                var end = first + charCount(option);
+                return whole.filter(function (mark) {
+                    return mark[0] >= first && mark[0] + mark[1] <= end;
+                }).map(function (mark) { return [mark[0] - first, mark[1], mark[2]]; });
+            });
+        } else {
+            found = card.options.map(function (option, index) {
+                return textMarks(option, [withoutMedia(optionsFrom[index])]);
+            });
+        }
+        found = found.map(function (marks) {
+            return marks.filter(function (mark) { return mark[2] !== "b"; });
+        });
+        if (!found.some(function (marks) { return marks.length; })) {
+            return;
+        }
+        card.options_marks = found;
+        // The back repeats the right options.
+        var backMarks = card.back_marks || [];
+        card.correct_indices.forEach(function (index) {
+            var label = optionLabel(index) + ". ";
+            var at = card.back.indexOf(label + card.options[index]);
+            if (at < 0) {
+                return;
+            }
+            var first = charCount(card.back.slice(0, at)) + label.length;
+            found[index].forEach(function (mark) {
+                var known = backMarks.some(function (other) {
+                    return other[0] === first + mark[0] && other[1] === mark[1] && other[2] === mark[2];
+                });
+                if (!known) {
+                    backMarks.push([first + mark[0], mark[1], mark[2]]);
+                }
+            });
+        });
+        if (backMarks.length) {
+            backMarks.sort(function (a, b) { return a[0] - b[0] || (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0); });
+            card.back_marks = backMarks.slice(0, MAX_MARKS);
+        }
     }
 
     function hasMedia(value) {
@@ -1345,6 +1406,7 @@
     // its place. Port of _options_with_images.
     function optionsWithImages(rawOptions, frontImages, catalog) {
         var options = [];
+        var sources = [];
         rawOptions.forEach(function (raw) {
             var text = clean(raw) || "";
             var numbers = [];
@@ -1364,9 +1426,10 @@
             }
             if (text) {
                 options.push(text);
+                sources.push(raw);
             }
         });
-        return options;
+        return [options, sources];
     }
 
     function formatChoiceAnswer(raw, options) {
@@ -1738,6 +1801,7 @@
         var cardHasMedia = false;
         var frontImages, backImages, front, back, cardFields;
         var frontSources, backSources, rawFront, rawBack;
+        var optionsFrom = "";
         if (model.kind === "cloze") {
             var rendered = clozeCard(fields, model, cardOrd + 1);
             if (typeof rendered === "string") {
@@ -1773,7 +1837,9 @@
                 ? packedOptionParts(field(fields, model.packedOptionsIndex))
                 : model.optionIndexes.map(function (index) { return extractField(fields, index); });
             cardHasMedia = cardHasMedia || rawOptions.some(hasMedia);
-            var options = optionsWithImages(rawOptions, frontImages, mediaCatalog);
+            var withImages = optionsWithImages(rawOptions, frontImages, mediaCatalog);
+            var options = withImages[0];
+            optionsFrom = withImages[1];
             var correctRaw = field(fields, model.correctIndex);
             var correct = correctIndices(correctRaw, options);
             var backParts = [];
@@ -1828,6 +1894,7 @@
             }
             var embedded = embeddedChoice(front, back);
             if (embedded) {
+                optionsFrom = front;
                 cardFields = {
                     type: "choice",
                     mode: embedded[2].length > 1 ? "multiple" : "single",
@@ -1850,7 +1917,7 @@
         if (backImages.length) {
             cardFields.back_images = backImages;
         }
-        addMarks(cardFields, frontSources, backSources);
+        addMarks(cardFields, frontSources, backSources, optionsFrom);
         return { fields: cardFields, hasMedia: cardHasMedia };
     }
 
@@ -1935,6 +2002,7 @@
                     back_images: cardFields.back_images,
                     front_marks: cardFields.front_marks,
                     back_marks: cardFields.back_marks,
+                    options_marks: cardFields.options_marks,
                 });
                 if (converted.hasMedia) {
                     mediaCards += 1;
@@ -2084,7 +2152,7 @@
     }
 
     // [start, length, kind] in characters (code points) of `value`.
-    function marksOf(raw, value, label) {
+    function marksOf(raw, value, label, kinds) {
         if (raw == null) {
             return [];
         }
@@ -2095,7 +2163,7 @@
         return raw.map(function (mark) {
             if (!Array.isArray(mark) || mark.length !== 3 || !Number.isInteger(mark[0]) ||
                     !Number.isInteger(mark[1]) || mark[0] < 0 || mark[1] < 1 ||
-                    mark[0] + mark[1] > size || ["b", "sup", "sub"].indexOf(mark[2]) < 0) {
+                    mark[0] + mark[1] > size || (kinds || ["b", "sup", "sub"]).indexOf(mark[2]) < 0) {
                 throw PackageError(label + " has an invalid mark");
             }
             return mark.slice();
@@ -2249,6 +2317,18 @@
                 card.options = options.map(function (option, optionIndex) {
                     return text(option, "card " + cardId + " option " + (optionIndex + 1), true);
                 });
+                var rawMarks = rawCard.options_marks;
+                if (rawMarks != null) {
+                    if (!Array.isArray(rawMarks) || rawMarks.length !== options.length) {
+                        throw PackageError("card " + cardId + " options_marks needs one list per option");
+                    }
+                    var optionMarks = rawMarks.map(function (item, optionIndex) {
+                        return marksOf(item, card.options[optionIndex], "card " + cardId + " options_marks", ["sup", "sub"]);
+                    });
+                    if (optionMarks.some(function (marks) { return marks.length; })) {
+                        card.options_marks = optionMarks;
+                    }
+                }
                 var correct = rawCard.correct_indices;
                 if (!Array.isArray(correct) || !correct.length) {
                     throw PackageError("card " + cardId + " needs correct_indices");

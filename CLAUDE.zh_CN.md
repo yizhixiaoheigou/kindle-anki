@@ -63,7 +63,7 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
 3. **KOReader 插件（`plugin/kindleanki.koplugin/`，Lua，AGPL）。**
    - `main.lua`：菜单（工具 → Kindle Anki）、两类卡片的复习界面、三种导入方式（USB、从 `:8766` 拉取、浏览器页面）和 AI 设置。
    - `store.lua`：包和学习进度存放在 `/mnt/us/kindle-anki/{packs,ai}`，同时兼容读取旧的 `/mnt/us/folo-anki/`。
-   - `schedule.lua`：自己写的 FSRS-6，用 Anki 的默认参数，按整天计算。Again 在本轮末尾再出一次，换一轮则 10 分钟后到期。`run_schedule.lua` 拿从 Anki 录下的作答结果对照。
+   - `schedule.lua`：自己写的 FSRS-6，用 Anki 的默认参数，按整天计算。Again 在本轮末尾再出一次，换一轮则 10 分钟后到期。公式在 `fsrs.lua`，和同步来的牌组共用。`run_schedule.lua` 拿从 Anki 录下的作答结果对照。
    - `ai.lua`：直接 POST 到 `/v1/chat/completions`，历史条数有上限，卡片图片以 base64 发送。
    - `webserver.lua`：无认证的 `:8767` 服务，提供 `web/` 静态页面以及 `/api/info`、`/api/packs`（GET/POST/DELETE）、`/api/ai-settings`。
    - `i18n.lua`：内置的 zh_CN 翻译表。
@@ -71,10 +71,11 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
    插件从不解析 `.apkg`，只接收成品包。
 
 4. **Anki 同步（`anki-addon/kindle_anki_sync/`，Python，AGPL；以及插件里的 `ankisync.lua`）。** 契约是 `docs/SYNC_PROTOCOL.md`。
-   - `engine.py`：唯一接触 Anki 数据的文件，负责生成卡片（复用 `kindle_anki_importer.py` 的 `convert_card`）、用 Anki 自己的排期登记成绩、记录成绩 uid。
+   - 只有 `engine.py` 和 `wholedeck.py` 接触 Anki 数据。`wholedeck.py` 读出每张卡的状态和牌组选项，给自己排期的设备用；`engine.py` 负责生成卡片（复用 `kindle_anki_importer.py` 的 `convert_card`）、用 Anki 自己的排期登记成绩、记录成绩 uid。
    - `service.py` 决定一次同步的先后顺序，`server.py` 是带配对的 `:8768` HTTP 服务，`gui.py` 是 Anki 里的菜单和窗口。只有 `gui.py` 引用 `aqt`。
    - `anki-server/` 是给 NAS 用的容器，里面是官方桌面版 Anki 加这个插件。根目录的 `.dockerignore` 列出构建时能看到的文件：插件要用 `tools/` 里的新文件不用改它，要用别处的文件就得加进去。
-   - `ankisync.lua`：在 `/mnt/us/kindle-anki/sync` 下保存 `deck-<id>.json` 和 `outbox.jsonl`；Anki 答复过的成绩才会从 outbox 删除。它从不排期。
+   - `ankisync.lua`：在 `/mnt/us/kindle-anki/sync` 下保存牌组和 `outbox.jsonl`；Anki 答复过的成绩才会从 outbox 删除。从 Anki 插件取来的是整副牌组（`all-<id>.json`），从手机应用只取后几天的卡（`deck-<id>.json`），两种都要能用。
+   - 整副牌组：`ankischedule.lua` 算一张卡四个按钮的结果（FSRS 和 SM-2）；`ankideck.lua` 挑出今天的卡（额度、同一条笔记的卡、顺序），并把 outbox 重放到上次同步的状态上；`cardstore.lua` 存卡片文字。以 Anki 的结果为准，每次同步都用它替换。`run_anki_schedule.lua` 对照从 Anki 录下的作答和每日出卡，`run_anki_whole.lua` 直接连真实的插件跑。
 
 5. **安卓应用（`android/`，Java，没有第三方库，AGPL）。** 用手机里的 AnkiDroid 提供同一套协议，走它公开的接口。
    - `Sync.java` 对应 `engine.py`；只有 `AnkiDroid.java` 知道 AnkiDroid 的接口。AnkiDroid 的各种怪脾气记在 `android/README.zh_CN.md`。

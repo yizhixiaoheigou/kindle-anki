@@ -210,7 +210,7 @@ packs, which keep working as before.
 **Set up once**
 
 1. Back up: in Anki, **File → Export**, format `.colpkg`, with media.
-2. Double-click `kindle-anki-sync.ankiaddon` (Anki 23.10 or newer) and
+2. Double-click `kindle-anki-sync.ankiaddon` (Anki 25.07.5 or newer) and
    restart Anki.
 3. If you use AnkiWeb, click **Sync** in Anki once and log in.
 4. **Tools → Kindle Anki Sync…** shows an address. Click **Pair a new
@@ -229,14 +229,24 @@ connect again**, enter the new address, and leave the code empty.
 
 **Every day**
 
-- Synced decks are listed under **Open packs** as "Anki · name". A sync brings
-  today's cards and those of the next two days, at most 500 per deck.
-- Study needs no Wi-Fi. Each answer is saved on the Kindle at once.
+- Synced decks are listed under **Open packs** as "Anki · name". The first sync
+  brings every card of the decks you chose, later ones only what changed. If you
+  stop while cards are coming in, the next sync goes on from there.
+- Study needs no Wi-Fi, for as long as you like. The Kindle decides what is due
+  with the algorithm and deck options of your Anki (FSRS or SM-2), daily limits
+  included. Each answer is saved on the Kindle at once.
+- When you sync, Anki enters each answer on the day you gave it, and its result
+  counts. It can differ from the Kindle's by a day or two, because Anki adds a
+  little chance to long intervals.
+- Through the phone app it is less: today's cards and those of the next two
+  days, at most 500 per deck, because AnkiDroid does not tell other apps a
+  card's state. Sync daily there.
 - **Sync with Anki → Sync now** hands the reviews back and gets fresh cards.
   Anki must be open. You can cancel a sync; no review is lost, and none is
   counted twice.
-- The buttons show Anki's own intervals. A card you miss comes back at the end
-  of the round.
+- The buttons show when a card returns. A card you miss comes back at the end
+  of the round. If it is the last one, the round ends and you can look at it
+  again from there.
 - A card you also reviewed on the phone in the meantime counts once: the
   phone's review stands.
 - The phone shows the reviews after it syncs. If Anki could not reach

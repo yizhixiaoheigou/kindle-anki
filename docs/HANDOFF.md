@@ -75,10 +75,36 @@ The one current hand-off. Rewrite it in place; history goes to
   Anki 23.10.1, 25.02.7 and 26.11; suspending through AnkiDroid 2.25.3 on
   emulated Android 14; the screens in KOReader's Linux build; full suite on the
   Mac. Not on a real Kindle.
+- Built 2026-12-23 on the owner's request, not on `main` yet: whole decks on the
+  Kindle. The add-on sends every card's state and the deck options
+  (`wholedeck.py`), the Kindle schedules with Anki's algorithm for as long as it
+  is offline, and Anki enters the reviews by date and has the last word. Texts
+  are fetched separately (`/v1/cards`). With it: a missed card at the end of a
+  round no longer comes back at once, and sub/superscripts in answer options.
+  - The add-on now needs Anki 25.07.5: only since then is the time of the last
+    review kept on the card, and late FSRS reviews come out right.
+  - Anki changed two FSRS details in 26.08; the add-on tells the Kindle which
+    rules hold, and a test asks Anki itself.
+  - Checked: single answers against Anki 26.05, 26.08, 26.09.5 and 26.11, equal
+    but for a day's rounding on long intervals; about 8,900 study sessions of
+    random deck trees against 26.11; offline for 10 to 14 days and one sync
+    against daily Anki, same cards and results, except that Anki picks among
+    equally due cards by chance, so siblings can fall on other days; KOReader's
+    Linux build with 936 cards; 20,000 cards on the VM (deck opens in 20 ms,
+    30 MB); add-on tests on the four versions; full suite on the Mac; Android
+    build.
+  - Not checked: a real Kindle, above all speed and memory with a big deck; a
+    real AnkiWeb account; Anki 25.07.5 to 25.09, which have no library on PyPI.
+  - Not followed: review order other than Anki's default, FSRS "easy days" and
+    load balancing, filtered decks.
+  - Anki saves each review to disk by itself, 33 ms on the VM. The Kindle waits
+    180 seconds and one more per review.
+- Known limit, phone app only: AnkiDroid does not tell other apps a card's
+  memory state, so the phone stays on the coming two days, 500 cards per deck.
 - Known limit, phone app only: AnkiDroid takes no date, so in the same trial
   about three in four cards came due later than they should, by 2 days in the
   median and 8 at most. Sync daily there.
-- Known limit: a card learned offline that Anki wants back the next day shows
+- Known limit, phone app only: a card learned offline that Anki wants back the next day shows
   up on the Kindle only after a sync.
 - Known limit: with every card in the deck Default and AnkiDroid's study
   screen open during a sync, AnkiDroid can still refuse. The app stops after
@@ -159,7 +185,8 @@ The one current hand-off. Rewrite it in place; history goes to
 
 - Plugin: `plugin/kindleanki.koplugin/` (UI in `main.lua`, data in `store.lua`,
   `:8767` server in `webserver.lua`, QR screen in `importdialog.lua`, page in
-  `web/`, Anki sync in `ankisync.lua`).
+  `web/`, Anki sync in `ankisync.lua`, whole decks in `ankideck.lua`,
+  `ankischedule.lua` and `cardstore.lua`).
 - Anki add-on: `anki-addon/kindle_anki_sync/`; its converter copy (`vendor/`)
   is made at build time from `tools/`.
 - Android app: `android/` (`Sync.java`, `AnkiDroid.java`); its converter copy

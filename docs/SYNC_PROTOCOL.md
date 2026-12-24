@@ -16,9 +16,19 @@ device  ⇄  Android app  ⇄  AnkiDroid    ⇄  AnkiWeb  ⇄  computer
      this protocol                 Anki's own sync
 ```
 
-A device never talks to AnkiWeb and never sees its login. Anki does all
-scheduling and card rendering; the device shows text and images and remembers
-which button was pressed.
+A device never talks to AnkiWeb and never sees its login. Anki renders the
+cards and has the last word on every schedule. A device has two ways to study
+between syncs:
+
+- **Coming days.** Anki sends the cards of the next days with the intervals for
+  each button. The device only remembers which button was pressed. Enough for a
+  very small device, and all the phone app can offer.
+- **Whole decks** (`"full": true`, add-on only). Anki sends the state of every
+  card and the deck's options. The device schedules by itself, with the
+  algorithm Anki uses, for as long as it is offline.
+
+Either way it hands back what was answered and when. Anki enters that day by
+day, and the state in the next reply replaces the device's own.
 
 ## Basics
 
@@ -42,7 +52,7 @@ which button was pressed.
 | `phone_not_ready` | 503 | phone: AnkiDroid is missing, or access to it is not allowed; the app says which |
 | `protocol` | 400 | update the device or the add-on |
 | `bad_request`, `too_large` | 4xx | unusable request |
-| `not_found` | 404 | unknown address or image |
+| `not_found` | 404 | unknown address or image (the phone app has no `/v1/cards`) |
 | `failed` | 500 | unexpected error in Anki |
 | `full_sync_needed` | 409 | the owner must click Sync in Anki and choose a side first; nothing was entered, because choosing AnkiWeb's side would discard it |
 
@@ -86,8 +96,10 @@ sync. Filtered and empty decks are not listed.
 ```
 
 - `decks`: decks to fetch. A deck includes its subdecks.
-- `ahead_days`: 0–7, default 2. Also send cards for the coming days, so the
-  device can stay offline.
+- `full`: `true` asks for whole decks. A server that cannot do that ignores it,
+  so look at `all` in the reply.
+- `ahead_days`: 0–7, default 2, not used for whole decks. Also send cards for
+  the coming days, so the device can stay offline.
 - `reviews`: everything not yet answered for, in any order.
   - `uid`: unique per review, made up by the device. It makes a resend safe.
   - `rating`: 1 Again, 2 Hard, 3 Good, 4 Easy.
@@ -99,7 +111,8 @@ sync. Filtered and empty decks are not listed.
 
 The server has Anki sync with AnkiWeb first, enters the reviews, has Anki
 sync again if any were entered, and then answers. That can take a minute or
-more: allow 180 seconds of silence.
+more: allow 180 seconds of silence, and one more for each review. Every review
+is saved to disk by itself, which takes a slow NAS a moment.
 
 ```json
 {
@@ -136,7 +149,7 @@ until then, even if the new decks contain it: it would be counted twice.
 
 `now` and `day_end` (the end of Anki's current study day) are epoch seconds.
 
-### Cards
+### Cards of the coming days
 
 Each deck has at most 500 cards. Each request replaces the device's copy of
 the deck. `skipped` counts cards a small screen cannot show, by reason.
@@ -155,18 +168,89 @@ for sync:
   only. A device may show a card again when `secs` is below a day; it should
   send every answer, and Anki decides the schedule.
 
+### Whole decks
+
+A deck in the reply to `"full": true`:
+
+```json
+{
+  "id": "1766480000000", "name": "Law::Contracts", "all": true, "media": "5c1f…",
+  "fields": ["id", "v", "kind", "due", "ivl", "s", "d", "ease", "left", "lapses", "seen", "base", "note", "group", "held"],
+  "cards": [["1766480000123", "a01b2c3d4e", 2, 3, 24, 26.4, 5.1, 2.5, 0, 1, 1764300000, "1764300000123", 0, 0, 0]],
+  "groups": [{"parent": -1, "fsrs": true, "…": "…"}],
+  "new_ignores_reviews": false, "learn_ahead": 1200, "new_mix": 0
+}
+```
+
+`cards` has a row for every card that is not suspended, however many there are;
+`fields` names the columns. Read them by name, since columns may be added. New
+cards come last, in the order Anki would introduce them.
+
+| field | meaning |
+|---|---|
+| `id`, `base` | return both with a review |
+| `v` | changes when the card's content may have changed |
+| `kind` | 0 new, 1 learning, 2 review, 3 relearning |
+| `due` | days from today, below 0 when late; for a card in short steps the epoch second; 0 for a new card |
+| `ivl` | current interval in days |
+| `s`, `d` | FSRS stability and difficulty; 0 when unknown |
+| `ease` | SM-2 ease factor, e.g. 2.5 |
+| `left` | learning steps left |
+| `lapses` | times forgotten |
+| `seen` | epoch second of the last review |
+| `note` | cards with the same number are siblings |
+| `group` | index in `groups` |
+| `held` | 1: buried until `day_end` |
+
+`groups` has the options of the deck and each subdeck, and of the decks above
+when their limits count too. `parent` is an index in the same list, -1 for none.
+
+- Algorithm: `fsrs`, `w` (always 21 weights, FSRS-6), `retention`, `short_term`,
+  `short_with_steps`, and two rules that Anki changed in 26.08: `hard_weakens`
+  (Hard on the same day may lower the stability, before) and `keeps_interval`
+  (an interval that would shrink by no more than chance stays, since); for SM-2
+  `ease`, `hard`, `easy`, `factor`, `lapse`, `min_lapse`; for both `max` (days), `graduate`, `easy_days`.
+- Steps in seconds: `learn`, `relearn`.
+- Leeches: `leech`, `leech_suspends`.
+- Limits per day: `new_limit`, `review_limit`; for today alone
+  `new_limit_today`, `review_limit_today`; already used today `new_done`,
+  `review_done`.
+- Siblings: `bury_new`, `bury_review`, `bury_learning`.
+
+For the whole deck: `new_ignores_reviews` (new cards do not count against the
+review limit), `learn_ahead` (seconds a learning card may come early when
+nothing else is left), `new_mix` (0 mixed with reviews, 1 after them, 2 before).
+
+Anki adds a little chance to long intervals, so its result can differ from the
+device's by a day or two. Its result is the one that counts. How the plugin
+does all this is in `fsrs.lua`, `ankischedule.lua` and `ankideck.lua`, tested
+against answers recorded from Anki.
+
+### `POST /v1/cards`
+
+The content of cards of whole decks. Ask for those that are new or have another
+`v` than the copy on the device, the ones needed first in front.
+
+`{"protocol": 1, "collection": "9f…", "cards": ["1766480000123"]}`, at most 200
+ids → `{"cards": [ … ]}`. Each has `id` and the fields of a pack card, as above, or
+`skip` with the reason a small screen cannot show it. A deleted card is
+left out. `images_missing: true` means that a picture is not in Anki's media
+folder: ask again when the deck's `media` has changed.
+
 ### `GET /v1/media/<name>`
 
-The bytes of an image named in the last sync. A name changes when its file
+The bytes of an image named in a card since Anki started. A name changes when its file
 changes, so cache by name. The add-on shrinks images to 1200 pixels on the
-long side. After Anki restarts, sync before asking for images.
+long side. After Anki restarts, sync or fetch
+the card again before its images.
 
 ## What Anki does with a review
 
 - It is entered through Anki's scheduler (SM-2 or FSRS, whichever the owner
   uses) with the time it was answered.
 - A review from an earlier study day is scheduled from that day and does not
-  use up today's limits.
+  use up today's limits. Anki keeps the exact time of each card's last review
+  only since 25.07.5, hence the add-on's minimum.
 - A time in the future, or before the card's last review, is replaced by the
   time of the sync.
 - On the phone, AnkiDroid takes no other time than now, so every review counts

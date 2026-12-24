@@ -13,7 +13,9 @@ Kindle ⇄ Kindle Anki on the phone ⇄ AnkiDroid ⇄ AnkiWeb ⇄ your other dev
 ```
 
 The app is small and shows no cards itself. It gives AnkiDroid's cards to the
-Kindle and enters your answers in AnkiDroid, which schedules them.
+Kindle and enters your answers in AnkiDroid, which schedules them. Each sync
+brings the cards of today and the next two days; only the add-on for a computer
+or NAS can hand over whole decks for a longer time offline.
 
 You need Android 7 or newer, [AnkiDroid](https://ankidroid.org/) 2.25 or newer, and the
 phone and the Kindle on the same home Wi-Fi. An iPhone cannot do this: Anki on

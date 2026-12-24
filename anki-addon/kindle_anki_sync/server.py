@@ -157,7 +157,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif path.startswith("/v1/media/"):
             body = self.server.service.media(path[len("/v1/media/"):])
             if body is None:
-                raise ServiceError(404, "not_found", "no such image in the last sync")
+                raise ServiceError(404, "not_found", "no such image in the last cards")
             self._send(200, "application/octet-stream", body)
         else:
             raise ServiceError(404, "not_found", "unknown address")
@@ -174,6 +174,9 @@ class _Handler(BaseHTTPRequestHandler):
                 raise ServiceError(400, "protocol", "update Kindle Anki on the device or in Anki")
             with self.server.sync_lock:
                 self._json(200, self.server.service.sync(body, device))
+        elif path == "/v1/cards":
+            self._require_token()
+            self._json(200, self.server.service.cards(self._body()))
         else:
             raise ServiceError(404, "not_found", "unknown address")
 

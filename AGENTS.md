@@ -17,8 +17,12 @@ Standalone KOReader plugin, `.apkg` converter, Anki sync add-on, and Android app
 - Never talk to AnkiWeb from the plugin, firmware, or any program of ours, and
   never ask for an AnkiWeb login: its terms allow only Anki, AnkiMobile,
   AnkiDroid, and AnkiUniversal.
-- The device protocol (`docs/SYNC_PROTOCOL.md`) is not Kindle-specific; keep
-  scheduling and card rendering on the Anki side so small devices can use it.
+- Between syncs the Kindle schedules synced decks itself, with Anki's algorithm
+  and options. It hands back what was answered and when; Anki enters that by date,
+  and Anki's result is final.
+- The device protocol (`docs/SYNC_PROTOCOL.md`) is not Kindle-specific. Cards are
+  rendered on the Anki side, and the way without scheduling on the device stays,
+  so small devices can use it.
 - Never write API keys into pack JSON. Keys live in KOReader plugin settings.
 - LAN pack server (`:8766`) and the Kindle-side browser-import page
   (`:8767`) are unauthenticated home-Wi-Fi only.

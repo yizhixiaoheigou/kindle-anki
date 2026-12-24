@@ -39,20 +39,28 @@ class Service:
         # Only reads a file named in the last snapshot; no collection access.
         return self._run(lambda engine: engine.media_bytes(name))
 
-    def sync(self, body: dict[str, Any], device: str = "") -> dict[str, Any]:
-        reviews = body.get("reviews") or []
-        deck_ids = body.get("decks") or []
-        ahead = body.get("ahead_days", DEFAULT_AHEAD_DAYS)
-        if not isinstance(reviews, list) or not isinstance(deck_ids, list) or not isinstance(ahead, int):
-            raise ServiceError(400, "bad_request", "reviews and decks must be lists")
-        try:
-            deck_ids = [int(deck_id) for deck_id in deck_ids]
-        except (TypeError, ValueError):
-            raise ServiceError(400, "bad_request", "deck ids must be numbers") from None
+    def _same_profile(self, body: dict[str, Any]) -> str:
         collection = self._collection_id()
         if body.get("collection") not in (None, "", collection):
             # Another Anki profile is open; its cards are not these cards.
             raise ServiceError(409, "other_profile", "Anki has a different profile open")
+        return collection
+
+    def cards(self, body: dict[str, Any]) -> dict[str, Any]:
+        """The texts of cards named in the last ``full`` sync."""
+
+        card_ids = _ids(body.get("cards"), "card")
+        self._same_profile(body)
+        return {"cards": self._run(lambda engine: engine.cards(card_ids))}
+
+    def sync(self, body: dict[str, Any], device: str = "") -> dict[str, Any]:
+        reviews = body.get("reviews") or []
+        ahead = body.get("ahead_days", DEFAULT_AHEAD_DAYS)
+        if not isinstance(reviews, list) or not isinstance(ahead, int):
+            raise ServiceError(400, "bad_request", "reviews and decks must be lists")
+        deck_ids = _ids(body.get("decks"), "deck")
+        full = body.get("full") is True
+        collection = self._same_profile(body)
 
         ankiweb = self._ankiweb(True)
         if ankiweb == "full_sync_needed":
@@ -65,7 +73,7 @@ class Service:
         if ankiweb == "ok" and any(item["result"] == "applied" for item in results):
             ankiweb = self._ankiweb(False)
         decks, day_end = self._run(
-            lambda engine: (engine.snapshot(deck_ids, ahead), engine.col.sched.day_cutoff)
+            lambda engine: (engine.snapshot(deck_ids, ahead, full), engine.col.sched.day_cutoff)
         )
         return {
             "collection": collection,
@@ -75,3 +83,12 @@ class Service:
             "now": int(time.time()),
             "day_end": day_end,
         }
+
+
+def _ids(values: Any, kind: str) -> list[int]:
+    try:
+        if not isinstance(values or [], list):
+            raise ValueError
+        return [int(value) for value in values or []]
+    except (TypeError, ValueError):
+        raise ServiceError(400, "bad_request", f"{kind} ids must be a list of numbers") from None

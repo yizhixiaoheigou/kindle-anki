@@ -3,6 +3,6 @@
     "name": "Kindle Anki Sync",
     "human_version": "0.1.0",
     "homepage": "https://github.com/yizhixiaoheigou/kindle-anki",
-    "min_point_version": 231000,
+    "min_point_version": 250705,
     "conflicts": []
 }

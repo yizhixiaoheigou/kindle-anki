@@ -11,7 +11,8 @@ Kindle ⇄ 手机上的 Kindle Anki ⇄ AnkiDroid ⇄ AnkiWeb ⇄ 其他设备
 ```
 
 这个应用很小，自己不显示卡片，只做两件事：把 AnkiDroid 里的卡交给 Kindle，再把 Kindle 上的成绩记进
-AnkiDroid。每张卡什么时候再出现，由 AnkiDroid 安排。
+AnkiDroid。每张卡什么时候再出现，由 AnkiDroid 安排。每次同步取今天和之后两天的卡；想把整副牌组带走、长时间
+离线刷，要用电脑或 NAS 上的插件。
 
 需要安卓 7 或更新的系统、[AnkiDroid](https://ankidroid.org/) 2.25 或更新的版本，手机和 Kindle 连同一个
 家里的 Wi-Fi。iPhone 不行：iPhone 上的 Anki 不允许别的应用读卡片或登记成绩，请改用

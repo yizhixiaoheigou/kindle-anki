@@ -27,6 +27,7 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "anki-addon")]
 
 try:
     from anki.collection import Collection
+    from anki.cards import FSRSMemoryState  # only works after the line above
 except ImportError:
     Collection = None
 REQUIRE_ANKI = os.environ.get("KINDLE_ANKI_REQUIRE_ANKI") == "1"
@@ -137,6 +138,21 @@ class ReviewTests(AddonTestCase):
                         self.assertAlmostEqual(
                             delayed.memory_state.stability, on_time.memory_state.stability, places=2)
 
+    def test_late_fsrs_reviews_count_the_days_of_their_time(self) -> None:
+        # Two cards alike; one last answered by a program that does not note
+        # the time on the card, as Anki before 25.07.5.
+        self.col.set_config("fsrs", True)
+        noted, plain = self.add("noted")[0], self.add("plain")[0]
+        for card_id in (noted, plain):
+            for ago in (3.1, 3.09):
+                self.assertEqual(self.apply(self.review(card_id, ago=ago * DAY)), ["applied"])
+        self.col.db.execute("update cards set data = json_remove(data, '$.lrt') where id = ?", plain)
+        for card_id in (noted, plain):
+            base = self.col.db.scalar("select max(id) from revlog where cid = ?", card_id)
+            self.assertEqual(self.apply(self.review(card_id, ago=1.05 * DAY, base=base)), ["applied"])
+        first, second = self.col.get_card(noted).memory_state, self.col.get_card(plain).memory_state
+        self.assertAlmostEqual(first.stability, second.stability, delta=0.01)
+
     def bury_siblings(self) -> None:
         config = self.col.decks.config_dict_for_deck_id(self.deck)
         config["new"]["bury"] = config["rev"]["bury"] = True
@@ -224,6 +240,8 @@ class ReviewTests(AddonTestCase):
         phone.start_timer()
         self.col.sched.answerCard(phone, 3)
         kept = self.col.get_card(card_id)
+        # The same millisecond would mean the same review.
+        time.sleep(0.01)
         for ago in (3600, 0):
             self.assertEqual(self.apply(self.review(card_id, ago=ago)), ["reviewed_elsewhere"])
         after = self.col.get_card(card_id)
@@ -373,6 +391,69 @@ class SnapshotTests(AddonTestCase):
                          ("choice", "1+1=?", ["1", "2", "3"], [1]))
         self.assertEqual((word["front"], word["back"]), ("lush", "茂盛的\na lush forest"))
 
+    def whole(self, deck=None) -> dict:
+        snapshot, = self.engine.snapshot([deck or self.deck], 0, True)
+        snapshot["by_id"] = {int(row[0]): dict(zip(snapshot["fields"], row)) for row in snapshot["cards"]}
+        return snapshot
+
+    def test_a_whole_deck_has_every_card_but_suspended_ones(self) -> None:
+        sub = self.col.decks.id("Exam::Sub")
+        new, due, far = self.add("new")[0], self.add("due", deck=sub)[0], self.add("far")[0]
+        self.mature(due, -2, 10)
+        self.mature(far, 300, 400)
+        self.col.sched.suspend_cards(self.add("suspended"))
+        buried, = self.add("buried")
+        self.col.sched.bury_cards([buried])
+        whole = self.whole()
+        self.assertTrue(whole["all"])
+        self.assertEqual(set(whole["by_id"]), {new, due, far, buried})
+        cards = whole["by_id"]
+        self.assertEqual([cards[item]["due"] for item in (new, due, far)], [0, -2, 300])
+        self.assertEqual([cards[item]["held"] for item in (new, buried)], [0, 1])
+        self.assertEqual([cards[item]["group"] for item in (new, due)], [0, 1])
+        self.assertEqual([group["parent"] for group in whole["groups"]], [-1, 0])
+
+    def test_which_fsrs_rules_this_anki_follows(self) -> None:
+        # Anki changed them once. If it does again, the Kindle has to as well.
+        self.col.set_config("fsrs", True)
+        card_id, = self.add()
+        self.mature(card_id, 100, 100)
+        card = self.col.get_card(card_id)
+        card.memory_state = FSRSMemoryState(stability=95, difficulty=5)
+        self.col.update_card(card)
+        hard = self.col._backend.get_scheduling_states(card_id).hard.normal.review
+        rules = self.whole()["groups"][0]
+        self.assertEqual(rules["hard_weakens"], hard.memory_state.stability < 94)
+        self.assertEqual(rules["keeps_interval"], hard.scheduled_days >= 100)
+
+    def test_a_cards_version_changes_with_its_content_only(self) -> None:
+        card_id, other = self.add("text")[0], self.add("other")[0]
+        before = self.whole()["by_id"]
+        self.apply(self.review(card_id))
+        self.assertEqual(self.whole()["by_id"][card_id]["v"], before[card_id]["v"])
+        note = self.col.get_card(card_id).note()
+        note.fields[0] = "edited"
+        self.col.update_note(note)
+        self.col.db.execute("update notes set mod = mod + 1 where id = ?", note.id)
+        after = self.whole()["by_id"]
+        self.assertNotEqual(after[card_id]["v"], before[card_id]["v"])
+        self.assertEqual(after[other]["v"], before[other]["v"])
+
+    def test_texts_of_cards_and_images_that_come_later(self) -> None:
+        text, picture, empty = self.add("q")[0], self.add('<img src="p.png">')[0], self.add("", "a")[0]
+        stamp = self.whole()["media"]
+        cards = {int(card["id"]): card for card in self.engine.cards([text, picture, empty, 5])}
+        self.assertEqual(cards[text]["front"], "q")
+        self.assertNotIn("images_missing", cards[text])
+        self.assertIn("skip", cards[empty])
+        self.assertTrue(cards[picture]["images_missing"])
+        self.assertNotIn(5, cards)
+        (Path(self.col.media.dir()) / "p.png").write_bytes(PNG)
+        self.assertNotEqual(self.whole()["media"], stamp)
+        found, = self.engine.cards([picture])
+        self.assertNotIn("images_missing", found)
+        self.assertEqual(self.engine.media_bytes(found["front_images"][0]["name"]), PNG)
+
     def test_images_and_only_those_images_are_served(self) -> None:
         folder = Path(self.col.media.dir())
         (folder / "地图 1.png").write_bytes(PNG)
@@ -508,6 +589,43 @@ class ServerTests(AddonTestCase):
         self.assertEqual(self.col.db.list("select ease from revlog where cid=?", phone), [2])
         self.assertEqual(self.col.get_card(phone).due, state["phone"])
 
+    def test_whole_decks_on_the_kindle(self) -> None:
+        (Path(self.col.media.dir()) / "图.png").write_bytes(PNG)
+        self.add('图<img src="图.png">', "a")
+        new1, = self.add("new1")
+        self.add("强度 f<sub>ck</sub><br>A. f<sub>y</sub><br>B. f<sub>cd</sub>", "B")
+        new2, = self.add("new2")
+        self.add("", "no front")
+        due1, due2, soon, far = (self.add(name)[0] for name in ("due1", "due2", "soon", "far"))
+        for card_id, due, ivl in ((due1, 0, 10), (due2, 0, 10), (soon, 2, 5), (far, 60, 90)):
+            self.mature(card_id, due, ivl)
+        config = self.col.decks.config_dict_for_deck_id(self.deck)
+        config["new"]["perDay"] = 3
+        self.col.decks.update_config(config)
+        front = self.col.db.scalar("select nid from cards where id = ?", new2)
+
+        def ankiweb(media):
+            # Edited in Anki while the Kindle was offline: third sync.
+            self.ankiweb.append(media)
+            if len(self.ankiweb) == 3:
+                note = self.col.get_note(front)
+                note.fields[0] = "new2 edited"
+                note.mod = 0
+                self.col.update_note(note)
+                self.col.db.execute("update notes set mod = mod + 1 where id = ?", front)
+            return "ok"
+
+        self.server._http.service._ankiweb = ankiweb
+        result = subprocess.run(
+            [LUA, str(ROOT / "tests/lua_harness/run_anki_whole.lua"), str(self.dir / "kindle"),
+             f"127.0.0.1:{self.server.port}", self.devices.new_code(), str(self.deck)],
+            capture_output=True, text=True, timeout=50, cwd=str(ROOT))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("ALL OK", result.stdout)
+        self.assertEqual(self.col.db.list("select ease from revlog where cid = ?", due1), [3])
+        self.assertEqual(self.col.db.list("select ease from revlog where cid = ?", due2), [1])
+        self.assertEqual(self.col.db.list("select ease from revlog where cid = ?", new1), [3])
+
     def test_another_profile_never_swallows_reviews(self) -> None:
         token = self.pair()
         collection = self.call("/v1/decks", token=token)[1]["collection"]
@@ -536,6 +654,16 @@ class ServerTests(AddonTestCase):
         # The owner chose other decks since: the card is simply gone.
         status, reply = self.call("/v1/sync", {**gone, "decks": [str(self.deck)]}, token)
         self.assertEqual(reply["results"], [{"uid": "x", "result": "missing"}])
+
+    def test_texts_are_only_for_paired_devices_and_this_profile(self) -> None:
+        card_id, = self.add("q")
+        body = {"protocol": 1, "cards": [str(card_id)]}
+        self.assertEqual(self.call("/v1/cards", body)[0], 401)
+        token = self.pair()
+        status, reply = self.call("/v1/cards", body, token)
+        self.assertEqual((status, reply["cards"][0]["front"]), (200, "q"))
+        self.assertEqual(self.call("/v1/cards", {**body, "collection": "other"}, token)[0], 409)
+        self.assertEqual(self.call("/v1/cards", {"cards": ["x"]}, token)[0], 400)
 
     def test_bad_requests(self) -> None:
         token = self.pair()
