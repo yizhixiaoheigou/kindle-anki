@@ -4,27 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Kindle Anki 导入</title>
+<title>Kindle Anki</title>
 <style>
   :root {
-    --paper: #f3f4f2;
+    --page: #e9edf2;
+    --track: #dbe1e9;
     --sheet: #ffffff;
-    --ink: #17191c;
-    --graphite: #5a6068;
-    --rule: #d9dcdf;
-    --rule-strong: #b9bec4;
-    --action: #1f4fa8;
+    --ink: #14171c;
+    --muted: #565e69;
+    --line: #e3e7ec;
+    --edge: #868f9b;
+    --action: #2450b8;
     --action-ink: #ffffff;
-    --action-soft: #e6ecf8;
-    --ok: #1e6b45;
-    --ok-soft: #e4f1ea;
-    --danger: #b42318;
-    --danger-soft: #fbe9e7;
-    --eink: #ebebe5;
+    --action-soft: #e8eefb;
+    --ok: #17633f;
+    --ok-soft: #dff0e7;
+    --danger: #ad2217;
+    --danger-soft: #fae6e3;
+    --eink: #e8e8e1;
     --eink-ink: #1d1d1b;
-    --eink-muted: #6c6c66;
-    --bezel: #26282c;
-    --radius-sm: 8px;
+    --eink-muted: #5f5f59;
     --radius: 14px;
     --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "MiSans",
       "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", sans-serif;
@@ -32,218 +31,173 @@
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --paper: #131416;
-      --sheet: #1c1e21;
-      --ink: #eceef0;
-      --graphite: #a2a8b0;
-      --rule: #2d3035;
-      --rule-strong: #454950;
-      --action: #8db0f4;
-      --action-ink: #0d1a33;
-      --action-soft: #1d2840;
-      --ok: #7fcfa3;
-      --ok-soft: #16271e;
-      --danger: #f2948a;
-      --danger-soft: #2e1916;
-      --bezel: #050506;
+      --page: #101317;
+      --track: #1f242b;
+      --sheet: #1a1e24;
+      --ink: #eaedf1;
+      --muted: #a1a9b4;
+      --line: #2a3038;
+      --edge: #707985;
+      --action: #8fb1f7;
+      --action-ink: #0c1a36;
+      --action-soft: #1b2741;
+      --ok: #82d0a6;
+      --ok-soft: #14291f;
+      --danger: #f49b90;
+      --danger-soft: #331b18;
     }
   }
 
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
-  body {
-    margin: 0;
-    background: var(--paper);
-    color: var(--ink);
-    font: 16px/1.6 var(--sans);
-    padding: 0 16px calc(32px + env(safe-area-inset-bottom));
-  }
-  .wrap { max-width: 640px; margin: 0 auto; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 var(--sans);
+    padding: 0 14px calc(20px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 560px; margin: 0 auto; }
   button, input { font: inherit; color: inherit; }
+  a { color: var(--action); }
   :focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
   [hidden] { display: none !important; }
+  /* Out of sight, but still there for the keyboard and screen readers. */
+  .unseen { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; overflow: hidden; }
 
-  /* Header: who we are and whether the Kindle answers. */
-  header { padding: 22px 0 14px; }
-  h1 { font-size: 21px; line-height: 1.3; margin: 0; letter-spacing: 0.01em; }
-  .status { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 14px; color: var(--graphite); }
-  .status::before {
-    content: ""; width: 8px; height: 8px; border-radius: 50%; flex: none;
-    background: var(--rule-strong);
-  }
-  .status[data-state="ok"]::before { background: var(--ok); }
+  /* Header: a small Kindle that has something on its screen while it answers. */
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 2px 10px; }
+  h1 { font-size: 19px; line-height: 1.3; margin: 0; white-space: nowrap; }
+  .status { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14px; color: var(--muted); }
+  .status::before { content: ""; flex: none; width: 15px; height: 20px; border: 2px solid var(--edge);
+    border-bottom-width: 4px; border-radius: 3px; }
+  .status[data-state="ok"]::before { border-color: var(--ink);
+    background: linear-gradient(var(--ink), var(--ink)) 2px 3px / 7px 2px no-repeat,
+      linear-gradient(var(--ink), var(--ink)) 2px 7px / 5px 2px no-repeat; }
   .status[data-state="down"] { color: var(--danger); }
-  .status[data-state="down"]::before { background: var(--danger); }
+  .status[data-state="down"]::before { border-color: var(--danger); }
 
-  /* Tabs. */
-  .tabs {
-    position: sticky; top: 0; z-index: 2;
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
-    padding: 4px; margin: 0 -4px 18px;
-    background: var(--paper);
-    border-bottom: 1px solid var(--rule);
-  }
-  .tab {
-    min-height: 44px; border: 0; border-radius: var(--radius-sm); background: transparent;
-    font-size: 15px; color: var(--graphite); cursor: pointer;
-  }
-  .tab[aria-selected="true"] { background: var(--sheet); color: var(--ink); font-weight: 600;
-    box-shadow: 0 0 0 1px var(--rule); }
-  .tab .count { font-variant-numeric: tabular-nums; color: var(--graphite); font-weight: 400; margin-left: 4px; }
+  .tabs { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px;
+    padding: 3px; margin: 0 0 14px; background: var(--track); border-radius: 12px; }
+  .tab { min-height: 44px; padding: 0 4px; border: 0; border-radius: 9px; background: transparent; font-size: 15px;
+    color: var(--muted); white-space: nowrap; cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--sheet); color: var(--ink); font-weight: 600; }
+  .tab .count { font-variant-numeric: tabular-nums; font-weight: 400; margin-left: 4px; }
 
-  /* Steps of the import: a real sequence, so they are numbered. */
-  .step { margin: 0 0 26px; }
-  .step-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-  .step-no {
-    flex: none; width: 26px; height: 26px; border-radius: 50%;
-    display: inline-grid; place-items: center;
-    font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
-    border: 1.5px solid var(--ink); position: relative; top: 2px;
-  }
-  .step h2 { font-size: 17px; line-height: 1.4; margin: 0; }
-  .step[data-locked] { opacity: 0.45; }
-  .step[data-locked] .step-body { pointer-events: none; }
-  .hint { font-size: 14px; color: var(--graphite); margin: 6px 0 0; }
+  /* Everything that belongs together is one sheet with rows. */
+  .list { list-style: none; margin: 0 0 12px; padding: 0; background: var(--sheet); border-radius: var(--radius);
+    overflow: hidden; }
+  .list > * + * { border-top: 1px solid var(--line); }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 14px; }
+  .row label:first-child, .row .name { flex: none; width: 5.6em; font-size: 15px; }
+  .row input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 0; background: transparent; font-size: 16px;
+    outline: none; }
+  .row:focus-within { box-shadow: inset 0 0 0 2px var(--action); border-radius: var(--radius); }
+  input::placeholder { color: var(--muted); opacity: 1; }
+  .code { letter-spacing: 0.25em; font-variant-numeric: tabular-nums; }
+  .code::placeholder { letter-spacing: 0; }
+  h2 { font-size: 16px; line-height: 1.4; margin: 0 2px 8px; }
+  .hint { font-size: 14px; line-height: 1.5; color: var(--muted); margin: 0 2px 12px; }
+  .btn + .hint, .note + .hint, #anki-hint { margin-top: 12px; }
+  details.hint summary { cursor: pointer; color: var(--action); min-height: 28px; }
 
-  .drop {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-    min-height: 120px; padding: 18px; text-align: center; cursor: pointer;
-    background: var(--sheet); border: 1.5px dashed var(--rule-strong); border-radius: var(--radius);
-  }
+  /* The file. Once chosen it is one row. */
+  .drop { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 116px; padding: 16px; margin: 0 0 12px; text-align: center; cursor: pointer; background: var(--sheet);
+    border: 1.5px dashed var(--edge); border-radius: var(--radius); }
   .drop:hover, .drop[data-over] { border-color: var(--action); background: var(--action-soft); }
+  .drop:focus-within { outline: 3px solid var(--action); outline-offset: 2px; }
   .drop strong { font-size: 17px; color: var(--action); }
-  .drop span { font-size: 14px; color: var(--graphite); word-break: break-all; }
-  .drop[data-picked] { border-style: solid; }
-  .drop[data-picked] strong { color: var(--ink); }
+  .drop span { font-size: 14px; color: var(--muted); }
+  .drop[data-picked] { flex-direction: row; justify-content: space-between; gap: 12px; min-height: 48px;
+    padding: 8px 14px; border: 0; text-align: left; }
+  .drop[data-picked] strong { min-width: 0; font-size: 16px; color: var(--ink); overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .drop[data-picked] span { flex: none; color: var(--action); }
 
-  label.field-label { display: block; font-size: 14px; color: var(--graphite); margin: 0 0 4px; }
-  input[type="text"], input[type="password"], input[type="url"] {
-    width: 100%; min-height: 46px; padding: 10px 12px; font-size: 16px;
-    background: var(--sheet); border: 1px solid var(--rule-strong); border-radius: var(--radius-sm);
-  }
-  input::placeholder { color: var(--graphite); opacity: 0.8; }
-  .title-row { margin-bottom: 14px; }
-
-  /* One note type: its fields with front/back toggles, then the preview. */
-  .model { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius);
-    padding: 14px; margin: 0 0 14px; }
-  .model h3 { font-size: 16px; margin: 0 0 4px; word-break: break-all; }
-  .model .need { font-size: 13px; color: var(--graphite); margin: 0 0 8px; }
+  /* One row per note type; the open one shows its fields and the card. */
+  .model-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+    min-height: 52px; padding: 8px 14px; border: 0; background: transparent; text-align: left; cursor: pointer; }
+  .model-head:focus-visible { outline-offset: -3px; }
+  .model-head strong { min-width: 0; font-size: 16px; overflow-wrap: anywhere; }
+  .need { flex: none; max-width: 55%; font-size: 14px; color: var(--muted); text-align: right; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
   .model[data-incomplete="false"] .need { color: var(--ok); }
-  .model[data-flagged] { border-color: var(--danger); }
   .model[data-flagged] .need { color: var(--danger); font-weight: 600; }
+  .model-body { padding: 0 14px 14px; }
   .fields { list-style: none; margin: 0; padding: 0; }
-  .fields li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center;
-    padding: 10px 0; border-top: 1px solid var(--rule); }
-  .field-name { font-size: 15px; font-weight: 600; word-break: break-all; }
-  .field-sample { grid-column: 1 / -1; font-size: 13px; color: var(--graphite); word-break: break-all;
-    margin-top: -2px; }
-  .sides { display: flex; flex-wrap: wrap; gap: 6px; }
+  .fields li { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+  .field-text { flex: 1; min-width: 0; font-size: 15px; line-height: 1.4; }
+  .field-text > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .field-sample { font-size: 13px; color: var(--muted); }
+  .sides { flex: none; display: flex; gap: 6px; }
   .chip { position: relative; }
-  .chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-  .chip span {
-    display: inline-grid; place-items: center; min-width: 52px; min-height: 40px; padding: 0 10px;
-    border: 1px solid var(--rule-strong); border-radius: 999px; font-size: 14px; color: var(--graphite);
-  }
-  .chip input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--sheet); }
+  .chip input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+  .chip span { display: grid; place-items: center; min-width: 52px; min-height: 40px; border-radius: 9px;
+    font-size: 14px; background: var(--page); color: var(--muted); }
+  .chip input:checked + span { background: var(--action); color: var(--action-ink); font-weight: 600; }
   .chip input:focus-visible + span { outline: 3px solid var(--action); outline-offset: 2px; }
+  .screen { margin-top: 8px; padding: 12px 14px; border-radius: 6px; background: var(--eink); color: var(--eink-ink);
+    font-family: var(--serif); white-space: pre-line; overflow-wrap: anywhere; }
+  .screen .front { font-size: 17px; line-height: 1.45; }
+  .screen .back { margin-top: 10px; padding-top: 10px; border-top: 1px solid #8f8f88; font-size: 15px; }
+  .screen .empty { color: var(--eink-muted); font-size: 14px; }
 
-  /* The Kindle preview: the one bold element on the page. */
-  .preview { display: flex; justify-content: center; margin: 16px 0 4px; }
-  .kindle {
-    width: min(100%, 300px); padding: 14px 12px 26px; border-radius: 22px; background: var(--bezel);
-    box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.6);
-  }
-  .screen { background: var(--eink); color: var(--eink-ink); border-radius: 3px; padding: 10px 14px 16px;
-    min-height: 220px; font-family: var(--serif); }
-  .screen .bar { display: flex; justify-content: space-between; font: 11px/1.4 var(--sans);
-    color: var(--eink-muted); border-bottom: 1px solid #c9c9c2; padding-bottom: 6px; margin-bottom: 12px; }
-  .screen .front { font-size: 18px; line-height: 1.45; white-space: pre-line; word-break: break-word; }
-  .screen .divider { border-top: 1px solid #8f8f88; margin: 12px 0 10px; }
-  .screen .back { font-size: 15px; line-height: 1.5; white-space: pre-line; word-break: break-word;
-    color: #3a3a37; }
-  .screen .empty { color: var(--eink-muted); font-style: normal; font-size: 14px; }
-  .preview-caption { text-align: center; font-size: 13px; color: var(--graphite); margin: 6px 0 0; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px;
+    border: 0; border-radius: 11px; background: var(--sheet); font-size: 15px; white-space: nowrap; cursor: pointer; }
+  .btn.primary { width: 100%; min-height: 50px; background: var(--action); color: var(--action-ink); font-size: 17px;
+    font-weight: 600; }
+  .btn.quiet { background: transparent; color: var(--action); }
+  .btn.danger { color: var(--danger); }
+  .btn.sure { background: var(--danger); color: var(--sheet); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .buttons { display: flex; gap: 8px; margin-top: 8px; }
+  .buttons .btn { flex: 1; }
+  .center { display: flex; justify-content: center; }
 
-  /* Buttons. */
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    min-height: 48px; padding: 0 20px; border-radius: var(--radius-sm); cursor: pointer;
-    border: 1px solid var(--rule-strong); background: var(--sheet); font-size: 16px;
-  }
-  .btn.primary { width: 100%; min-height: 54px; background: var(--action); border-color: var(--action);
-    color: var(--action-ink); font-size: 17px; font-weight: 600; }
-  .btn.quiet { border-color: transparent; background: transparent; color: var(--action); padding: 0 8px; }
-  .btn:disabled { opacity: 0.45; cursor: default; }
-  .btn.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
-  .btn.small { min-height: 40px; padding: 0 14px; font-size: 15px; }
-  .actions { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  /* Sending stays in reach however many note types there are. */
+  #step3 { position: sticky; bottom: 0; margin: 0 -14px; padding: 10px 14px calc(8px + env(safe-area-inset-bottom));
+    background: var(--page); border-top: 1px solid var(--track); }
+  #step3 .buttons { margin: 0; }
+  #step3 #download { flex: none; }
+  #step3 #download.primary { flex: 1; }
 
-  /* Messages. */
-  .note { border-radius: var(--radius-sm); padding: 12px 14px; font-size: 15px; margin: 12px 0 0;
-    white-space: pre-line; overflow-wrap: anywhere; }
-  #ai-state { margin: 0 0 16px; }
+  .note { border-radius: 11px; padding: 10px 14px; font-size: 15px; margin: 0 0 12px; white-space: pre-line;
+    overflow-wrap: anywhere; }
   .note.ok { background: var(--ok-soft); color: var(--ok); }
   .note.err { background: var(--danger-soft); color: var(--danger); }
   .note.info { background: var(--action-soft); color: var(--ink); }
   .note:empty { display: none; }
-  #anki-progress { display: block; width: 100%; height: 12px; margin: 12px 0 0; accent-color: var(--action); }
-  #anki-progress[hidden] { display: none; }
-  .inapp { background: var(--action-soft); border: 1px solid var(--action); border-radius: var(--radius);
-    padding: 12px 14px; margin: 0 0 16px; font-size: 15px; }
-  .inapp strong { display: block; font-size: 16px; margin-bottom: 2px; }
+  .btn + .note, .buttons + .note, #anki-result { margin-top: 12px; }
+  progress { display: block; width: 100%; height: 10px; accent-color: var(--action); }
 
-  /* Packs already on the Kindle. */
-  .packs { list-style: none; margin: 0; padding: 0; }
-  .pack { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--radius);
-    padding: 12px 14px; margin: 0 0 10px; }
-  .pack-row { display: flex; align-items: center; gap: 12px; }
-  .pack-title { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; word-break: break-all; }
-  .pack-meta { font-size: 13px; color: var(--graphite); font-weight: 400; display: block; }
-  .confirm { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 14px; }
-  .confirm p { margin: 0 0 10px; color: var(--danger); }
-  .confirm .row { display: flex; gap: 10px; }
-  .empty-state { text-align: center; color: var(--graphite); padding: 32px 12px; font-size: 15px; }
+  .pack { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; line-height: 1.4; }
+  .pack small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+  .confirm { padding: 0 14px 12px; }
+  .confirm p { margin: 0; font-size: 14px; color: var(--danger); }
+  .confirm .btn:not(.sure) { background: var(--page); }
+  .empty-state { padding: 28px 14px; text-align: center; color: var(--muted); }
 
-  /* Anki sync. */
-  .block { margin: 0 0 26px; }
-  .block h2 { font-size: 17px; line-height: 1.4; margin: 0 0 8px; }
-  .block .note + h2 { margin-top: 22px; }
-  .block .hint + .choices { margin-top: 10px; }
-  .lede a { color: var(--action); }
-  .state { list-style: none; margin: 0 0 14px; padding: 4px 14px; background: var(--sheet);
-    border: 1px solid var(--rule); border-radius: var(--radius); }
-  .state li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; font-size: 15px; }
-  .state li + li { border-top: 1px solid var(--rule); }
-  .state span:first-child { min-width: 0; overflow-wrap: anywhere; }
-  .state span + span { color: var(--graphite); text-align: right; overflow-wrap: anywhere; }
-  .check { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; cursor: pointer; }
-  .check input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--action); }
-  .choices { list-style: none; margin: 0 0 14px; padding: 0 14px; background: var(--sheet);
-    border: 1px solid var(--rule); border-radius: var(--radius); }
-  .choices li + li { border-top: 1px solid var(--rule); }
-  .choices .check { padding: 12px 0; }
-  .choices .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .choices .total { color: var(--graphite); font-size: 14px; white-space: nowrap; }
-  .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: 6px; }
-  .btn.quiet.leave { color: var(--danger); }
+  .state .row { justify-content: space-between; min-height: 44px; font-size: 15px; }
+  .state span { min-width: 0; overflow-wrap: anywhere; }
+  .state span + span { color: var(--muted); text-align: right; }
+  .check { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 14px; font-size: 15px;
+    cursor: pointer; }
+  .check input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--action); }
+  .check .deck { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .check .total { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  #anki-deck-list { max-height: 55vh; overflow-y: auto; }
 
-  /* AI settings. */
-  .form { display: grid; gap: 14px; }
-  .code input { font-size: 26px; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums;
-    max-width: 200px; }
-  .lede { font-size: 15px; color: var(--graphite); margin: 0 0 16px; }
+  .ways { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 2px; padding: 3px; margin: 0 0 12px;
+    background: var(--track); border-radius: 12px; }
+  .ways .chip span { min-width: 0; min-height: 50px; padding: 4px; background: transparent; line-height: 1.3;
+    align-content: center; text-align: center; }
+  .ways .chip small { font-size: 12px; font-weight: 400; }
+  .ways .chip input:checked + span { background: var(--sheet); color: var(--ink); }
+  .risk { padding: 0; background: var(--danger-soft); }
+  .risk p { margin: 0; padding: 10px 14px 0; font-size: 14px; color: var(--danger); }
 
-  /* Wide screens: the preview stays beside the fields while you tick them. */
   @media (min-width: 880px) {
-    .wrap { max-width: 900px; }
-    .model { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 28px; align-items: start; }
-    .model-preview { position: sticky; top: 72px; }
-    .model-preview .preview { margin-top: 0; }
+    .wrap { max-width: 720px; }
+    .model-body { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 0 20px; align-items: start; }
   }
-
   @media (prefers-reduced-motion: no-preference) {
-    .btn, .chip span, .tab { transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease; }
+    .btn, .chip span, .tab { transition: background-color 120ms ease, color 120ms ease; }
   }
 </style>
 </head>
@@ -254,173 +208,140 @@
     <p class="status" id="device-info" data-state="wait" role="status">正在连接 Kindle…</p>
   </header>
 
-  <div class="inapp" id="inapp" role="note" hidden>
-    <strong id="inapp-title"></strong>
-    <span id="inapp-steps"></span>
-  </div>
-
   <nav class="tabs" id="tabs" role="tablist" aria-label="页面">
     <button class="tab" role="tab" id="tab-import" aria-controls="view-import" aria-selected="true">导入</button>
-    <button class="tab" role="tab" id="tab-packs" aria-controls="view-packs" aria-selected="false">卡包<span class="count" id="pack-count"></span></button>
-    <button class="tab" role="tab" id="tab-anki" aria-controls="view-anki" aria-selected="false">Anki 同步</button>
-    <button class="tab" role="tab" id="tab-ai" aria-controls="view-ai" aria-selected="false">AI</button>
+    <button class="tab" role="tab" id="tab-packs" aria-controls="view-packs" aria-selected="false" tabindex="-1">卡包<span class="count" id="pack-count"></span></button>
+    <button class="tab" role="tab" id="tab-anki" aria-controls="view-anki" aria-selected="false" tabindex="-1">Anki 同步</button>
+    <button class="tab" role="tab" id="tab-ai" aria-controls="view-ai" aria-selected="false" tabindex="-1">AI</button>
   </nav>
 
   <main>
+    <div class="note err" id="offline" role="alert"></div>
+    <div class="note info" id="inapp" role="note" hidden><strong id="inapp-title"></strong>
+<span id="inapp-steps"></span></div>
+    <div class="note err" id="error" role="alert"></div>
+
     <section id="view-import" role="tabpanel" aria-labelledby="tab-import">
-      <div class="step" id="step1">
-        <div class="step-head"><span class="step-no" aria-hidden="true">1</span><h2>选择 Anki 导出的 .apkg 文件</h2></div>
-        <div class="step-body">
-          <label class="drop" id="drop">
-            <strong id="drop-title">点这里选择 .apkg 文件</strong>
-            <span id="file-name">也可以把文件拖到这里</span>
-            <input type="file" id="file" accept=".apkg" hidden>
-          </label>
-          <p class="hint">文件只在这个浏览器里转换，不会发到别的服务器。</p>
+      <label class="drop" id="drop">
+        <input type="file" class="unseen" id="file" accept=".apkg" aria-describedby="file-name">
+        <strong id="drop-title">选择 .apkg 文件</strong>
+        <span id="file-name">在 Anki 里用「文件 → 导出」得到</span>
+      </label>
+      <p class="hint" id="step1-hint">选好后，给每种笔记指定正面和背面，就能发到 Kindle。文件只在这个浏览器里转换，不会发到别的服务器。</p>
+
+      <div id="step2" hidden>
+        <div class="list">
+          <div class="row"><label for="pack-title-input">卡包名称</label>
+            <input type="text" id="pack-title-input" placeholder="留空就用文件名"></div>
         </div>
+        <h2>每种笔记选好正面和背面</h2>
+        <div class="list" id="models"></div>
       </div>
 
-      <div class="step" id="step2" data-locked>
-        <div class="step-head"><span class="step-no" aria-hidden="true">2</span><h2>选择正面和背面的字段</h2></div>
-        <div class="step-body">
-          <p class="hint" id="step2-hint">选好文件后，这里会列出每种笔记的字段。</p>
-          <div id="mapping" hidden>
-            <div class="title-row">
-              <label class="field-label" for="pack-title-input">卡包名称</label>
-              <input type="text" id="pack-title-input" placeholder="留空就用文件名">
-            </div>
-            <div id="models"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="step" id="step3" data-locked>
-        <div class="step-head"><span class="step-no" aria-hidden="true">3</span><h2 id="step3-title">发送到 Kindle</h2></div>
-        <div class="step-body">
-          <div class="actions">
-            <button class="btn primary" id="send">转换并发送到 Kindle</button>
-            <button class="btn quiet" id="download">只转换，下载 .zip</button>
-          </div>
-          <div class="note" id="report" role="status"></div>
+      <div id="step3" hidden>
+        <div class="note" id="report" role="status"></div>
+        <div class="buttons">
+          <button class="btn primary" id="send">发送到 Kindle</button>
+          <button class="btn quiet" id="download">下载 .zip</button>
         </div>
       </div>
     </section>
 
     <section id="view-packs" role="tabpanel" aria-labelledby="tab-packs" hidden>
-      <ul class="packs" id="pack-list"></ul>
+      <ul class="list" id="pack-list"></ul>
+      <div class="note" id="pack-result" role="status" tabindex="-1"></div>
     </section>
 
     <section id="view-anki" role="tabpanel" aria-labelledby="tab-anki" hidden>
-      <p class="lede">在这里管理 Kindle 和 Anki 的同步：连接、选牌组、立即同步。加卡和改卡还是在 Anki 或 <a href="https://ankiweb.net/" target="_blank" rel="noopener noreferrer">AnkiWeb 官网</a>上做。</p>
-
-      <div class="form" id="anki-gate">
-        <div class="code">
-          <label class="field-label" for="anki-code">配对码：Kindle 弹窗里显示的 4 位数</label>
-          <input type="text" id="anki-code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code">
+      <div id="anki-gate">
+        <div class="list">
+          <div class="row"><label for="anki-code">配对码</label>
+            <input class="code" type="text" id="anki-code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" placeholder="Kindle 屏幕上的 4 位数"></div>
         </div>
         <button class="btn primary" id="anki-open">继续</button>
       </div>
 
-      <div class="block" id="anki-home" hidden>
-        <ul class="state" id="anki-state"></ul>
+      <div id="anki-home" hidden>
+        <ul class="list state" id="anki-state"></ul>
         <button class="btn primary" id="anki-sync">立即同步</button>
-        <div class="links">
-          <button class="btn quiet" id="anki-choose">选牌组</button>
-          <button class="btn quiet" id="anki-again">更换连接</button>
-          <button class="btn quiet leave" id="anki-leave">断开</button>
+        <div class="buttons">
+          <button class="btn" id="anki-choose">选牌组</button>
+          <button class="btn" id="anki-again">更换连接</button>
+          <button class="btn danger" id="anki-leave">断开</button>
         </div>
       </div>
 
-      <div class="block" id="anki-decks" hidden>
+      <div id="anki-decks" hidden>
         <h2>选择要放到 Kindle 的牌组</h2>
+        <ul class="list" id="anki-deck-list"></ul>
         <p class="hint">选上级牌组，会带上它下面的所有子牌组。</p>
-        <ul class="choices" id="anki-deck-list"></ul>
-        <div class="actions">
-          <button class="btn primary" id="anki-fetch">选好了，现在取卡</button>
-          <button class="btn quiet" id="anki-decks-back">返回</button>
-        </div>
+        <button class="btn primary" id="anki-fetch">选好了，现在取卡</button>
+        <div class="center"><button class="btn quiet" id="anki-decks-back">返回</button></div>
       </div>
 
-      <div class="block" id="anki-login" hidden>
+      <div id="anki-login" hidden>
         <h2 id="anki-login-title">Kindle 和哪里同步？</h2>
-        <div class="form">
-          <div class="sides" role="radiogroup" aria-labelledby="anki-login-title">
-            <label class="chip"><input type="radio" name="anki-where" id="anki-where-mine" checked><span>我设备上的 Anki（推荐）</span></label>
-            <label class="chip"><input type="radio" name="anki-where" id="anki-where-web"><span>AnkiWeb（非官方）</span></label>
-            <label class="chip"><input type="radio" name="anki-where" id="anki-where-own"><span>自己的同步服务器</span></label>
-          </div>
-          <div class="form" id="anki-pair-form">
-            <div class="note info" id="anki-pair-how">电脑或 NAS：在 Anki 里打开「工具 → Kindle 同步…」，点「配对新设备」。
-安卓手机：打开手机上的 Kindle Anki，点「配对新设备」。
-iPhone 上的 Anki 不让别的程序连接，请用电脑或 NAS。</div>
-            <div>
-              <label class="field-label" for="anki-host">那里显示的地址</label>
-              <input type="text" id="anki-host" placeholder="192.168.x.x" autocomplete="off" autocapitalize="none" spellcheck="false">
-            </div>
-            <div>
-              <label class="field-label" for="anki-pair-code" id="anki-pair-label">那里显示的 6 位配对码</label>
-              <input type="text" id="anki-pair-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off">
-            </div>
-            <button class="btn primary" id="anki-pair">连接</button>
-          </div>
-          <div class="form" id="anki-login-form" hidden>
-          <div class="note err" id="anki-no-engine" hidden>这台 Kindle 还没装直接登录要用的同步程序 kindle-anki-engine，装法见用户指南。</div>
-          <div class="note err" id="anki-risk">这不是官方提供的登录方式。AnkiWeb 的条款只允许 Anki、AnkiMobile、AnkiDroid 和 AnkiUniversal 连接。在这里登录，你的 AnkiWeb 账号可能被停用或删除，这个功能也可能随时失效。
-账号里的卡很重要的话，先在电脑的 Anki 里导出一份备份。</div>
-          <div id="anki-server-row" hidden>
-            <label class="field-label" for="anki-server">同步服务器地址</label>
-            <input type="url" id="anki-server" placeholder="http://192.168.x.x:8080" autocomplete="off" spellcheck="false">
-          </div>
-          <div>
-            <label class="field-label" for="anki-user" id="anki-user-label">AnkiWeb 邮箱</label>
-            <input type="text" id="anki-user" autocomplete="off" autocapitalize="none" spellcheck="false">
-          </div>
-          <div>
-            <label class="field-label" for="anki-password">密码</label>
-            <input type="password" id="anki-password" autocomplete="off">
-            <p class="hint">密码从这个网页传到 Kindle 时没有加密，只在家里的 Wi-Fi 用，不要在公共 Wi-Fi 上登录。Kindle 用它登录一次，不保存；登录后的钥匙留在 Kindle 上，拿到 Kindle 的人能用它看到你的卡片。</p>
-          </div>
-          <label class="check" id="anki-accept-row"><input type="checkbox" id="anki-accept"><span>我知道这不是官方登录方式，愿意承担上面的风险</span></label>
-          <button class="btn primary" id="anki-log-in">登录</button>
-          </div>
-          <button class="btn quiet" id="anki-back" hidden>返回</button>
+        <div class="ways" role="radiogroup" aria-labelledby="anki-login-title">
+          <label class="chip"><input type="radio" name="anki-where" id="anki-where-mine" checked><span>我设备上的 Anki<small>推荐</small></span></label>
+          <label class="chip"><input type="radio" name="anki-where" id="anki-where-web"><span>AnkiWeb<small>非官方</small></span></label>
+          <label class="chip"><input type="radio" name="anki-where" id="anki-where-own"><span>同步服务器<small>自己搭的</small></span></label>
         </div>
+
+        <div id="anki-pair-form">
+          <p class="hint">在电脑或 NAS 的 Anki 里打开「工具 → Kindle 同步…」，点「配对新设备」，把那里显示的填到下面。</p>
+          <div class="list">
+            <div class="row"><label for="anki-host">地址</label>
+              <input type="text" id="anki-host" placeholder="192.168.x.x" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+            <div class="row"><label for="anki-pair-code">配对码</label>
+              <input class="code" type="text" id="anki-pair-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></div>
+          </div>
+          <button class="btn primary" id="anki-pair">连接</button>
+          <details class="hint"><summary>Anki 在手机上？</summary>安卓：打开手机上的 Kindle Anki，点「配对新设备」。iPhone 上的 Anki 不让别的程序连接，请用电脑或 NAS。</details>
+        </div>
+
+        <div id="anki-login-form" hidden>
+          <div class="note err" id="anki-no-engine" hidden>这台 Kindle 还没装直接登录要用的同步程序 kindle-anki-engine，装法见用户指南。</div>
+          <div class="list risk" id="anki-risk">
+            <p>这不是官方提供的登录方式。AnkiWeb 的条款只允许 Anki、AnkiMobile、AnkiDroid 和 AnkiUniversal 连接。在这里登录，你的账号可能被停用或删除，这个功能也可能随时失效。卡片很重要的话，先在电脑的 Anki 里导出备份。</p>
+            <label class="check"><input type="checkbox" id="anki-accept"><span>我知道，愿意承担这个风险</span></label>
+          </div>
+          <div class="list">
+            <div class="row" id="anki-server-row" hidden><label for="anki-server">服务器</label>
+              <input type="url" id="anki-server" placeholder="http://192.168.x.x:8080" autocomplete="off" spellcheck="false"></div>
+            <div class="row"><label for="anki-user" id="anki-user-label">邮箱</label>
+              <input type="text" id="anki-user" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+            <div class="row"><label for="anki-password">密码</label>
+              <input type="password" id="anki-password" autocomplete="off"></div>
+          </div>
+          <p class="hint">密码传到 Kindle 时没有加密，只在家里的 Wi-Fi 用。Kindle 不保存密码，但会留下登录钥匙，拿到 Kindle 的人能用它看到你的卡片。</p>
+          <button class="btn primary" id="anki-log-in">登录</button>
+        </div>
+        <div class="center"><button class="btn quiet" id="anki-back" hidden>返回</button></div>
       </div>
 
       <div class="note" id="anki-result" role="status"></div>
       <progress id="anki-progress" max="100" hidden aria-label="取回进度"></progress>
+      <p class="hint" id="anki-hint">加卡和改卡在 Anki 或 <a href="https://ankiweb.net/" target="_blank" rel="noopener noreferrer">AnkiWeb 官网</a>上做。</p>
     </section>
 
     <section id="view-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
-      <p class="lede">填好后保存到 Kindle，学习时就能用「AI 解析」。密钥只存在 Kindle 上，这个网页读不回来。局域网里是明文传输，只在家里的 Wi-Fi 用。</p>
-      <p class="note info" id="ai-state"></p>
-      <div class="form">
-        <div>
-          <label class="field-label" for="ai-endpoint">接口地址</label>
-          <input type="url" id="ai-endpoint" placeholder="https://api.deepseek.com" autocomplete="off" spellcheck="false">
-        </div>
-        <div>
-          <label class="field-label" for="ai-model">模型名称</label>
-          <input type="text" id="ai-model" autocomplete="off" spellcheck="false">
-        </div>
-        <div>
-          <label class="field-label" for="ai-key">API key</label>
-          <input type="password" id="ai-key" autocomplete="off">
-        </div>
-        <div>
-          <label class="field-label" for="ai-prompt">系统提示词（可不填）</label>
-          <input type="text" id="ai-prompt" autocomplete="off">
-        </div>
-        <div class="code">
-          <label class="field-label" for="ai-code">配对码：Kindle 弹窗里显示的 4 位数</label>
-          <input type="text" id="ai-code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code">
-        </div>
-        <button class="btn primary" id="ai-save">保存到 Kindle</button>
+      <p class="hint" id="ai-state"></p>
+      <div class="list">
+        <div class="row"><label for="ai-endpoint">接口地址</label>
+          <input type="url" id="ai-endpoint" placeholder="https://api.deepseek.com" autocomplete="off" spellcheck="false"></div>
+        <div class="row"><label for="ai-model">模型名称</label>
+          <input type="text" id="ai-model" autocomplete="off" spellcheck="false"></div>
+        <div class="row"><label for="ai-key">API key</label>
+          <input type="password" id="ai-key" autocomplete="off" placeholder="sk-…"></div>
+        <div class="row"><label for="ai-prompt">提示词</label>
+          <input type="text" id="ai-prompt" autocomplete="off" placeholder="可不填"></div>
+        <div class="row" id="ai-code-row"><label for="ai-code">配对码</label>
+          <input class="code" type="text" id="ai-code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" placeholder="Kindle 屏幕上的 4 位数"></div>
       </div>
+      <button class="btn primary" id="ai-save">保存到 Kindle</button>
       <div class="note" id="ai-result" role="status"></div>
+      <p class="hint" id="ai-hint">密钥只存在 Kindle 上，这个网页读不回来。传输没有加密，只在家里的 Wi-Fi 用。</p>
     </section>
-
-    <div class="note err" id="error" role="alert"></div>
   </main>
 </div>
 

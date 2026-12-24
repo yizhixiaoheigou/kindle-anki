@@ -2,6 +2,7 @@
 """Static contract checks for the KOReader plugin shipped in this route."""
 
 from pathlib import Path
+import re
 import unittest
 
 
@@ -282,6 +283,10 @@ class BrowserImportContractTests(unittest.TestCase):
         # key only ever travels to /api/ai-settings, never into a pack.
         self.assertIn("ai: {}", app)
         self.assertNotIn("XMLHttpRequest", app)
+        # The header says whether the Kindle answers now: every call reports it.
+        self.assertEqual(len(re.findall(r"\bfetch\(", app)), 1)
+        # A hidden file input cannot be reached with the keyboard.
+        self.assertRegex(page, r'<input type="file" class="unseen"')
         convert = (web / "convert.js").read_text(encoding="utf-8")
         self.assertNotIn("fetch(", convert)
         self.assertNotIn("XMLHttpRequest", convert)
@@ -332,6 +337,8 @@ class BrowserImportContractTests(unittest.TestCase):
         self.assertNotIn("suggested_back", app)
         self.assertNotIn("kindLabel", app)
         self.assertIn("incompleteModel", app)
+        # One note type is open at a time, so the page stays short on a phone.
+        self.assertIn("aria-expanded", app)
         self.assertIn("每项至少一个", app)
 
     def test_ai_settings_from_the_page_are_code_gated_and_write_only(self) -> None:
@@ -346,7 +353,7 @@ class BrowserImportContractTests(unittest.TestCase):
         self.assertIn("AI endpoint must be an http:// or https:// URL", self.main)
         self.assertIn("配对码（网页里设置 AI、管理 Anki 同步用）：%s", self.i18n)
         app = (PLUGIN / "web" / "app.js").read_text(encoding="utf-8")
-        self.assertIn('"X-Pairing-Code": code', app)
+        self.assertEqual(app.count('"X-Pairing-Code": code'), 2)
         self.assertNotIn("?code=", app)
         self.assertIn("ai-key", app)
         # A 4-digit code only holds with a lockout and an unpredictable seed.
@@ -359,7 +366,7 @@ class BrowserImportContractTests(unittest.TestCase):
         # before it is asked for, on the page as on the Kindle.
         page = (PLUGIN / "web" / "index.html").read_text(encoding="utf-8")
         login = page.split('id="anki-login"', 1)[1].split('id="anki-log-in"', 1)[0]
-        self.assertLess(login.index("我设备上的 Anki（推荐）"), login.index("AnkiWeb（非官方）"))
+        self.assertLess(login.index("我设备上的 Anki<small>推荐"), login.index("AnkiWeb<small>非官方"))
         self.assertLess(login.index("可能被停用或删除"), login.index('id="anki-password"'))
         self.assertIn("没有加密", login)
         self.assertIn('id="anki-accept"', login)

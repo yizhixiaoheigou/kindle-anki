@@ -68,16 +68,16 @@ below.
    If you scan with WeChat (or QQ, DingTalk, Alipay…), the page opens inside
    that app and says so: tap **···** at the top right and choose to open it
    in the browser (Safari on iPhone), where picking the file works better.
-4. Pick the Anki `.apkg` in the page. The page lists every note type with
-   **all** its fields; each field shows an "例如 …" snippet of its real content. Tap
+4. Pick the Anki `.apkg` in the page. Every note type has a row; tap it to see
+   **all** its fields, each with an "例如 …" snippet of its real content. Tap
    **正面** (front) or **背面** (back) on each field you want — nothing is
-   pre-selected. A Kindle-shaped preview under each note type shows the
-   first note as it will appear, so a wrong field is easy to spot.
-5. Tap **转换并发送到 Kindle** (Convert and send to Kindle). The conversion
+   pre-selected. A preview below shows both sides of the first note, so a
+   wrong field is easy to spot. The row then names the fields you chose.
+5. Tap **发送到 Kindle** (Send to Kindle). The conversion
    runs inside the browser and card content stays on your device; the
    Kindle then shows "Imported …" and the pack is ready. It refuses, and
    marks the note type in red, until every note type has at least one front
-   and one back field. **只转换，下载 .zip** gives you the same pack as a file
+   and one back field. **下载 .zip** gives you the same pack as a file
    instead.
 
 What converts: Basic-style notes become short-answer cards, notes with
@@ -96,8 +96,9 @@ The **卡包** (Packs) tab lists what is already on the Kindle. **删除**
 progress and AI chats — the same as the plugin's own Manage packs. The
 **AI** tab saves AI settings onto the Kindle (see below).
 
-The page also has an **AI settings** box: paste your endpoint, model, and
-API key plus the 4-digit pairing code shown in the same Kindle dialog, and
+The page also has an **AI** tab: paste your endpoint, model, and API key plus
+the 4-digit pairing code shown in the same Kindle dialog (not asked again if
+the Anki tab has it), and
 they are saved straight into the Kindle's plugin settings — no typing the
 long key on the Kindle keyboard. The page can write the key but can never
 read it back. After 5 wrong pairing codes the page stops accepting AI

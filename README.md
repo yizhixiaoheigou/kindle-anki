@@ -71,7 +71,7 @@ Details: [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Old paths:
 - **Phone or computer browser (recommended).** The Kindle shows a QR code and
   its address (`http://<kindle-ip>:8767`). Scan it with the phone camera, pick
   the `.apkg`, tap **正面** / **背面** on the fields you want while a Kindle
-  preview shows the first note, and tap **转换并发送到 Kindle**. The
+  preview shows the first note, and tap **发送到 Kindle**. The
   conversion runs inside the browser; the Kindle never unpacks Anki files.
   Scanned with WeChat or another in-app browser, the page explains how to
   switch to the real browser. Its **卡包** tab lists and deletes packs on the

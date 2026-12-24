@@ -15,7 +15,7 @@
     var C = window.KindleAnkiConvert;
     // The offline copy, or this page opened from disk, has no Kindle behind it.
     var STANDALONE = window.KINDLE_ANKI_STANDALONE === true || location.protocol === "file:";
-    var DOWNLOAD_LABEL = STANDALONE ? "转换并下载 .zip" : "只转换，下载 .zip";
+    var DOWNLOAD_LABEL = STANDALONE ? "转换并下载 .zip" : "下载 .zip";
     var USB_STEPS = "用 USB 线连上 Kindle，把这个 zip 拷进 Kindle（放哪个文件夹都行），" +
         "再在 Kindle 上打开：工具 → Kindle Anki → 导入卡包 → Kindle 里已有的卡包文件，选中它。";
     var state = {
@@ -39,16 +39,35 @@
             .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
             .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
-    function setError(message) { $("error").textContent = message || ""; }
+    function setError(message) {
+        $("error").textContent = message || "";
+        if (message) $("error").scrollIntoView({ block: "center" });
+    }
     function setNote(id, kind, message) {
         var note = $(id);
         note.className = "note" + (kind ? " " + kind : "");
-        note.textContent = message || "";
+        // Asked again and again during a sync: the same words are not said twice.
+        if (note.textContent !== (message || "")) note.textContent = message || "";
+        if (kind === "err") note.scrollIntoView({ block: "nearest" });
     }
-    function setStatus(kind, message) {
+    function setStatus(kind, message, help) {
         var status = $("device-info");
         status.setAttribute("data-state", kind);
-        status.textContent = message;
+        if (status.textContent !== message) status.textContent = message;
+        $("offline").textContent = help || "";
+    }
+
+    // Every call to the Kindle goes through here, so that the header tells
+    // whether it answers now, not whether it did when the page was opened.
+    function callKindle(path, options) {
+        return fetch(path, options).then(function (response) {
+            setStatus("ok", "已连接");
+            return response;
+        }, function (err) {
+            setStatus("down", "连不上", "连不上 Kindle。看看它是不是休眠了，或导入网页已经关闭；" +
+                "在 Kindle 上重新打开，地址和这里一致就能接着用。");
+            throw err;
+        });
     }
 
     function errorText(err) {
@@ -94,8 +113,8 @@
         if (!app) return;
         var ios = /iPhone|iPad|iPod/i.test(ua);
         $("inapp-title").textContent = "建议换到" + (ios ? " Safari " : "手机浏览器") + "里打开";
-        $("inapp-steps").textContent = "你在" + app + "里打开了这个页面，在这里选 .apkg 文件可能不方便。" +
-            "点右上角「···」，选「" + (ios ? "在 Safari 中打开" : "在浏览器打开") + "」，再继续导入。";
+        $("inapp-steps").textContent = "在" + app + "里选文件可能不方便。" +
+            "点右上角「···」，选「" + (ios ? "在 Safari 中打开" : "在浏览器打开") + "」。";
         $("inapp").hidden = false;
     }
 
@@ -112,14 +131,14 @@
     // so a key change never overwrites the endpoint or model.
     function prefillAi(configured) {
         if (configured) {
-            $("ai-endpoint").placeholder = "留空就保持 Kindle 上现在的接口";
-            $("ai-model").placeholder = "留空就保持 Kindle 上现在的模型";
+            $("ai-endpoint").placeholder = "保持不变";
+            $("ai-model").placeholder = $("ai-key").placeholder = $("ai-prompt").placeholder = "保持不变";
             $("ai-state").textContent = "这台 Kindle 已经设置过 AI。只填要改的项，其他留空。";
             return;
         }
         if (!$("ai-endpoint").value) $("ai-endpoint").value = AI_DEFAULTS.endpoint;
         if (!$("ai-model").value) $("ai-model").value = AI_DEFAULTS.model;
-        $("ai-state").textContent = "已填好 DeepSeek 的接口和模型，只需填你的 API key。用别家就直接改这两项。";
+        $("ai-state").textContent = "接口和模型已按 DeepSeek 填好，再填 API key 就行。用别家就改这两项。";
     }
 
     var TABS = ["import", "packs", "anki", "ai"];
@@ -131,9 +150,17 @@
             $("view-" + tab).hidden = !selected;
         });
         setError("");
+        setNote("pack-result", "", "");
+        // A reload comes back to this tab.
+        if (location.hash !== "#" + name && window.history.replaceState) history.replaceState(null, "", "#" + name);
         if (name === "packs") refreshPacks();
         if (name === "anki") openAnki();
+        if (name === "ai") $("ai-code-row").hidden = !!acceptedCode;
     }
+
+    // The Kindle's 4 digits, once it took them: the Anki and the AI tab need the
+    // same ones, so they are typed once.
+    var acceptedCode = null;
 
     function onTabKey(event) {
         var index = TABS.indexOf(event.target.id.replace("tab-", ""));
@@ -152,12 +179,12 @@
 
     // Convert and download only: no tabs, no send button, no Kindle API.
     function initStandalone() {
-        setStatus("ok", "电脑版：只在这台电脑上转换，不连接 Kindle，也不上传文件");
+        setStatus("ok", "只在本机转换，不上传");
         $("tabs").hidden = true;
         $("send").hidden = true;
         $("download").className = "btn primary";
         $("download").textContent = DOWNLOAD_LABEL;
-        $("step3-title").textContent = "下载卡包，拷进 Kindle";
+        $("step1-hint").textContent = "选好后，给每种笔记指定正面和背面，再下载 .zip，用 USB 拷进 Kindle。";
     }
 
     function init() {
@@ -168,17 +195,22 @@
             $("tab-" + tab).addEventListener("keydown", onTabKey);
         });
         if (!STANDALONE) {
-            fetch("/api/info").then(function (response) { return response.json(); }).then(function (info) {
-                setStatus("ok", "已连接 Kindle" + (info.ip ? "（" + info.ip + "）" : ""));
-                prefillAi(info.ai_configured === true);
-            }).catch(function () {
-                setStatus("down", "连不上 Kindle。确认地址和 Kindle 屏幕上显示的一致，再刷新本页。");
-            });
+            prefillAi(false);
+            callKindle("/api/info").then(function (response) { return response.json(); }).then(function (info) {
+                if (info.ai_configured === true) {
+                    if ($("ai-endpoint").value === AI_DEFAULTS.endpoint) $("ai-endpoint").value = "";
+                    if ($("ai-model").value === AI_DEFAULTS.model) $("ai-model").value = "";
+                    prefillAi(true);
+                }
+            }).catch(function () {});
             refreshPacks();
+            document.addEventListener("visibilitychange", function () {
+                if (!document.hidden) callKindle("/api/info").catch(function () {});
+            });
             // QR codes on the Kindle point at #ai and #anki, also when this
             // page is already open in the tab the phone reuses.
             var followHash = function () {
-                if (location.hash === "#ai" || location.hash === "#anki") showTab(location.hash.slice(1));
+                if (TABS.indexOf(location.hash.slice(1)) >= 0) showTab(location.hash.slice(1));
             };
             followHash();
             window.addEventListener("hashchange", followHash);
@@ -202,9 +234,14 @@
         });
         $("pack-title-input").addEventListener("input", function () {
             markChanged();
-            renderPreviews();
         });
         $("models").addEventListener("change", onFieldChange);
+        $("models").addEventListener("click", function (event) {
+            var head = event.target.closest(".model-head");
+            if (!head) return;
+            var index = Number(head.dataset.model);
+            openModel(state.open === index ? null : index);
+        });
         $("send").addEventListener("click", onSend);
         $("download").addEventListener("click", onDownload);
         $("pack-list").addEventListener("click", onPackListClick);
@@ -217,13 +254,11 @@
     }
 
     function refreshPacks() {
-        fetch("/api/packs").then(function (response) { return response.json(); }).then(function (data) {
+        return callKindle("/api/packs").then(function (response) { return response.json(); }).then(function (data) {
             state.packs = data.packs || [];
             state.confirming = null;
             renderPacks();
-        }).catch(function () {
-            setStatus("down", "连不上 Kindle。Kindle 上的导入网页可能已经关闭，在 Kindle 上重新打开后刷新本页。");
-        });
+        }).catch(function () {});
     }
 
     function renderPacks() {
@@ -231,26 +266,32 @@
         $("pack-count").textContent = packs.length ? String(packs.length) : "";
         var list = $("pack-list");
         if (!packs.length) {
-            list.innerHTML = "<li class='empty-state'>Kindle 上还没有卡包。在「导入」里发送一个。</li>";
+            list.innerHTML = "<li class='empty-state'>Kindle 上还没有卡包。<br>" +
+                "<button class='btn quiet' data-action='import'>导入一个</button></li>";
             return;
         }
         list.innerHTML = packs.map(function (item, index) {
             var confirming = state.confirming === index;
-            return "<li class='pack'>" +
-                "<div class='pack-row'>" +
-                "<span class='pack-title'>" + esc(item.title) +
-                "<span class='pack-meta'>" + esc(item.cards) + " 张卡片</span></span>" +
+            return "<li><div class='row'>" +
+                "<span class='pack'>" + esc(item.title) + "<small>" + esc(item.cards) + " 张卡片</small></span>" +
                 (confirming ? "" :
-                    "<button class='btn danger small' data-action='ask' data-index='" + index + "'>删除</button>") +
+                    "<button class='btn quiet danger' data-action='ask' data-index='" + index +
+                    "' aria-label='删除 " + esc(item.title) + "'>删除</button>") +
                 "</div>" +
                 (confirming ?
-                    "<div class='confirm'><p>删除《" + esc(item.title) + "》？" +
-                    "学习进度和 AI 对话会一起删除，无法恢复。</p>" +
-                    "<div class='row'>" +
-                    "<button class='btn danger small' data-action='delete' data-index='" + index + "'>确认删除</button>" +
-                    "<button class='btn small' data-action='cancel'>取消</button></div></div>" : "") +
+                    "<div class='confirm'><p>学习进度和 AI 对话会一起删除，无法恢复。</p>" +
+                    "<div class='buttons'>" +
+                    "<button class='btn' data-action='cancel' data-index='" + index + "'>取消</button>" +
+                    "<button class='btn sure' data-action='delete' data-index='" + index + "'>删除这个卡包</button>" +
+                    "</div></div>" : "") +
                 "</li>";
         }).join("");
+    }
+
+    // Drawing the list anew drops the focus; give it back to where it was.
+    function focusPack(action, index) {
+        var button = $("pack-list").querySelector("[data-action='" + action + "'][data-index='" + index + "']");
+        if (button) button.focus();
     }
 
     function onPackListClick(event) {
@@ -258,12 +299,18 @@
         if (!button) return;
         var action = button.getAttribute("data-action");
         var index = Number(button.getAttribute("data-index"));
-        if (action === "ask") {
+        if (action === "import") {
+            showTab("import");
+            $("file").focus();
+        } else if (action === "ask") {
             state.confirming = index;
+            setNote("pack-result", "", "");
             renderPacks();
+            focusPack("cancel", index);
         } else if (action === "cancel") {
             state.confirming = null;
             renderPacks();
+            focusPack("ask", index);
         } else if (action === "delete") {
             onDeletePack(state.packs[index], button);
         }
@@ -274,26 +321,27 @@
         if (!fileName) return;
         button.disabled = true;
         button.textContent = "正在删除…";
-        fetch("/api/packs?name=" + encodeURIComponent(fileName) + "&id=" + encodeURIComponent(item.id || ""), { method: "DELETE" })
+        callKindle("/api/packs?name=" + encodeURIComponent(fileName) + "&id=" + encodeURIComponent(item.id || ""), { method: "DELETE" })
             .then(function (response) { return response.json(); })
             .then(function (result) {
-                if (!result.ok) {
-                    setError("没删掉《" + item.title + "》：" + (result.error || "Kindle 没有说明原因"));
-                }
-                refreshPacks();
-            }).catch(function (err) {
-                setError("没删掉《" + item.title + "》：" + errorText(err));
-                refreshPacks();
-            });
+                if (result.ok) setNote("pack-result", "ok", "已删除《" + item.title + "》。");
+                else setNote("pack-result", "err", "没删掉《" + item.title + "》：" + (result.error || "Kindle 没有说明原因"));
+                return refreshPacks();
+            }).catch(function () {
+                setNote("pack-result", "err", "没删掉《" + item.title + "》：连不上 Kindle。");
+                state.confirming = null;
+                renderPacks();
+            }).then(function () { $("pack-result").focus(); });
     }
 
     // ------------------------------------------------------------------
     // Step 1: the .apkg file
     // ------------------------------------------------------------------
 
-    function lockStep(id, locked) {
-        if (locked) $(id).setAttribute("data-locked", "");
-        else $(id).removeAttribute("data-locked");
+    // What to do with a file shows once there is one that can be read.
+    function showSteps(shown) {
+        $("step1-hint").hidden = shown;
+        $("step2").hidden = $("step3").hidden = !shown;
     }
 
     // The bundle made before no longer fits what is chosen on the page.
@@ -330,12 +378,10 @@
         state.inspect = null;
         state.fields = [];
         $("pack-title-input").value = "";
-        $("mapping").hidden = true;
-        lockStep("step2", true);
-        lockStep("step3", true);
+        showSteps(false);
         $("drop").setAttribute("data-picked", "");
         $("drop-title").textContent = file.name;
-        $("file-name").textContent = "正在读取…（" + Math.max(1, Math.round(file.size / 1024)) + " KB）";
+        $("file-name").textContent = "正在读取…";
         var reader = new FileReader();
         reader.onload = function () {
             if (outdated()) return;
@@ -344,24 +390,19 @@
             C.inspectApkg(state.bytes, file.name).then(function (info) {
                 if (outdated()) return;
                 state.inspect = info;
-                $("file-name").textContent = "已读取。点这里可以换一个文件";
+                $("file-name").textContent = "换一个";
                 renderModels(info);
-                $("mapping").hidden = false;
-                $("step2-hint").textContent =
-                    "每种笔记至少选一个正面字段和一个背面字段。下面的预览就是卡片在 Kindle 上的样子。";
-                lockStep("step2", false);
-                lockStep("step3", false);
-                $("step2").scrollIntoView({ block: "start", behavior: "smooth" });
+                showSteps(true);
             }).catch(function (err) {
                 if (outdated()) return;
-                $("file-name").textContent = "读不了这个文件。点这里换一个";
-                setError("读不了这个 .apkg：" + errorText(err) +
-                    "。在 Anki 里重新导出一次，勾上「支持旧版本 Anki」再试。");
+                $("file-name").textContent = "换一个";
+                setError("读不了《" + file.name + "》，可能没下载完整，或不是 Anki 导出的。" +
+                    "在 Anki 里重新导出一次，勾上「支持旧版本 Anki」再试。\n详情：" + errorText(err));
             });
         };
         reader.onerror = function () {
             if (outdated()) return;
-            $("file-name").textContent = "读不了这个文件。点这里换一个";
+            $("file-name").textContent = "换一个";
             setError("浏览器读不了所选文件。");
         };
         reader.readAsArrayBuffer(file);
@@ -390,10 +431,9 @@
                     "' data-side='" + side + "' value='" + fieldIndex +
                     "' aria-label='" + label + " 放" + text + "'><span>" + text + "</span></label>";
             }
-            return "<li><span class='field-name'>" + label + "</span>" +
-                "<span class='sides'>" + chip("front", "正面") + chip("back", "背面") + "</span>" +
-                (sample ? "<span class='field-sample'>例如 " + sample + "</span>" : "") +
-                "</li>";
+            return "<li><span class='field-text'><span>" + label + "</span>" +
+                (sample ? "<span class='field-sample'>例如 " + sample + "</span>" : "") + "</span>" +
+                "<span class='sides'>" + chip("front", "正面") + chip("back", "背面") + "</span></li>";
         }).join("");
     }
 
@@ -406,19 +446,27 @@
             return;
         }
         host.innerHTML = info.models.map(function (model, index) {
-            return "<div class='model' id='model-" + index + "' data-incomplete='true'>" +
-                "<div class='model-fields'>" +
-                "<h3>" + esc(model.name) + "</h3>" +
-                "<p class='need' id='need-" + index + "'></p>" +
+            return "<div class='model' id='model-" + index + "'>" +
+                "<button class='model-head' data-model='" + index + "' aria-controls='body-" + index + "'>" +
+                "<strong>" + esc(model.name) + "</strong>" +
+                "<span class='need' id='need-" + index + "'></span></button>" +
+                "<div class='model-body' id='body-" + index + "'>" +
                 "<ul class='fields'>" + fieldRows(model, index) + "</ul>" +
-                "</div>" +
-                "<div class='model-preview'>" +
-                "<div class='preview' aria-hidden='true'><div class='kindle'>" +
-                "<div class='screen' id='screen-" + index + "'></div></div></div>" +
-                "<p class='preview-caption'>用这种笔记的第一条预览</p>" +
+                "<div class='screen' id='screen-" + index + "' aria-hidden='true'></div>" +
                 "</div></div>";
         }).join("");
+        openModel(0);
         renderPreviews();
+    }
+
+    // One note type at a time, so that the page stays short.
+    function openModel(index) {
+        state.open = index;
+        state.inspect.models.forEach(function (_model, each) {
+            $("body-" + each).hidden = each !== index;
+            document.querySelector("#model-" + each + " .model-head")
+                .setAttribute("aria-expanded", each === index ? "true" : "false");
+        });
     }
 
     // render turns a raw field into what the card shows; the default is
@@ -456,14 +504,16 @@
 
     function renderPreviews() {
         if (!state.inspect) return;
-        var title = $("pack-title-input").value.trim() || $("pack-title-input").placeholder;
         state.inspect.models.forEach(function (model, index) {
             var fields = state.fields[index];
             var cloze = model.kind === "cloze";
             var complete = fieldsComplete(model, fields);
             $("model-" + index).setAttribute("data-incomplete", complete ? "false" : "true");
             if (complete) $("model-" + index).removeAttribute("data-flagged");
-            $("need-" + index).textContent = complete ? "已选好" :
+            function names(list) {
+                return list.map(function (field) { return model.fields[field] || "字段" + (field + 1); }).join("、");
+            }
+            $("need-" + index).textContent = complete ? names(fields.front) + " / " + names(fields.back) :
                 !fields.front.length && !fields.back.length ? "还没选字段" :
                 !fields.front.length ? "还差正面字段" : "还差背面字段";
             var sides = cloze ? clozeSides(model, fields)
@@ -473,12 +523,10 @@
             var hasBack = fields.back.length > 0;
             var emptyField = "（这个字段在第一条笔记里是空的）";
             $("screen-" + index).innerHTML =
-                "<div class='bar'><span>" + esc(title) + "</span><span>1 / 1</span></div>" +
                 (fields.front.length ? "<div class='front'>" + esc(front || emptyField) + "</div>"
-                    : "<div class='front empty'>选一个正面字段，问题会显示在这里</div>") +
-                "<div class='divider'></div>" +
+                    : "<div class='front empty'>问题会显示在这里</div>") +
                 (hasBack ? "<div class='back'>" + esc(back || emptyField) + "</div>"
-                    : "<div class='back empty'>选一个背面字段，答案会显示在这里</div>");
+                    : "<div class='back empty'>答案会显示在这里</div>");
         });
     }
 
@@ -495,6 +543,7 @@
         if (!input.checked && position >= 0) list.splice(position, 1);
         list.sort(function (a, b) { return a - b; });
         markChanged();
+        setNote("report", "", "");
         renderPreviews();
     }
 
@@ -578,14 +627,14 @@
         $("send").disabled = state.busy;
         $("download").disabled = state.busy;
         if (STANDALONE) $("download").textContent = label || DOWNLOAD_LABEL;
-        else $("send").textContent = label || "转换并发送到 Kindle";
+        else $("send").textContent = label || "发送到 Kindle";
     }
 
     // Resolves to the bundle for the current mapping, converting only when
     // the mapping or title changed since the last conversion.
     function convert() {
         if (!state.bytes || !state.inspect) {
-            return Promise.reject(new Error("先在第 1 步选一个能读取的 .apkg 文件。"));
+            return Promise.reject(new Error("先选一个能读取的 .apkg 文件。"));
         }
         var missing = incompleteModel();
         if (missing) {
@@ -594,7 +643,8 @@
                     $("model-" + index).setAttribute("data-flagged", "");
                 }
             });
-            $("model-" + missing.index).scrollIntoView({ block: "center", behavior: "smooth" });
+            openModel(missing.index);
+            $("model-" + missing.index).scrollIntoView({ block: "center" });
             return Promise.reject(new Error("「" + missing.name + "」还没选好：正面和背面字段每项至少一个。"));
         }
         if (state.bundle && !state.bundleStale) return Promise.resolve(state.bundle);
@@ -626,7 +676,7 @@
 
     function sendBundle(bundle, replace) {
         setBusy("正在发送到 Kindle…");
-        return fetch("/api/packs?name=" + encodeURIComponent(bundle.stem) + (replace ? "&replace=1" : ""), {
+        return callKindle("/api/packs?name=" + encodeURIComponent(bundle.stem) + (replace ? "&replace=1" : ""), {
             method: "POST",
             headers: { "Content-Type": "application/zip" },
             body: bundle.zipBytes,
@@ -660,7 +710,7 @@
                     " 张卡保留了进度，新增 " + result.added + " 张" +
                     (result.removed ? "，移除 " + result.removed + " 张" : "") + "。");
             } else if (result.ok) {
-                setNote("report", "ok", "已发送到 Kindle：《" + result.title + "》，" + conversionSummary() +
+                setNote("report", state.pack.report.skipped_cards ? "info" : "ok", "已发送到 Kindle：《" + result.title + "》，" + conversionSummary() +
                     "。\n在 Kindle 上打开「我的卡包」就能开始学。");
             } else {
                 setNote("report", "err", "Kindle 没收下这个卡包：" + (result.error || "没有说明原因"));
@@ -698,6 +748,19 @@
     // AI settings
     // ------------------------------------------------------------------
 
+    // Remembers a code the Kindle took, and forgets one it refuses. One that was
+    // good before is no typing error: the page was opened anew on the Kindle.
+    function takeCode(response, code, answer) {
+        var refused = response.status === 403 || response.status === 429;
+        if (refused && acceptedCode === code) {
+            answer.error = "Kindle 上重新打开过这个网页，配对码变了。请填屏幕上的新配对码。";
+        }
+        acceptedCode = refused ? null : code;
+        if (refused) anki.code = anki.data = null;
+        $("ai-code-row").hidden = !refused;
+        return answer;
+    }
+
     function onSaveAiSettings() {
         var fields = {
             endpoint: $("ai-endpoint").value.trim(),
@@ -705,7 +768,7 @@
             api_key: $("ai-key").value.trim(),
             system_prompt: $("ai-prompt").value.trim(),
         };
-        var code = $("ai-code").value.trim();
+        var code = acceptedCode || $("ai-code").value.trim();
         if (!/^\d{4}$/.test(code)) {
             setNote("ai-result", "err", "填 Kindle 弹窗里显示的 4 位配对码。");
             $("ai-code").focus();
@@ -717,11 +780,13 @@
         }
         $("ai-save").disabled = true;
         $("ai-save").textContent = "正在保存…";
-        fetch("/api/ai-settings", {
+        callKindle("/api/ai-settings", {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Pairing-Code": code },
             body: JSON.stringify(fields),
-        }).then(function (response) { return response.json(); }).then(function (payload) {
+        }).then(function (response) {
+            return response.json().then(function (answer) { return takeCode(response, code, answer); });
+        }).then(function (payload) {
             if (payload.ok) {
                 var summary = "已保存到 Kindle。";
                 if (payload.endpoint) summary += "\n接口：" + payload.endpoint;
@@ -729,11 +794,12 @@
                 if (payload.key_masked) summary += "\nkey：" + payload.key_masked;
                 setNote("ai-result", "ok", summary);
                 $("ai-key").value = "";
+                prefillAi(true);
             } else {
                 setNote("ai-result", "err", "没保存：" + (payload.error || "Kindle 没有说明原因"));
             }
-        }).catch(function (err) {
-            setNote("ai-result", "err", "没保存：" + errorText(err));
+        }).catch(function () {
+            setNote("ai-result", "err", "没保存：连不上 Kindle。");
         }).then(function () {
             $("ai-save").disabled = false;
             $("ai-save").textContent = "保存到 Kindle";
@@ -752,19 +818,13 @@
 
     // Calls back with the Kindle's answer. Rejects when there is none.
     function askKindle(order) {
-        return fetch("/api/anki", {
+        var code = anki.code;
+        return callKindle("/api/anki", {
             method: "POST",
-            headers: { "Content-Type": "application/json", "X-Pairing-Code": anki.code },
+            headers: { "Content-Type": "application/json", "X-Pairing-Code": code },
             body: JSON.stringify(order),
         }).then(function (response) {
-            return response.json().then(function (answer) {
-                // The page was opened anew on the Kindle, or the code was wrong.
-                if (response.status === 403 || response.status === 429) {
-                    anki.code = null;
-                    anki.data = null;
-                }
-                return answer;
-            });
+            return response.json().then(function (answer) { return takeCode(response, code, answer); });
         });
     }
 
@@ -785,7 +845,7 @@
             return true;
         }).catch(function () {
             anki.waiting = false;
-            setNote("anki-result", "err", "连不上 Kindle。确认 Kindle 亮着、导入网页没有关，再试一次。");
+            setNote("anki-result", "err", "没办成：连不上 Kindle。");
             renderAnki();
             return false;
         });
@@ -796,7 +856,7 @@
         anki.data = data;
         if (job && job.running) {
             anki.job = job.id;
-            setNote("anki-result", "info", (job.text || "Kindle 正在处理…") + "\n做完之前 Kindle 不会自动休眠。要停下，就点一下 Kindle 的屏幕。");
+            setNote("anki-result", "info", (job.text || "Kindle 正在处理…") + "\n做完之前 Kindle 不会自动休眠。要停下，点一下 Kindle 的屏幕。");
             setTimeout(pollAnki, POLL_MS);
         } else if (job && anki.job === job.id) {
             anki.job = null;
@@ -840,7 +900,7 @@
     function deckName(name) { return String(name || "").replace(/::/g, " › "); }
 
     function stateRow(left, right) {
-        return "<li><span>" + esc(left) + "</span><span>" + esc(right) + "</span></li>";
+        return "<li class='row'><span>" + esc(left) + "</span><span>" + esc(right) + "</span></li>";
     }
 
     function renderAnki() {
@@ -856,6 +916,7 @@
         });
         $("anki-back").hidden = !paired;
         var percent = running ? data.job.percent : null;
+        $("anki-hint").hidden = view !== "home" && view !== "gate";
         $("anki-progress").hidden = typeof percent !== "number";
         if (typeof percent === "number") $("anki-progress").value = percent;
         if (view === "home") {
@@ -863,10 +924,10 @@
                 stateRow("连接到", data.way === "anki" ? "Anki（" + data.host + "）" :
                     (data.way === "server" ? data.host : "AnkiWeb") + " · " + data.user) +
                 stateRow("上次同步", data.synced || "还没有同步过") +
-                stateRow("等着交给 Anki 的刷题记录", data.pending ? data.pending + " 条" : data.unsent ? "有，下次同步送出" : "没有") +
+                stateRow("没送出的刷题记录", data.pending ? data.pending + " 条" : data.unsent ? "有，下次同步送出" : "没有") +
                 (data.here || []).map(function (deck) {
                     return stateRow(deckName(deck.name), 
-                        (data.unfinished && deck.cards < deck.total ? deck.cards + " / " + deck.total : deck.cards) + " 张，现在可学 " + deck.today + " 张");
+                        (data.unfinished && deck.cards < deck.total ? deck.cards + " / " + deck.total : deck.cards) + " 张，可学 " + deck.today);
                 }).join("") +
                 (data.unfinished ? stateRow("卡片和图片", "还没取完，点「立即同步」接着取") : "");
         }
@@ -876,7 +937,7 @@
     function renderDecks() {
         $("anki-deck-list").innerHTML = (anki.data.decks || []).map(function (deck) {
             return "<li><label class='check'><input type='checkbox' value='" + esc(deck.id) + "'" +
-                (deck.chosen ? " checked" : "") + "><span class='name'>" + esc(deckName(deck.name)) +
+                (deck.chosen ? " checked" : "") + "><span class='deck'>" + esc(deckName(deck.name)) +
                 "</span><span class='total'>" + esc(deck.total) + " 张</span></label></li>";
         }).join("");
     }
@@ -885,19 +946,21 @@
         var own = $("anki-where-own").checked, mine = $("anki-where-mine").checked;
         $("anki-pair-form").hidden = !mine;
         $("anki-login-form").hidden = mine;
-        $("anki-pair-label").textContent = "那里显示的 6 位配对码" +
-            (anki.data.way === "anki" ? "（只是地址变了，就留空）" : "");
+        $("anki-pair-code").placeholder = anki.data.way === "anki" ? "只是地址变了就不填" : "6 位数";
         $("anki-no-engine").hidden = anki.data.engine;
         $("anki-risk").hidden = own;
-        $("anki-accept-row").hidden = own;
         $("anki-server-row").hidden = !own;
-        $("anki-user-label").textContent = own ? "用户名" : "AnkiWeb 邮箱";
+        $("anki-user-label").textContent = own ? "用户名" : "邮箱";
     }
 
     function openAnki() {
         renderAnki();
-        if (!anki.code) $("anki-code").focus();
-        lookAgain();
+        if (anki.data) return lookAgain();
+        // Accepted on the AI tab already.
+        if (acceptedCode && !anki.waiting) {
+            anki.code = acceptedCode;
+            sendOrder({ action: "state" });
+        } else if (!anki.waiting) $("anki-code").focus();
     }
 
     // Back on this tab: a sync may have been begun or ended on the Kindle.
