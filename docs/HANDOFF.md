@@ -25,7 +25,8 @@ The one current hand-off. Rewrite it in place; history goes to
     Again on that Kindle, then **Sync now**. AnkiWeb took them: in the
     engine's collection they have the server's update number and nothing is
     left to send. All 1,536 cards were fetched again in about 5 minutes (13
-    with the old engine). The owner has not looked at the phone yet.
+    with the old engine). A second, empty Anki on the Mac then downloaded the
+    account and had the three reviews, with their times.
   - First real login to AnkiWeb and first sync 2026-12-24, by the owner: 1,536
     cards and 194 images in 13 minutes, no errors. The engine was at full CPU,
     1 to 2 minutes for each 200 cards.
