@@ -63,6 +63,7 @@ There are six parts. The first three share one contract, the **pack format** (`d
 
 3. **KOReader plugin (`plugin/kindleanki.koplugin/`, Lua, AGPL).**
    - `main.lua` holds the menu (Tools → Kindle Anki), the review UI for both card families, the imports (USB, `:8766` pull, browser page), and AI settings.
+   - `screens.lua` draws the plugin's own full-screen pages, `Card` and `Page` (library, a pack's decks, the end of a round). `main.lua` says what is on them; lists for choosing and small windows are still KOReader's own.
    - `store.lua` handles pack and progress persistence under `/mnt/us/kindle-anki/{packs,ai}`, and dual-reads legacy `/mnt/us/folo-anki/`.
    - `schedule.lua` is our own FSRS-6 with Anki's default weights, in whole days. Again repeats at the end of the round, and is due after 10 min in a later one. The formulas are in `fsrs.lua`, shared with synced decks. `run_schedule.lua` compares it with answers recorded from Anki.
    - `ai.lua` makes a direct POST to `/v1/chat/completions` with bounded history, and sends card images as base64.

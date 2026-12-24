@@ -148,21 +148,27 @@ Language / 语言**.
 
 ## 4. Study and optional AI
 
-**Open packs** lists your packs with what is left to study today. Tap one to
-see today's plan (reviews and new cards) and **Start studying**; missed,
-starred, and browse-all are one tap away with their counts. A pack with a
-single deck opens that deck directly.
+**Open packs** starts with how many cards are left today. Below are the decks
+synced from Anki and the packs you imported, with today's cards on the right. A
+tap on a synced deck starts it. A tap on a pack shows today's plan and **Start
+studying**; missed, starred and browse-all are there too, with their counts.
 
-On a card, **Show back** reveals the answer under the question, or above it when
-the question is so long that it would push the answer off the screen. For a
-multiple-choice card, tap the letter of your option. The four
-ratings sit in one row with the next interval on each. A card rated Again
-comes back at the end of the same round, until you know it. At the end of
-a round you see how you rated the cards and can retry the missed ones.
-**Undo rating**, on the next card or at the end of the round, returns to the
-previous answer so you can rate it again, back to the start of the round.
-**Exit deck** and the ✕ at the top right both lead back to the deck; your
-progress is saved.
+- Question and answer, cloze: **Show back** reveals the answer under the
+  question, or above it when the question is so long that it would push the
+  answer off the screen.
+- Multiple choice: tap the option. If several apply, tap them all, then **Check
+  my choices**. The answer says **Correct** or **Not quite**, and marks the right
+  option and yours. When a question does not fit on the screen, the letters are
+  at the bottom and the text scrolls.
+- The four ratings show when the card returns. **Again** is black after a wrong
+  choice, **Good** after a right one: a suggestion, any of them works.
+- A card rated Again comes back at the end of the same round, until you know it.
+- **Undo rating** returns to the previous answer so you can rate it again, back
+  to the start of the round.
+
+At the end of a round you see how you rated the cards. Go on with the next deck,
+send the ratings to Anki, or go back to the list. The ✕ at the top right stops
+at any time; your progress is saved. For decks from your own Anki, see section 5.
 
 Imported packs are scheduled with FSRS, the algorithm of today's Anki, with
 its default settings and a goal of remembering 90%. A new card rated Good
@@ -237,7 +243,7 @@ connect again**, enter the new address, and leave the code empty.
 
 **Every day**
 
-- Synced decks are listed under **Open packs** as "Anki · name". The first sync
+- Synced decks are listed under **Open packs**, below "From Anki". The first sync
   brings every card of the decks you chose, later ones only what changed. If you
   stop while cards are coming in, the next sync goes on from there. The Kindle
   and the page show how far it is and about how long it still takes. The Kindle
@@ -251,8 +257,8 @@ connect again**, enter the new address, and leave the code empty.
 - Through the phone app it is less: today's cards and those of the next two
   days, at most 500 per deck, because AnkiDroid does not tell other apps a
   card's state. Sync daily there.
-- **Sync with Anki → Sync now** hands the reviews back and gets fresh cards.
-  Anki must be open. You can cancel a sync; no review is lost, and none is
+- **Sync**, to the right of "From Anki", hands the reviews back and gets fresh
+  cards. Anki must be open. You can cancel a sync; no review is lost, and none is
   counted twice.
 - The buttons show when a card returns. A card you miss comes back at the end
   of the round. If it is the last one, the round ends and you can look at it

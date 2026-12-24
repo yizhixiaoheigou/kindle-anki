@@ -11,12 +11,12 @@
 它是 [KOReader](https://github.com/koreader/koreader)（越狱 Kindle 上的开源阅读系统）的一个插件。
 
 <p align="center">
-  <img src="screenshots/zh-choice.png" width="32%" alt="Kindle 上的一道单选题，下方是 A、B、C、D 四个按钮">
-  <img src="screenshots/zh-choice-answer.png" width="32%" alt="答对后显示正确答案和解析，四个评分按钮标着下次出现的时间">
-  <img src="screenshots/zh-library.png" width="32%" alt="牌组列表，右侧是今天待学的张数">
+  <img src="screenshots/zh-choice.png" width="32%" alt="Kindle 上的一道单选题，直接点 A 到 D 中的一个选项作答">
+  <img src="screenshots/zh-choice-answer.png" width="32%" alt="答错后标出正确选项和自己选的，下面是解析，四个评分按钮标着下次出现的时间">
+  <img src="screenshots/zh-library.png" width="32%" alt="牌组列表：今天还有 84 张，右侧是每个牌组今天的张数">
 </p>
 
-- **刷题像做卷子。** 带选项的卡变成选择题，点字母就判对错，下面接着看解析。简答、填空和图片也能刷。
+- **刷题像做卷子。** 带选项的卡变成选择题，点选项就判对错，下面接着看解析。简答、填空和图片也能刷。
 - **和你的 Anki 是同一份进度。** 牌组整个取到 Kindle，离线多久都行，排期用你 Anki 里的算法（FSRS 或 SM-2）。
   再同步时成绩逐条记进 Anki。
 - **不用同步也能用。** 手里只有 `.apkg` 文件，用手机扫码就能发到 Kindle，同样按 FSRS 排期。

@@ -286,3 +286,6 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   web page. Most have a project already. What sets this one apart is studying for
   exams in peace: choice cards with explanations, offline, on e-ink, with the
   results back in Anki. A web page to study in was considered and dropped.
+- The owner asked for study screens that look designed. From a drawing of before and
+  after they chose full-screen pages where the options themselves are tapped
+  (`c0d6c9f`).

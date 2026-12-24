@@ -13,13 +13,13 @@ It is a plugin for [KOReader](https://github.com/koreader/koreader), the open-so
 reading system for jailbroken Kindles.
 
 <p align="center">
-  <img src="screenshots/en-choice.png" width="32%" alt="A single-choice question on the Kindle, with buttons A, B, C and D below">
-  <img src="screenshots/en-choice-answer.png" width="32%" alt="The right answer with its explanation; four rating buttons show when the card comes back">
-  <img src="screenshots/en-library.png" width="32%" alt="The list of decks, with the number of cards for today on the right">
+  <img src="screenshots/en-choice.png" width="32%" alt="A single-choice question on the Kindle: tap one of the options A to D">
+  <img src="screenshots/en-choice-answer.png" width="32%" alt="After a wrong choice: the right option and the reader's are marked, the explanation follows, and four rating buttons show when the card comes back">
+  <img src="screenshots/en-library.png" width="32%" alt="The list of decks: 84 cards left today, with each deck's number on the right">
 </p>
 
-- **Exam questions work like an exam.** Cards with options become multiple choice: tap a
-  letter, see if it was right, and read the explanation below. Question-and-answer, cloze and
+- **Exam questions work like an exam.** Cards with options become multiple choice: tap an
+  option, see if it was right, and read the explanation below. Question-and-answer, cloze and
   image cards work too.
 - **The same progress as your Anki.** Whole decks come to the Kindle, for as long offline as
   you like, scheduled with the algorithm your Anki uses (FSRS or SM-2). The next sync enters

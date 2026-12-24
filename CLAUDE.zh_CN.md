@@ -63,6 +63,7 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
 
 3. **KOReader 插件（`plugin/kindleanki.koplugin/`，Lua，AGPL）。**
    - `main.lua`：菜单（工具 → Kindle Anki）、两类卡片的复习界面、三种导入方式（USB、从 `:8766` 拉取、浏览器页面）和 AI 设置。
+   - `screens.lua`：画插件自己的全屏页面，`Card` 是卡片，`Page` 是牌组列表、卡包里的牌组和一轮结束。上面放什么由 `main.lua` 决定；供选择的长列表和小窗口仍用 KOReader 自带的。
    - `store.lua`：包和学习进度存放在 `/mnt/us/kindle-anki/{packs,ai}`，同时兼容读取旧的 `/mnt/us/folo-anki/`。
    - `schedule.lua`：自己写的 FSRS-6，用 Anki 的默认参数，按整天计算。Again 在本轮末尾再出一次，换一轮则 10 分钟后到期。公式在 `fsrs.lua`，和同步来的牌组共用。`run_schedule.lua` 拿从 Anki 录下的作答结果对照。
    - `ai.lua`：直接 POST 到 `/v1/chat/completions`，历史条数有上限，卡片图片以 base64 发送。

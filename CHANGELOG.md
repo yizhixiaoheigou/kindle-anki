@@ -54,7 +54,7 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - On a card: change the text size, or **Never show this card again** (for
   synced decks, Anki suspends it).
 - A missed card that is the last of the round no longer comes back at once, and
-  leaving it out no longer ends in "Today's goal reached".
+  leaving it out no longer counts as all done.
 - Typing `m2` counts as `m²`.
 - A typed `a+b/c` is no longer taken for `(a + b)/c`.
 - An ordinary note with cloze markup in it is shown as in Anki, no longer skipped.
@@ -84,6 +84,14 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 
 ### Screens and speed
 
+- The study screens on the Kindle are new, and use the whole screen:
+  - Tap the option itself. The answer says **Correct** or **Not quite** in large
+    type, marks the right option and yours, and makes the likely rating black.
+  - The deck list starts with how many cards are left today. A tap on a synced
+    deck starts it.
+  - The end of a round shows how you rated the cards and goes on with the next
+    deck, or sends the ratings to Anki.
+  - Latin letters and digits in a card have a font that goes with the Chinese one.
 - Screens and wording on the Kindle:
   - **Study more** goes on with cards you have not learned; it used to start
     with the ones you had just finished.
@@ -92,7 +100,7 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   - The daily number is asked for as what it is: new cards, with reviews on top.
   - Single choice has no tick boxes. Ticking options no longer redraws the card
     or jumps back to the top of a long question. The answer marks the right ones.
-  - "Today's goal reached" appears only when it is.
+  - "All done" appears only when it is.
   - The keyboard no longer covers **Save** in the AI settings (the system prompt
     is set on the browser page).
 - Cards you have not touched are no longer written to the settings file, and
