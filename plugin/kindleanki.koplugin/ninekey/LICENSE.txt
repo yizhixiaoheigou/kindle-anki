@@ -1,6 +1,8 @@
 words.txt is made from Rime's pinyin-simp dictionary
 (https://github.com/rime/rime-pinyin-simp), Gong Chen <chen.sst@gmail.com>,
-which is derived from the Android Pinyin IME of the Android Open Source Project.
+commit 0c6861ef7420ee780270ca6d993d18d4101049d0, which is derived from the
+Android Pinyin IME, Copyright (c) 2009, The Android Open Source Project
+(https://android.googlesource.com/platform/packages/inputmethods/PinyinIME/).
 Both are under the Apache License 2.0, below. Changed for Kindle Anki: sorted by
 the digits of a nine-key keyboard, with the most frequent longer words listed
 for short beginnings (packaging/build_ninekey_words.py).
