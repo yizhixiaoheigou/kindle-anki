@@ -43,7 +43,7 @@ It is a plugin for [KOReader](https://github.com/koreader/koreader), the open-so
 - **The same progress as your Anki.** Whole decks come to the Kindle for as long offline as you like, scheduled with the algorithm your Anki uses (**FSRS** or **SM-2**). The next sync enters every review in Anki by date.
 - **Sync is not required.** With only an `.apkg` file (including Anki's default new export format), scan a QR code with your phone and send it straight to the Kindle. Imported packs are scheduled with FSRS as well, and updating a pack keeps existing progress.
 - **Your phone does the typing.** Import packs, map front/back fields with a live e-ink preview, pick synced decks and paste keys from a phone or computer browser on your home Wi-Fi.
-- **Stuck without your phone? Ask AI right on the card** *(optional)* — when a card or explanation doesn't click, tap **AI explain** on the Kindle to ask multi-turn follow-up questions about that exact card (text, answer and images attached automatically, no re-typing). Uses your own OpenAI-compatible endpoint and key; keys stay in Kindle plugin settings and are never written into packs.
+- **Stuck without your phone? Ask AI right on the card** *(optional)* — when a card or explanation doesn't click, tap **AI explain** on the Kindle for an instant explanation or multi-turn follow-up questions about that exact card (text, answer and images attached automatically, no re-typing). Choose from DeepSeek, Qwen, OpenAI, Claude and other compatible services with your own key; keys stay in Kindle plugin settings and are never written into packs.
 
 ## What you need
 
@@ -58,6 +58,8 @@ The UI ships in **English** and **Simplified Chinese**, following your KOReader 
 1. Download `kindleanki.koplugin-v<version>.zip` from [Releases](https://github.com/yizhixiaoheigou/kindle-anki/releases) and unzip it.
 2. Connect the Kindle over USB and copy the `kindleanki.koplugin` folder into `koreader/plugins/` on the Kindle.
 3. Eject the Kindle, then **exit KOReader completely and open it again**. Find it under **Tools → Kindle Anki**.
+
+From then on no computer is needed: **Tools → Kindle Anki → Update** on the Kindle.
 
 > [!TIP]
 > **Rather not install it by hand?** Connect your Kindle via USB and send [docs/SETUP_WITH_AI.md](docs/SETUP_WITH_AI.md) to any AI assistant (Claude, ChatGPT, DeepSeek, etc.) with:
@@ -122,7 +124,8 @@ Progress on imported packs stays on the Kindle and does not go back to Anki. To 
 
 - **Card limits:** Audio, image occlusion and script-heavy cards cannot be displayed; study those in Anki. Math formulas are converted to readable characters with sub-/superscripts; tables are shown as plain text.
 - **Privacy & local network:** This project runs **no servers**. Cards stay strictly inside your home network (aside from Anki's own sync with AnkiWeb). Local browser and LAN sync traffic are unencrypted HTTP — use them on home Wi-Fi only, never on public Wi-Fi. See [SECURITY.md](SECURITY.md) for ports and key storage.
-- **Optional AI explain:** Tapping **AI explain** sends that card's text and images directly to the endpoint you configured (DeepSeek is pre-filled as a placeholder; bring your own key).
+- **In-plugin updates:** Checking for updates goes online only when you ask for it, fetches signed files and sends nothing.
+- **Optional AI explain:** Tapping **AI explain** sends that card's text and images directly to the service you chose (DeepSeek, Qwen, OpenAI, Claude and others, or any compatible endpoint); bring your own key.
 
 ## Documentation
 

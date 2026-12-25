@@ -86,6 +86,37 @@ packaging\build_windows.bat
 
 脚本最后列出的是这一次写出的文件。以前留下的同版本程序包或安卓应用会先删掉，不会再混进来。
 
+## 签名：在 Kindle 上更新
+
+装好的插件只接受发布密钥签过名的文件。密钥只做一次，放在仓库外面：
+
+```bash
+python3 packaging/sign_release.py new-key <仓库外的文件>
+```
+
+私钥写进这个文件，公钥写进 `plugin/kindleanki.koplugin/updatekey.lua` 并提交。**私钥要在两个安全的地方各存一份。**
+丢了它，已经装好的插件再也不能在线更新，所有人都得重新手动装；被人偷走，对方就能给所有人装任何东西。
+
+每次发布：
+
+1. 在 `_meta.lua` 里改版本号，在 `packaging/update-notes.json` 里用中英文写好这一版有什么新东西；两边版本对不上，
+   脚本会停下。顺便确认 `sign_release.py` 里的加速节点还能用。
+2. `KINDLE_ANKI_RELEASE_KEY=<文件> ./packaging/make_release_zips.sh <版本>`：给 zip 签名（里面多一个 `release.json`），
+   并写出 `update.json`。
+3. 把 `dist/release/` 里的全部文件（包括 `update.json`）传到 GitHub 的 Release，标签是 `v<版本>`，设为最新版。
+4. 把同样的文件放进官网的 `/download/`，见下。
+
+## 官网
+
+官网不在这个仓库里做。装好的插件会去 `https://kindle-anki.craftworklab.com/download/` 找新版（`updater.lua` 里的
+`Updater.SITE`），所以官网要在那里原样提供这些文件，文件名不能改：
+
+- `update.json`，不要缓存（`Cache-Control: no-cache`）；
+- `kindleanki.koplugin-v<版本>.zip`；
+- `kindle-anki-engine-v<版本>.zip`，这一版有才放。
+
+先传 zip 再传 `update.json`，或者一起传。文件不存在时要返回 404，不能返回一个网页。没有官网时，更新从 GitHub 取。
+
 ## NAS 用的容器镜像
 
 `anki-server/compose.yaml` 里写的是 `ghcr.io/yizhixiaoheigou/kindle-anki-server`。镜像发布之前，Compose 会在 NAS

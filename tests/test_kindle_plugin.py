@@ -46,7 +46,7 @@ class KindlePluginContractTests(unittest.TestCase):
 
     def test_ai_is_direct_text_post_with_bounded_history(self) -> None:
         ai = self.read("ai.lua")
-        for token in ("socket.http", "ssl.https", 'method = "POST"', "stream = false", "MAX_HISTORY_MESSAGES", "chat/completions"):
+        for token in ("socket.http", "ssl.https", 'method = "POST"', "MAX_HISTORY_MESSAGES", "/chat/completions", "/messages"):
             self.assertIn(token, ai)
         self.assertIn("dismissableRunInSubprocess", self.read("main.lua"))
         self.assertNotIn('text = _("Asking AI…"), timeout = 0', self.read("main.lua"))
@@ -60,7 +60,9 @@ class KindlePluginContractTests(unittest.TestCase):
         for token in ("strip_thinking", "SKIP_CONTENT_TYPES", "choice.text", "payload.response", "kindle_safe_text", "[图标]", "card_context(card, true)"):
             self.assertIn(token, ai)
         self.assertIn("never put it in the visible answer", ai)
-        self.assertIn("max_tokens = 4096", ai)
+        # Newer models refuse a request over these.
+        self.assertNotIn("temperature =", ai)
+        self.assertIn("MAX_ANSWER_TOKENS = 16000", ai)
         # Formal product: fixed card-context prefix before history for caching.
         self.assertIn("Formal order for prompt-prefix caching", ai)
         self.assertIn('content = trim(question)', ai)
@@ -388,10 +390,11 @@ class BrowserImportContractTests(unittest.TestCase):
         self.assertIn('request.path == "/api/ai-settings"', self.webserver)
         self.assertIn("ai_code", self.webserver)
         self.assertIn("pairing code mismatch", self.webserver)
-        self.assertIn("on_web_ai_settings", self.main)
+        self.assertIn("AiSettings.from_page", self.main)
+        self.assertIn('request.path == "/api/ai-models"', self.webserver)
         self.assertIn("generate_pairing_code", self.main)
         self.assertIn("Pairing code (for AI settings and Anki sync): %s", self.main)
-        self.assertIn("AI endpoint must be an http:// or https:// URL", self.main)
+        self.assertIn("AI endpoint must be an http:// or https:// URL", (PLUGIN / "aisettings.lua").read_text(encoding="utf-8"))
         self.assertIn("配对码（网页里设置 AI、管理 Anki 同步用）：%s", self.i18n)
         app = (PLUGIN / "web" / "app.js").read_text(encoding="utf-8")
         self.assertEqual(app.count('"X-Pairing-Code": code'), 2)

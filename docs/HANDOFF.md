@@ -12,8 +12,10 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-24.
 | | State |
 |---|---|
 | GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under "Unreleased" in the changelog is missing there, all of Anki sync included |
-| Gitea `main` (`origin`, private hub) | `4aa0b9d`: all work since 0.2.0 with the new study screens, merged with the owner's OK |
+| Gitea `main` (`origin`, private hub) | `04cd958`: all work since 0.2.0 with the new study screens and updates on the Kindle, merged with the owner's OK |
 | The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `4aa0b9d`; the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
+| AI setup with services, Get models and the Anthropic format; "AI explain" offers an explanation at one tap or an own question | on the local branch `kindle-next`, not merged |
+| Updates on the Kindle | built and merged, not on the owner's Kindle yet. Somebody else makes the website, at the owner's wish; what the plugin needs from it is in `packaging/README.md`. There is no release key yet, the website is not online, and no release has an `update.json`, so *Check for updates* finds nothing |
 | The owner's Mac, Windows PC, NAS | no add-on installed; the NAS has a stopped trial container with an older add-on and no data |
 | ESP32 firmware | put aside by the owner on 2026-12-24, on the local branch `esp32-firmware` only; its own hand-off is there |
 
@@ -38,6 +40,9 @@ Also not checked:
 - a whole round on the new study screens on a real Kindle: the deck lists, cards and
   answers were opened there, nothing was rated. The end of a round, undo and the
   five-way button ran only on KOReader's Linux builds (v2026.07.1, v2024.11);
+- updates on a real Kindle or on KOReader before v2026.07; the whole way ran on
+  KOReader's Linux build with a made-up release, and downloads over HTTPS from
+  GitHub and three mirrors with somebody else's public file;
 - sync screens on KOReader before v2026.07;
 - the browser page's Anki tab on the owner's Kindle, by hand;
 - Anki 25.07.5 to 25.09, which have no library on PyPI.
@@ -52,8 +57,10 @@ yet: prepare the next release first.
 
 1. **Release.** README already describes the next release and its files, so it goes
    to GitHub together with them, not before; GitHub's one-line description needs
-   sync in it too. Raise the plugin's version; build the engine and
-   `make_release_zips.sh`. Create the Android signing key and keep it in two
+   sync in it too. Make the key that signs updates (`packaging/README.md`), before
+   the first version that can update itself goes out. Raise the plugin's version;
+   build the engine and `make_release_zips.sh`. Have the signed files put
+   into the website's `/download/` (`packaging/README.md`). Create the Android signing key and keep it in two
    places outside the repository: every later version needs the same key. Publish
    the container image (`packaging/README.md`), then drop `--build` from
    ANKI_ON_NAS. Upload the add-on to AnkiWeb with `anki-addon/README.md` as its
@@ -102,15 +109,15 @@ those people).
   without lowered digits; `{{edit:cloze:…}}` not seen as a cloze field; a
   `<style>`/`<script>` field dropped whole as "empty"; notes of the Image Occlusion
   Enhanced add-on not detected; new cards in the order of their id, not Anki's.
-- Plugin: `DELETE /api/packs` needs no pairing code; an endpoint-only AI settings
-  save keeps the old key; HTTPS certificates of AI servers are not verified
+- Plugin: `DELETE /api/packs` needs no pairing code; HTTPS certificates of AI servers are not verified
   (needs a CA bundle).
 - Screens the owner left out: the library's subtitle does not name sync, and Sync
   now sits among the decks; the number of new cards is typed on a letter
   keyboard; deleting a pack on the Kindle does not say it is final.
 - Tested only in harnesses: zip import through `ffi/archiver` and busybox `unzip`.
-- `deepseek-flash`, the owner's choice as default model, was not checked against
-  DeepSeek's list.
+- AI services: the addresses and the refusal of a wrong key were checked against the
+  real ones (Gemini could not be reached), answers only against a pretended service.
+  GLM and Doubao may have no list of models; then the name is typed.
 - The Tk app is in Chinese only, and so are the few words the converters put into
   cards: （图片缺失） for a missing image, （图2） for an option's image.
 - Nothing uses `screenshots/kindle-*.jpg`, `web-*.jpg` and `converter-*.jpg` any

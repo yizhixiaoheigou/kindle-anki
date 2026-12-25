@@ -25,6 +25,31 @@ official plugin.
 Packs already under `/mnt/us/folo-anki/` still list. New imports go to
 `/mnt/us/kindle-anki/packs/`. See [MIGRATION.md](MIGRATION.md).
 
+### Update
+
+**Tools → Kindle Anki → Update → Check for updates**. It goes online only when you
+tap it. If there is a new version you see what changed, and it is downloaded and
+installed after your yes; then KOReader restarts. Cards, progress and settings
+stay. The sync engine for the Kindle itself is updated along with it, if you have it.
+
+- **Update from**: automatic by default. First our website
+  `kindle-anki.craftworklab.com`, then GitHub through the fastest mirror that
+  answers, then GitHub itself. You can also settle on one of them.
+- **If the Kindle cannot get there**: download `kindleanki.koplugin-v<version>.zip`
+  on a phone or computer, leave it zipped, choose it in the
+  [import page](#easiest-convert-in-a-phonecomputer-browser-no-converter-needed),
+  and tap **Install** on the Kindle. Or copy it to the Kindle over USB and use
+  **A plugin file already on this Kindle** under Update. Safari on a Mac may unzip
+  it by itself; use another browser there.
+- **Switch back to the previous version** is the last item. Should a new version not
+  even show its menu, connect the Kindle over USB, delete `kindleanki.koplugin` in
+  `koreader/plugins/`, and rename the hidden folder
+  `.kindleanki.koplugin.previous` to `kindleanki.koplugin`.
+
+Every release is signed. A file somebody has changed does not install, wherever it
+comes from. Version 0.2.0 and older cannot do this: install a new one by hand once,
+as above.
+
 ## 2. Convert on a computer without Wi-Fi
 
 With the Kindle on the same Wi-Fi, skip this section: open the Kindle's
@@ -96,9 +121,9 @@ The **Packs** tab lists what is already on the Kindle. **Delete** asks once more
 progress and AI chats — the same as the plugin's own Manage packs. The
 **AI** tab saves AI settings onto the Kindle (see below).
 
-The page also has an **AI** tab: paste your endpoint, model, and API key plus
+The page also has an **AI** tab: choose the service, paste its API key and
 the 4-digit pairing code shown in the same Kindle dialog (not asked again if
-the Anki tab has it), and
+the Anki tab has it), and choose one of its models;
 they are saved straight into the Kindle's plugin settings — no typing the
 long key on the Kindle keyboard. The page can write the key but can never
 read it back. After 5 wrong pairing codes the page stops accepting AI
@@ -197,19 +222,28 @@ fields are ignored. **Tools → Kindle Anki → AI settings** offers three ways
 to set it up, matching the three ways to import packs:
 
 - **Phone or computer browser (recommended)**: the Kindle shows a QR code
-  that opens the page's **AI** tab, plus a 4-digit pairing code. Fill in
-  endpoint, model, and API key there, enter the code, and save. The page can
-  write the key but never read it back. On a Kindle without AI settings the
-  page fills in DeepSeek (`https://api.deepseek.com`, model `deepseek-flash`)
-  so only the key is left to paste; change both for another provider. Once
-  AI is set up, empty fields keep what the Kindle already has.
+  that opens the page's **AI** tab, plus a 4-digit pairing code. Choose the
+  service, enter its API key and the code, tap **Get models**, choose one, and
+  save. In a long list, type part of a name under **Model**. The page can
+  write the key but never read it back. Once AI is set up, empty fields keep
+  what the Kindle already has; another service needs its own key.
 - **Computer converter over Wi-Fi** (the Python converter run from source):
   paste your config into the converter's **AI settings**, then enter the computer's IP and the converter's pairing
   code on the Kindle. After 5 wrong codes the converter stops handing out the
   settings; click **Save** in its AI settings again for a new code.
-- **Type it on the Kindle**.
+- **Type it on the Kindle**: choose the service, enter the key, and tap **Get
+  models** there, too.
 
-Tapping **AI explain** before AI is set up offers to open these choices.
+The list has DeepSeek, Qwen, Kimi, GLM, Doubao, MiniMax, Hunyuan, SiliconFlow,
+OpenAI, Claude, Gemini and OpenRouter, with their addresses. For another
+service or a relay, choose **Other (OpenAI format)** or **Other (Anthropic
+format)** and enter its address. That is also the way for the international
+sites of Qwen, Kimi, GLM and MiniMax: the listed ones are the Chinese sites.
+If a service gives no list of models, type the name from its website.
+
+**AI explain** below a card offers two things: an explanation of the card at
+one tap, or a question you type. You can ask on afterwards; each card keeps
+its chat. Before AI is set up, it offers to do that first.
 Requests POST the card text and images (base64) to the endpoint; plain
 `http://` sends the key unencrypted.
 

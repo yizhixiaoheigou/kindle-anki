@@ -14,6 +14,13 @@
   are saved again, which issues a new code. **Remember on this computer**
   stores the settings, key included, in plain text at
   `~/.kindle-anki/ai-settings.json`, readable by your user only (0600).
+- **Updates** install code, so only files signed with the release key are taken,
+  whichever way they come: our website, GitHub, a GitHub mirror run by strangers, a
+  file on the Kindle, or `POST /api/update` on `:8767`, which anyone on the LAN can
+  call. The reader confirms each on the Kindle. Checking for updates happens only
+  when asked, and requests nothing but the files. KOReader does not verify HTTPS
+  certificates; the signature stands in for that. Someone in between can still hide
+  that a new version is out.
 - The Kindle-side browser-import page binds `0.0.0.0:8767` with no
   authentication. Same home-Wi-Fi rule; anyone on that LAN can upload a pack
   onto the Kindle or read its pack list. It rejects raw `.apkg` uploads —
@@ -25,7 +32,9 @@
   `POST /api/ai-settings` require the 4-digit pairing code shown on the
   Kindle screen, sent as `application/json` (so other websites cannot
   submit it cross-site); after 5 wrong codes the endpoint locks until the
-  page is stopped and reopened with a new code. Writes are write-only: the page can replace the profile but can
+  page is stopped and reopened with a new code. `POST /api/ai-models` (the list of
+  models) needs the code, too. A stored key is only ever sent to the service it was
+  entered for: another address needs a key of its own. Writes are write-only: the page can replace the profile but can
   never read the stored key, progress, or settings back. The page's Anki tab
   (`POST /api/anki`) needs the same code for everything, also for looking, and
   shares the 5 tries. With the code one can see the account name and deck names,

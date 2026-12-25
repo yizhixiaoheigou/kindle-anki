@@ -1,0 +1,15 @@
+{
+  "version": "0.3.0",
+  "zh": [
+    "可以和 Anki 同步：Kindle 上的评分会回到 Anki",
+    "刷题的画面重新做过，直接点选项作答",
+    "支持上下标、加粗和公式",
+    "以后可以在 Kindle 上直接更新"
+  ],
+  "en": [
+    "Syncs with Anki: ratings on the Kindle go back to it",
+    "New study screens: tap an option to answer",
+    "Raised and lowered text, bold, and formulas",
+    "From now on, updates install on the Kindle itself"
+  ]
+}

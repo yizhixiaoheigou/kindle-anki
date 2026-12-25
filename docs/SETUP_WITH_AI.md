@@ -171,8 +171,8 @@ the device and let the user pick it via **Import packs → A file already on thi
 4. The first open of a pack asks for the daily new-card count (1–999, default 20).
 5. Optional AI: on the Kindle choose **Tools → Kindle Anki → AI settings →
    Phone or computer browser (recommended)**. Scan the QR code with the phone,
-   fill in endpoint, model, and API key on the page's **AI** tab, and enter
-   the 4-digit pairing code shown on the Kindle. Both devices must be on the
+   choose the service on the page's **AI** tab, enter its API key and the
+   4-digit pairing code shown on the Kindle, tap **Get models** and choose one. Both devices must be on the
    same Wi-Fi. (The computer converter's **AI settings** plus **Computer
    converter over Wi-Fi** on the Kindle also works.)
 

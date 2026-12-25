@@ -41,7 +41,7 @@
       feat3_body: "把手机放远了，遇到真没看懂的题怎么办？不用再把手机拿回来查资料、顺手刷走半小时。直接点屏幕底部的「AI 解析」，插件会把当前题目的题干、选项、答案和图片一并带给 AI，让你在墨水屏上直接围绕这道题多轮追问。",
       feat3_p1: "自动带入整道题的文字与图片，不用手动抄题，直接问哪一步没懂就行",
       feat3_p2: "支持连续追问，对话按卡片保存在 Kindle 上，下次复习到同一张还能接着看",
-      feat3_p3: "可选接入你自己的接口和密钥（支持 DeepSeek 等兼容接口），扫码填一次、只存本机、不进卡包",
+      feat3_p3: "可选 DeepSeek、通义千问、OpenAI、Claude 等常见服务商或任意兼容接口，扫码选模型填一次密钥、只存本机、不进卡包",
       ai_showcase: {
         title: "AI 解析",
         subtitle: "已自动附带当前题目与答案",
@@ -357,7 +357,7 @@
       feat3_body: "Putting your phone in another room shouldn't leave you stranded on a confusing card. Tap AI explain at the bottom of any card: the plugin sends that card's text, answer and images automatically, so you can ask targeted follow-up questions right on e-ink without picking up your phone.",
       feat3_p1: "Full card context (including images) is attached automatically — just ask what confused you",
       feat3_p2: "Supports multi-turn follow-up chats, saved per card on the Kindle for future reviews",
-      feat3_p3: "Optional, with your own OpenAI-compatible endpoint & key — pasted once via phone QR, stored only on the Kindle",
+      feat3_p3: "Optional, with DeepSeek, Qwen, OpenAI, Claude or any compatible service — pick a model once via phone QR, key stored only on the Kindle",
       ai_showcase: {
         title: "AI explain",
         subtitle: "Card text & answer attached",

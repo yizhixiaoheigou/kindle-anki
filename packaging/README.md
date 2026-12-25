@@ -94,6 +94,44 @@ Writes into `dist/release/`:
 The script ends with a list of the files this run wrote. An engine or app of
 the same version from an earlier run is removed, not listed again.
 
+## Signing: updates on the Kindle
+
+Installed plugins take only what the release key has signed. Make it once, outside
+the repository:
+
+```bash
+python3 packaging/sign_release.py new-key <file outside the repository>
+```
+
+It writes the private key to that file and the public half into
+`plugin/kindleanki.koplugin/updatekey.lua`, which is committed. **Keep the private
+key in two safe places.** If it is lost, no installed plugin can be updated again
+and everyone has to install by hand; whoever steals it can install anything.
+
+For each release:
+
+1. Set the version in `_meta.lua` and write what is new, in both languages, in
+   `packaging/update-notes.json`. The script stops if they do not agree. Check that
+   the mirrors in `sign_release.py` still work.
+2. `KINDLE_ANKI_RELEASE_KEY=<file> ./packaging/make_release_zips.sh <version>` signs the
+   zips (`release.json` inside) and writes `update.json`.
+3. Upload everything in `dist/release/`, `update.json` too, to a GitHub release with
+   the tag `v<version>`, marked as the latest.
+4. Put the same files into the website's `/download/`, below.
+
+## Website
+
+The website is made outside this repository. Installed plugins look for updates at
+`https://kindle-anki.craftworklab.com/download/` (`Updater.SITE` in `updater.lua`), so
+it has to serve there, unchanged and under the same names:
+
+- `update.json`, without caching (`Cache-Control: no-cache`);
+- `kindleanki.koplugin-v<version>.zip`;
+- `kindle-anki-engine-v<version>.zip`, when the release has one.
+
+Upload the zips before `update.json`, or all at once. A missing file must answer
+404, not with a page. Without the website, updates come from GitHub.
+
 ## Container image for a NAS
 
 `anki-server/compose.yaml` names `ghcr.io/yizhixiaoheigou/kindle-anki-server`.

@@ -125,25 +125,6 @@
     // Tabs
     // ------------------------------------------------------------------
 
-    // Suggested provider, filled in while the Kindle has no AI settings yet.
-    // The plugin's own AI dialog uses the same pair (main.lua).
-    var AI_DEFAULTS = { endpoint: "https://api.deepseek.com", model: "deepseek-flash" };
-
-    // A fresh Kindle gets the defaults so only the key is left to paste.
-    // One that is already set up keeps its own: empty fields are not sent,
-    // so a key change never overwrites the endpoint or model.
-    function prefillAi(configured) {
-        if (configured) {
-            $("ai-endpoint").placeholder = T("保持不变");
-            $("ai-model").placeholder = $("ai-key").placeholder = $("ai-prompt").placeholder = T("保持不变");
-            $("ai-state").textContent = T("这台 Kindle 已经设置过 AI。只填要改的项，其他留空。");
-            return;
-        }
-        if (!$("ai-endpoint").value) $("ai-endpoint").value = AI_DEFAULTS.endpoint;
-        if (!$("ai-model").value) $("ai-model").value = AI_DEFAULTS.model;
-        $("ai-state").textContent = T("接口和模型已按 DeepSeek 填好，再填 API key 就行。用别家就改这两项。");
-    }
-
     var TABS = ["import", "packs", "anki", "ai"];
     function showTab(name) {
         TABS.forEach(function (tab) {
@@ -184,6 +165,7 @@
     function initStandalone() {
         setStatus("ok", T("只在本机转换，不上传"));
         $("tabs").hidden = true;
+        $("file").accept = ".apkg";
         $("send").hidden = true;
         $("download").className = "btn primary";
         $("download").textContent = DOWNLOAD_LABEL;
@@ -198,13 +180,9 @@
             $("tab-" + tab).addEventListener("keydown", onTabKey);
         });
         if (!STANDALONE) {
-            prefillAi(false);
             callKindle("/api/info").then(function (response) { return response.json(); }).then(function (info) {
-                if (info.ai_configured === true) {
-                    if ($("ai-endpoint").value === AI_DEFAULTS.endpoint) $("ai-endpoint").value = "";
-                    if ($("ai-model").value === AI_DEFAULTS.model) $("ai-model").value = "";
-                    prefillAi(true);
-                }
+                ai.providers = info.ai_providers || [];
+                showProviders(info.ai_configured === true);
             }).catch(function () {});
             refreshPacks();
             document.addEventListener("visibilitychange", function () {
@@ -248,7 +226,7 @@
         $("send").addEventListener("click", onSend);
         $("download").addEventListener("click", onDownload);
         $("pack-list").addEventListener("click", onPackListClick);
-        $("ai-save").addEventListener("click", onSaveAiSettings);
+        initAi();
         initAnki();
         if (typeof DecompressionStream === "undefined") {
             setError(T("这个浏览器解不开 .apkg（需要较新的 Chrome、Edge、Safari 或 Firefox）。") +
@@ -338,6 +316,31 @@
     }
 
     // ------------------------------------------------------------------
+    // A new version of the plugin, downloaded by hand. The Kindle checks its
+    // signature and asks there before it installs anything.
+    // ------------------------------------------------------------------
+
+    var UPDATE_NAME = /^(kindleanki\.koplugin|kindle-anki-engine).*\.zip$/i;
+
+    function sendUpdate(file) {
+        setError("");
+        setBusy(T("正在发送到 Kindle…"));
+        setNote("update-result", "info", T("正在发送到 Kindle…"));
+        callKindle("/api/update", {
+            method: "POST",
+            headers: { "Content-Type": "application/zip" },
+            body: file,
+        }).then(function (response) { return response.json(); }).then(function (result) {
+            setBusy("");
+            if (result.ok) setNote("update-result", "ok", T("更新包已送到。请在 Kindle 屏幕上点「安装」。"));
+            else setNote("update-result", "err", T("Kindle 没收下这个更新包：{0}", result.error || T("没有说明原因")));
+        }).catch(function (err) {
+            setBusy("");
+            setNote("update-result", "err", errorText(err));
+        });
+    }
+
+    // ------------------------------------------------------------------
     // Step 1: the .apkg file
     // ------------------------------------------------------------------
 
@@ -356,6 +359,11 @@
     function onFile(file) {
         if (state.busy) {
             setError(T("正在转换，等它完成再换文件。"));
+            return;
+        }
+        setNote("update-result", "", "");
+        if (!STANDALONE && UPDATE_NAME.test(file.name)) {
+            sendUpdate(file);
             return;
         }
         if (typeof K === "undefined" || typeof C === "undefined") {
@@ -764,48 +772,167 @@
         return answer;
     }
 
-    function onSaveAiSettings() {
+    // `providers` are the services the Kindle knows (aiproviders.lua), `models`
+    // what the chosen one offers for this key. The Kindle asks for them: the
+    // services do not answer a page from elsewhere.
+    var ai = { providers: [], models: [], turn: 0 };
+
+    function initAi() {
+        $("ai-save").addEventListener("click", onSaveAiSettings);
+        $("ai-get-models").addEventListener("click", onGetModels);
+        $("ai-provider").addEventListener("change", function () {
+            $("ai-endpoint").value = $("ai-model").value = "";
+            onServiceChanged();
+        });
+        ["ai-endpoint", "ai-key"].forEach(function (id) { $(id).addEventListener("input", onServiceChanged); });
+        $("ai-model").addEventListener("input", function () { showModels(true); });
+        $("ai-model").addEventListener("focus", function () { showModels(true); });
+        $("ai-models").addEventListener("click", function (event) {
+            var button = event.target.closest("button");
+            if (!button) return;
+            $("ai-model").value = button.textContent;
+            showModels(false);
+            $("ai-save").focus();
+        });
+    }
+
+    function showProviders(configured) {
+        var select = $("ai-provider"), before = select.value;
+        select.textContent = "";
+        if (configured) select.add(new Option(T("保持不变"), ""));
+        ai.providers.forEach(function (provider) { select.add(new Option(provider.name, provider.id)); });
+        if (before && !configured) select.value = before;
+        $("ai-prompt").placeholder = configured ? T("保持不变") : T("可不填");
+        $("ai-state").textContent = configured ? T("这台 Kindle 已经设置过 AI。只改要改的，其他不用动。") :
+            T("选服务商，填它的密钥和配对码，再选一个模型。");
+        onServiceChanged();
+    }
+
+    function chosenProvider() {
+        return ai.providers.filter(function (provider) { return provider.id === $("ai-provider").value; })[0] || null;
+    }
+
+    // Another service or key has other models.
+    function onServiceChanged() {
+        var provider = chosenProvider();
+        $("ai-endpoint-row").hidden = !provider || !!provider.endpoint;
+        $("ai-key").placeholder = provider ? "sk-…" : T("保持不变");
+        $("ai-model").placeholder = provider ? T("获取后选，或自己填") : T("保持不变");
+        ai.models = [];
+        ai.turn += 1;
+        showModels(false);
+    }
+
+    // The models whose name has what is typed; all of them for a complete name.
+    function showModels(open) {
+        var typed = $("ai-model").value.trim().toLowerCase();
+        var whole = ai.models.some(function (model) { return model.toLowerCase() === typed; });
+        var list = $("ai-models");
+        list.textContent = "";
+        if (open) ai.models.forEach(function (model) {
+            if (!whole && model.toLowerCase().indexOf(typed) < 0) return;
+            var button = document.createElement("button");
+            button.type = "button";
+            button.className = "model-name";
+            button.textContent = model;
+            list.appendChild(button);
+        });
+        list.hidden = !list.firstChild;
+    }
+
+    // What is filled in, for the Kindle; null after saying what is missing.
+    function aiFields() {
+        var provider = chosenProvider();
         var fields = {
-            endpoint: $("ai-endpoint").value.trim(),
+            endpoint: provider ? provider.endpoint || $("ai-endpoint").value.trim() : "",
+            format: provider ? provider.format : undefined,
             model: $("ai-model").value.trim(),
             api_key: $("ai-key").value.trim(),
             system_prompt: $("ai-prompt").value.trim(),
         };
+        if (provider && !fields.endpoint) {
+            setNote("ai-result", "err", T("填服务商的接口地址。"));
+            $("ai-endpoint").focus();
+            return null;
+        }
+        return fields;
+    }
+
+    function sendAi(path, fields, button, busyText) {
         var code = acceptedCode || $("ai-code").value.trim();
         if (!/^\d{4}$/.test(code)) {
             setNote("ai-result", "err", T("填 Kindle 弹窗里显示的 4 位配对码。"));
             $("ai-code").focus();
-            return;
+            return Promise.resolve(null);
         }
-        if (!fields.endpoint && !fields.model && !fields.api_key && !fields.system_prompt) {
-            setNote("ai-result", "err", T("至少填一项再保存。没填的项保持 Kindle 上原来的值。"));
-            return;
-        }
-        $("ai-save").disabled = true;
-        $("ai-save").textContent = T("正在保存…");
-        callKindle("/api/ai-settings", {
+        var label = button.textContent;
+        setNote("ai-result", "", "");
+        button.disabled = true;
+        button.textContent = busyText;
+        return callKindle(path, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Pairing-Code": code },
             body: JSON.stringify(fields),
         }).then(function (response) {
             return response.json().then(function (answer) { return takeCode(response, code, answer); });
-        }).then(function (payload) {
-            if (payload.ok) {
-                var summary = T("已保存到 Kindle。");
-                if (payload.endpoint) summary += T("\n接口：{0}", payload.endpoint);
-                if (payload.model) summary += T("\n模型：{0}", payload.model);
-                if (payload.key_masked) summary += T("\nkey：{0}", payload.key_masked);
-                setNote("ai-result", "ok", summary);
-                $("ai-key").value = "";
-                prefillAi(true);
-            } else {
-                setNote("ai-result", "err", T("没保存：{0}", payload.error || T("Kindle 没有说明原因")));
-            }
         }).catch(function () {
-            setNote("ai-result", "err", T("没保存：连不上 Kindle。"));
-        }).then(function () {
-            $("ai-save").disabled = false;
-            $("ai-save").textContent = T("保存到 Kindle");
+            return { ok: false, error: T("连不上 Kindle。") };
+        }).then(function (answer) {
+            button.disabled = false;
+            button.textContent = label;
+            return answer;
+        });
+    }
+
+    function onGetModels() {
+        var fields = aiFields();
+        if (!fields) return;
+        if (chosenProvider() && !fields.api_key) {
+            setNote("ai-result", "err", T("先填 API 密钥。"));
+            $("ai-key").focus();
+            return;
+        }
+        var turn = ai.turn;
+        sendAi("/api/ai-models", fields, $("ai-get-models"), T("正在获取…")).then(function (answer) {
+            if (!answer || turn !== ai.turn) return;
+            if (!answer.ok) {
+                setNote("ai-result", "err", answer.error || T("Kindle 没有说明原因"));
+                return;
+            }
+            ai.models = answer.models || [];
+            $("ai-model").value = "";
+            showModels(true);
+            setNote("ai-result", "ok", T("取到 {0} 个模型。点一个，或在「模型」里输入几个字来找。", ai.models.length));
+        });
+    }
+
+    function onSaveAiSettings() {
+        var fields = aiFields();
+        if (!fields) return;
+        if (!fields.endpoint && !fields.model && !fields.api_key && !fields.system_prompt) {
+            setNote("ai-result", "err", T("还没有改任何内容。"));
+            return;
+        }
+        if (chosenProvider() && !fields.model) {
+            setNote("ai-result", "err", T("先选一个模型，或者自己填模型名称。"));
+            $("ai-model").focus();
+            return;
+        }
+        sendAi("/api/ai-settings", fields, $("ai-save"), T("正在保存…")).then(function (answer) {
+            if (!answer) return;
+            if (!answer.ok) {
+                setNote("ai-result", "err", T("没保存：{0}", answer.error || T("Kindle 没有说明原因")));
+                return;
+            }
+            var provider = chosenProvider();
+            var summary = T("已保存到 Kindle。");
+            if (provider) summary += T("\n服务商：{0}", provider.endpoint ? provider.name : answer.endpoint);
+            if (answer.model) summary += T("\n模型：{0}", answer.model);
+            if (answer.key_masked) summary += T("\n密钥：{0}", answer.key_masked);
+            $("ai-key").value = $("ai-endpoint").value = $("ai-model").value = $("ai-prompt").value = "";
+            $("ai-provider").value = "";
+            showProviders(true);
+            setNote("ai-result", "ok", summary);
         });
     }
 

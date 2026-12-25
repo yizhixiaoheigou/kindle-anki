@@ -40,7 +40,9 @@ end
 
 -- Each request takes the next scripted { code, body } reply.
 local replies = {}
+local last_request
 local function fake_request(request)
+    last_request = request
     local reply = table.remove(replies, 1) or { code = 500, body = "" }
     request.sink(reply.body)
     request.sink(nil)
@@ -164,6 +166,165 @@ check("a plain-string error is shown", result.error == "AI request failed (HTTP 
 
 result = run(nil, { { code = 502, body = "<html>Bad gateway</html>" } })
 check("a non-JSON error body keeps the plain message", result.error == "AI request failed (HTTP 502)")
+
+-- Addresses: base or full, with a version of their own or without.
+for given, expected in pairs({
+    ["https://api.deepseek.com"] = "openai https://api.deepseek.com/v1/chat/completions https://api.deepseek.com/v1/models",
+    ["https://api.moonshot.cn/v1/"] = "openai https://api.moonshot.cn/v1/chat/completions https://api.moonshot.cn/v1/models",
+    ["https://open.bigmodel.cn/api/paas/v4"] =
+        "openai https://open.bigmodel.cn/api/paas/v4/chat/completions https://open.bigmodel.cn/api/paas/v4/models",
+    ["https://generativelanguage.googleapis.com/v1beta/openai"] =
+        "openai https://generativelanguage.googleapis.com/v1beta/openai/chat/completions https://generativelanguage.googleapis.com/v1beta/openai/models",
+    ["http://192.168.1.5:3000"] = "openai http://192.168.1.5:3000/v1/chat/completions http://192.168.1.5:3000/v1/models",
+    ["https://v1.example.com"] = "openai https://v1.example.com/v1/chat/completions https://v1.example.com/v1/models",
+    ["https://x.example/api/chat/completions"] = "openai https://x.example/api/chat/completions https://x.example/api/models",
+    ["https://api.anthropic.com"] = "anthropic https://api.anthropic.com/v1/messages https://api.anthropic.com/v1/models",
+    ["https://api.deepseek.com/anthropic"] =
+        "anthropic https://api.deepseek.com/anthropic/v1/messages https://api.deepseek.com/anthropic/v1/models",
+    ["https://relay.example/v1/messages"] = "anthropic https://relay.example/v1/messages https://relay.example/v1/models",
+}) do
+    local service = AI.service(given)
+    local got = service.format .. " " .. service.chat .. " " .. service.models
+    check("address " .. given, got == expected)
+    if got ~= expected then print("     " .. got) end
+end
+check("no address", AI.service("") == nil and AI.service("api.example.com") == nil and AI.service("ftp://x") == nil
+    and AI.service("https://a b") == nil)
+check("a typed address keeps the chosen format", AI.endpoint_with_format("https://relay.example", "anthropic") == "https://relay.example/v1/messages"
+    and AI.endpoint_with_format("https://relay.example/v1", "openai") == "https://relay.example/v1")
+
+run(nil, { { code = 200, body = "answer" } })
+check("nothing newer models refuse", payloads[1].temperature == nil and payloads[1].max_tokens == nil
+    and last_request.headers["Authorization"] == "Bearer sk-test")
+
+-- The Anthropic format.
+config = { endpoint = "https://api.anthropic.com", model = "claude", api_key = "sk-ant" }
+BODIES["claude"] = { content = { { type = "thinking", thinking = "hidden" }, { type = "text", text = "one " }, { type = "text", text = "two" } },
+    stop_reason = "end_turn" }
+BODIES["refused"] = { content = {}, stop_reason = "refusal" }
+result = run({ good }, { { code = 200, body = "claude" } })
+local sent = payloads[1]
+check("Anthropic: answer without the thinking", result.ok and result.text == "one two")
+check("Anthropic: address and headers", last_request.url == "https://api.anthropic.com/v1/messages"
+    and last_request.headers["x-api-key"] == "sk-ant" and last_request.headers["anthropic-version"] ~= nil
+    and last_request.headers["Authorization"] == nil)
+check("Anthropic: system apart, a limit, no temperature", type(sent.system) == "string" and sent.messages[1].role == "user"
+    and sent.max_tokens == 16000 and sent.temperature == nil)
+local image = sent.messages[1].content[2]
+check("Anthropic: image", image.type == "image" and image.source.type == "base64" and image.source.media_type == "image/png"
+    and image.source.data == "QUJD")
+result = run(nil, { { code = 200, body = "refused" } })
+check("Anthropic: a refusal is named", result.error == "The AI declined to answer this.")
+
+-- Models to choose from.
+BODIES["models"] = { data = { { id = "zeta" }, { id = "models/gemini-9" }, { id = "text-embedding-3" }, { id = "Alpha" }, { id = "zeta" } } }
+BODIES["only pictures"] = { data = { { id = "flux-1" } } }
+local function list(given, reply)
+    replies = { reply }
+    return AI:list_models(given)
+end
+result = list(config, { code = 200, body = "models" })
+check("models are sorted, once each, only those that chat", result.ok and table.concat(result.models, " ") == "Alpha gemini-9 zeta")
+check("models are asked for with the key", last_request.url == "https://api.anthropic.com/v1/models?limit=1000"
+    and last_request.method == "GET" and last_request.headers["x-api-key"] == "sk-ant")
+result = list(config, { code = 200, body = "only pictures" })
+check("a list of nothing else is shown as it is", result.ok and result.models[1] == "flux-1")
+result = list(config, { code = 401, body = "string error" })
+check("a wrong key is named", not result.ok and result.error:find("does not accept this API key", 1, true) and result.error:find("invalid api key", 1, true))
+for _index, reply in ipairs({ { code = 404, body = "" }, { code = 200, body = "<html>" }, { code = 200, body = "answer" } }) do
+    result = list(config, reply)
+    check("no list: type the name", not result.ok and result.error:find("Type the model's name yourself", 1, true) ~= nil)
+end
+
+-- Saving: one key never goes to another service.
+for _index, name in ipairs({ "infomessage", "multiinputdialog" }) do
+    package.preload["ui/widget/" .. name] = function() return { new = function(_self, options)
+        options.onShowKeyboard = function() end
+        return options
+    end } end
+end
+package.preload["ui/trapper"] = function()
+    return { wrap = function(_self, work) work() end, dismissableRunInSubprocess = function(_self, work) return true, work() end }
+end
+local shown = {}
+package.preload["ui/uimanager"] = function()
+    return { show = function(_self, widget) table.insert(shown, widget) end, close = function() end }
+end
+package.preload["ai"] = function() return AI end
+local AiSettings = require("aisettings")
+local saved = {}
+local plugin = {
+    settings = { saveSetting = function(self, _key, value) saved = value; return self end, flush = function() end },
+    ai_config = function()
+        return { endpoint = saved.endpoint or "", model = saved.model or "", api_key = saved.api_key or "", system_prompt = saved.system_prompt or "" }
+    end,
+}
+local function save(given) return AiSettings.from_page(plugin, given) end
+check("nothing filled in", not save({ endpoint = " " }).ok)
+check("a service needs a model", not save({ endpoint = "https://api.deepseek.com", api_key = "sk-1234567" }).ok and next(saved) == nil)
+result = save({ endpoint = "https://api.deepseek.com", api_key = "sk-1234567", model = "flash", system_prompt = "Be brief." })
+check("saved, the key masked", result.ok and saved.api_key == "sk-1234567" and result.key_masked == "••••••4567")
+check("only the model", save({ model = "pro" }).ok and saved.model == "pro" and saved.api_key == "sk-1234567")
+check("the same service in other words keeps its key", save({ endpoint = "https://api.deepseek.com/v1" }).ok and saved.model == "pro")
+check("another service needs its own key", not save({ endpoint = "https://evil.example", model = "x" }).ok
+    and not AiSettings.models_for_page(plugin, { endpoint = "https://evil.example" }).ok and saved.model == "pro")
+replies = { { code = 200, body = "models" } }
+check("the saved key is good for a new list", AiSettings.models_for_page(plugin, {}).ok
+    and last_request.headers["Authorization"] == "Bearer sk-1234567")
+check("another service does not keep the old model", not save({ endpoint = "https://api.openai.com/v1", api_key = "k" }).ok)
+check("a service of one's own in the Anthropic format", save({ endpoint = "https://relay.example", format = "anthropic", api_key = "k", model = "m" }).ok
+    and saved.endpoint == "https://relay.example/v1/messages" and saved.system_prompt == "Be brief.")
+check("and is found again", AiSettings.provider_of(saved.endpoint).id == "other-anthropic"
+    and AiSettings.provider_of("https://api.anthropic.com/v1").id == "anthropic"
+    and AiSettings.provider_of("https://api.deepseek.com/v1").id == "deepseek"
+    and AiSettings.provider_of("http://192.168.1.5:3000").id == "other")
+for _index, provider in ipairs(AiSettings.providers()) do
+    check("service " .. provider.id, provider.endpoint == nil or AI.service(provider.endpoint) ~= nil)
+end
+
+-- On the Kindle: service, key, model.
+local lists = {}
+function plugin:show_list(key, options) lists[key] = options end
+local function open_service(name)
+    AiSettings.open(plugin)
+    for _index, item in ipairs(lists.ai_provider_list.items) do
+        if item.text == name then
+            shown = {}
+            item.callback()
+            local dialog = shown[1]
+            function dialog.getFields()
+                local texts = {}
+                for index, field in ipairs(dialog.fields) do texts[index] = field.text end
+                return texts
+            end
+            dialog.onCloseKeyboard = function() end
+            return dialog, item
+        end
+    end
+end
+saved = {}
+local form = open_service("DeepSeek")
+check("a known service asks for key and model only", #form.fields == 2 and form.fields[1].text == "" and form.fields[2].text == "")
+form.buttons[1][2].callback()
+check("models need the key", shown[#shown].text == "Fill in the API key first." and lists.ai_model_list == nil)
+form.fields[1].text = "sk-1234567"
+form.buttons[1][3].callback()
+check("saving needs a model", next(saved) == nil)
+replies = { { code = 200, body = "models" } }
+form.buttons[1][2].callback()
+check("the models to choose from", #lists.ai_model_list.items == 3)
+lists.ai_model_list.items[1].callback()
+check("choosing one saves it all", saved.endpoint == "https://api.deepseek.com" and saved.api_key == "sk-1234567" and saved.model == "Alpha")
+local item
+form, item = open_service("DeepSeek")
+check("the service in use is marked and filled in", item.mandatory == "In use" and form.fields[1].text == "sk-1234567" and form.fields[2].text == "Alpha")
+form = open_service("OpenAI")
+check("another one starts empty", form.fields[1].text == "" and form.fields[2].text == "")
+form = open_service("Other (Anthropic format)")
+check("a service of one's own asks for the address, too", #form.fields == 3)
+form.fields[1].text, form.fields[2].text, form.fields[3].text = "http://10.0.0.2:3000", "k", "m"
+form.buttons[1][3].callback()
+check("and is saved with its format", saved.endpoint == "http://10.0.0.2:3000/v1/messages" and saved.model == "m")
 
 os.execute("rm -rf '" .. dir .. "'")
 os.remove((dir:gsub("%-kindle%-ai$", "")))

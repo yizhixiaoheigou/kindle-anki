@@ -84,6 +84,16 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 
 ### Screens and speed
 
+- Setting up the AI takes less: choose the service (12 of them, addresses included), enter
+  the key, tap **Get models** and choose one, on the page or on the Kindle. The Anthropic
+  format works, too, so Claude can be used directly. The addresses of GLM, Doubao and
+  Gemini were put together wrongly before, and newer models of OpenAI and others refused
+  the requests over settings they no longer take.
+- **AI explain** can explain the card at one tap; typing a question is the second choice.
+- Updates install on the Kindle itself: **Tools → Kindle Anki → Update**. They come
+  from our website, else from GitHub through the fastest mirror, else from GitHub.
+  Or download the plugin yourself and send it with the import page. Only files with
+  our signature are installed, and you can switch back to the previous version.
 - The study screens on the Kindle are new, and use the whole screen:
   - Tap the option itself. The answer says **Correct** or **Not quite** in large
     type, marks the right option and yours, and makes the likely rating black.
