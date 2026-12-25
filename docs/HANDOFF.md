@@ -11,7 +11,7 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-25.
 
 | | State |
 |---|---|
-| GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under "Unreleased" in the changelog is missing there, all of Anki sync included |
+| GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under 0.3.0 in the changelog is missing there, all of Anki sync included |
 | Gitea `main` (`origin`, private hub) | all work since 0.2.0, with the website (`site/`), icon, README and phone page another AI redrew on 2026-12-25, and the nine-key keyboard (`3333403`) |
 | Nine-key Pinyin keyboard | merged and on the Kindle 2026-12-25; typing, picking a word and the switch to English and back tried there. Finding words takes 1–5 ms per key on average, 14 ms at most. It does not learn words |
 | The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `3333403`, with the redrawn phone page (not opened from the Kindle yet); the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |

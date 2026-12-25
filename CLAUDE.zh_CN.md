@@ -28,8 +28,8 @@ python3 tools/kindle_anki_importer.py --help   # 命令行转换器
 
 # 发布的电脑转换器：把 web/ 做成一个离线 HTML 文件
 python3 packaging/build_standalone_html.py dist/release/Kindle-Anki-converter.html
-./packaging/make_release_zips.sh 0.2.0          # 插件 zip、这个 HTML 和 Anki 插件写到 dist/release/
-python3 scripts/assemble-site.py 0.2.0          # 官网（site/）加上这些文件，拼到 dist/site/，可直接上传
+./packaging/make_release_zips.sh 0.3.0          # 插件 zip、这个 HTML 和 Anki 插件写到 dist/release/
+python3 scripts/assemble-site.py 0.3.0          # 官网（site/）加上这些文件，拼到 dist/site/，可直接上传
 python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon   # 只生成 Anki 插件
 
 # 安卓应用（JDK 17 或更新，ANDROID_HOME 里要有 platform 36）

@@ -2,7 +2,7 @@
 
 Notable changes to Kindle Anki. Format follows Keep a Changelog.
 
-## Unreleased
+## 0.3.0 — not published yet
 
 ### Sync with your own Anki
 

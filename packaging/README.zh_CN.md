@@ -66,7 +66,7 @@ packaging\build_windows.bat
 ## Release 文件
 
 ```bash
-./packaging/make_release_zips.sh 0.2.0
+./packaging/make_release_zips.sh 0.3.0
 ```
 
 写到 `dist/release/`：

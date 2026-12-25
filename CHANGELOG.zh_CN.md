@@ -2,7 +2,7 @@
 
 Kindle Anki 的显著变化记录。格式参照 Keep a Changelog。
 
-## 未发布
+## 0.3.0 — 还没有公开发布
 
 ### 与自己的 Anki 同步
 

@@ -68,7 +68,7 @@ Unsigned: SmartScreen may ask for "More info → Run anyway".
 ## Release files
 
 ```bash
-./packaging/make_release_zips.sh 0.2.0
+./packaging/make_release_zips.sh 0.3.0
 ```
 
 Writes into `dist/release/`:
