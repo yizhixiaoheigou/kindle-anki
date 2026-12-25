@@ -50,7 +50,7 @@ class World(http.server.BaseHTTPRequestHandler):
         name = rest.rsplit("/", 1)[-1]
         state = self.state.get(place, "ok")
         if place == "slow":
-            time.sleep(0.3)
+            time.sleep(0.8)
         if state == "down":
             return self.reply(b"", 502)
         if state == "page":
