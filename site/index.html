@@ -62,13 +62,25 @@
   <div class="wide split">
     <div>
       <h2>和你的 Anki 同步</h2>
-      <p>看你的卡片在哪，选一种。只有 .apkg 文件也行，不同步就能刷。</p>
+      <p>看你的卡片在哪，选一种。</p>
     </div>
     <dl class="table">
       <div><dt>电脑上的 Anki</dt><dd>装一个 Anki 插件。Mac、Windows、Linux 都可以。</dd></div>
       <div><dt>安卓手机的 AnkiDroid</dt><dd>装一个手机应用，不用开电脑。</dd></div>
       <div><dt>一直开着的 NAS</dt><dd>用容器运行一个 Anki。</dd></div>
-      <div><dt>只有 .apkg 文件</dt><dd>用手机或电脑的浏览器发到 Kindle，进度留在 Kindle。</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="lined" id="kindle-only">
+  <div class="wide split">
+    <div>
+      <h2>不同步，只用 Kindle 刷</h2>
+      <p>手里有 Anki 导出的 .apkg 文件就行。复习时间由 Kindle 自己安排，进度留在 Kindle 上。</p>
+    </div>
+    <dl class="table">
+      <div><dt>有 Wi-Fi</dt><dd>用手机或电脑打开 Kindle 上的导入网页，选 .apkg，转换好直接传到 Kindle。不用另外下载东西。</dd></div>
+      <!--if converter--><div><dt>没有 Wi-Fi</dt><dd>在电脑上打开<a href="{{converter.href}}" download>离线版导入网页</a>（{{converter.size}}），转换后把得到的文件用 USB 线拷进 Kindle。</dd></div><!--end-->
     </dl>
   </div>
 </section>
@@ -111,7 +123,6 @@
       <!--if plugin--><li><a href="{{plugin.href}}">Kindle 插件</a><span>{{plugin.size}}</span></li><!--end-->
       <!--if addon--><li><a href="{{addon.href}}">Anki 插件</a><span>{{addon.size}}</span><p>和电脑上的 Anki 同步。下载后双击，再重启 Anki。</p></li><!--end-->
       <!--if apk--><li><a href="{{apk.href}}">安卓应用</a><span>{{apk.size}}</span><p>和手机上的 AnkiDroid 同步。</p></li><!--end-->
-      <!--if converter--><li><a href="{{converter.href}}" download>离线转换器</a><span>{{converter.size}}</span><p>没有 Wi-Fi 时，在电脑上转换 .apkg，再用 USB 线拷。</p></li><!--end-->
       <!--if engine--><li><a href="{{engine.href}}">Kindle 自己同步用的程序</a><span>{{engine.size}}</span><p>非官方方式。直接登录 AnkiWeb 不符合它的条款，账号可能被停用。先看<a href="https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.zh_CN.md">使用指南</a>里的说明。</p></li><!--end-->
     </ul>
   </div>

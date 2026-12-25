@@ -62,13 +62,25 @@
   <div class="wide split">
     <div>
       <h2>Sync with your Anki</h2>
-      <p>Pick the one that fits where your cards are. An .apkg file alone is enough to study without sync.</p>
+      <p>Pick the one that fits where your cards are.</p>
     </div>
     <dl class="table">
       <div><dt>Anki on a computer</dt><dd>Install an Anki add-on, on Mac, Windows or Linux.</dd></div>
       <div><dt>AnkiDroid on Android</dt><dd>Install an app on the phone. No computer needed.</dd></div>
       <div><dt>A NAS that is always on</dt><dd>Run Anki there in a container.</dd></div>
-      <div><dt>Just an .apkg file</dt><dd>Send it from any browser. The progress stays on the Kindle.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="lined" id="kindle-only">
+  <div class="wide split">
+    <div>
+      <h2>Without sync, on the Kindle alone</h2>
+      <p>All it takes is an .apkg file exported from Anki. The Kindle schedules the reviews and keeps the progress.</p>
+    </div>
+    <dl class="table">
+      <div><dt>With Wi-Fi</dt><dd>Open the Kindle's import page on a phone or computer and pick the .apkg. It is converted there and sent to the Kindle. Nothing else to download.</dd></div>
+      <!--if converter--><div><dt>Without Wi-Fi</dt><dd>Open the <a href="{{converter.href}}" download>offline import page</a> ({{converter.size}}) on a computer, convert the file, and copy the result to the Kindle over USB.</dd></div><!--end-->
     </dl>
   </div>
 </section>
@@ -111,7 +123,6 @@
       <!--if plugin--><li><a href="{{plugin.href}}">Kindle plugin</a><span>{{plugin.size}}</span></li><!--end-->
       <!--if addon--><li><a href="{{addon.href}}">Anki add-on</a><span>{{addon.size}}</span><p>To sync with Anki on a computer. Double-click it, then restart Anki.</p></li><!--end-->
       <!--if apk--><li><a href="{{apk.href}}">Android app</a><span>{{apk.size}}</span><p>To sync with AnkiDroid on the phone.</p></li><!--end-->
-      <!--if converter--><li><a href="{{converter.href}}" download>Offline converter</a><span>{{converter.size}}</span><p>Without Wi-Fi: converts an .apkg on a computer, to copy over USB.</p></li><!--end-->
       <!--if engine--><li><a href="{{engine.href}}">Sync engine for the Kindle itself</a><span>{{engine.size}}</span><p>Unofficial. Logging in to AnkiWeb this way is against its terms, and your account may be suspended. Read the <a href="https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.md">user guide</a> first.</p></li><!--end-->
     </ul>
   </div>
