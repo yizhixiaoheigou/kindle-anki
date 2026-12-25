@@ -6,5 +6,5 @@ pages_build_output_dir = "../../dist/site"
 [[d1_databases]]
 binding = "COUNTS"
 database_name = "kindle-anki-counts"
-# Not a secret. Zeros until the owner's yes to make it: npx wrangler d1 create kindle-anki-counts
-database_id = "00000000-0000-0000-0000-000000000000"
+# Not a secret.
+database_id = "8470b5f3-7dad-42d7-bd4b-07bc62ceb11f"
