@@ -2,6 +2,11 @@
 
 Notable changes to Kindle Anki. Format follows Keep a Changelog.
 
+## Unreleased
+
+- A tap chooses the file when importing a pack or an update from the Kindle's own
+  storage. It took a long press, which the screen did not say.
+
 ## 0.3.1 — not published yet
 
 - **Update** on the Kindle goes through all addresses of our website and leaves a

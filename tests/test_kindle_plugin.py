@@ -336,6 +336,12 @@ class BrowserImportContractTests(unittest.TestCase):
         self.assertEqual(used - set(english), set())
         self.assertEqual(set(english) - used, set())
 
+    def test_a_tap_chooses_a_file(self) -> None:
+        # KOReader's own picker ignores a tap on a file, so nobody uses it directly.
+        folder = ROOT / "plugin" / "kindleanki.koplugin"
+        users = [path.name for path in sorted(folder.glob("*.lua")) if "widget/pathchooser" in path.read_text("utf-8")]
+        self.assertEqual(users, ["choosefile.lua"])
+
     def test_webserver_binds_home_wifi_port_and_serves_the_page(self) -> None:
         self.assertIn("DEFAULT_PORT = 8767", self.webserver)
         self.assertIn("socket.tcp4", self.webserver)  # IPv4 first for phone browsers

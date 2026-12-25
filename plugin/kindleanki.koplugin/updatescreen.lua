@@ -6,6 +6,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local Trapper = require("ui/trapper")
 local UIManager = require("ui/uimanager")
 local Updater = require("updater")
+local choose_file = require("choosefile")
 local _ = I18N.t
 
 local UpdateScreen = {}
@@ -175,16 +176,10 @@ function UpdateScreen.from_file(plugin, path, quiet)
 end
 
 function UpdateScreen.choose_file(plugin)
-    local ok, PathChooser = pcall(require, "ui/widget/pathchooser")
-    if not ok then return say(_("This KOReader build has no file picker.")) end
-    UIManager:show(PathChooser:new{
-        title = _("Choose the downloaded plugin (.zip)"),
-        path = "/mnt/us",
-        select_file = true,
-        select_directory = false,
-        file_filter = function(name) return tostring(name):lower():match("%.zip$") ~= nil end,
-        onConfirm = function(path) UpdateScreen.from_file(plugin, path) end,
-    })
+    local shown = choose_file(_("Choose the downloaded plugin (.zip)"),
+        function(name) return tostring(name):lower():match("%.zip$") ~= nil end,
+        function(path) UpdateScreen.from_file(plugin, path) end)
+    if not shown then say(_("This KOReader build has no file picker.")) end
 end
 
 function UpdateScreen.switch_back(plugin, version)

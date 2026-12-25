@@ -71,6 +71,7 @@ There are six parts. The first three share one contract, the **pack format** (`d
    - `webserver.lua` is the unauthenticated `:8767` server. It serves `web/` plus `/api/info`, `/api/packs` (GET/POST/DELETE), `/api/ai-settings`, and `/api/anki`; the last two need the pairing code.
    - `updater.lua` finds, checks and installs new versions (`updatescreen.lua` is its menu). Sources: our website, GitHub through mirrors, GitHub, or a zip from the reader (also `POST /api/update`). Nothing is installed without the signature of the release key: `signature.lua` checks it, `updatekey.lua` holds the public half, `packaging/sign_release.py` signs. Never weaken this: mirrors are strangers and KOReader does not verify HTTPS.
    - `ankipage.lua` answers the page's Anki tab. It runs the same functions of `main.lua` as a tap does, with a `page` object that hears how it goes: a change to a sync screen has to keep both ways working.
+   - `choosefile.lua` is KOReader's file picker with a tap that chooses; use it, not `PathChooser`.
    - `ninekey.lua` turns digits into Chinese words, `ninekeyboard.lua` is the nine-key keyboard below our own text fields (through `inputtext_class`; nothing in KOReader is changed). It searches `ninekey/words.txt` as text; `packaging/build_ninekey_words.py` makes that file.
    - `i18n.lua` is the bundled zh_CN catalog.
 

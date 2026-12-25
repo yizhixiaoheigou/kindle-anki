@@ -71,6 +71,7 @@ scripts/kindle-deploy.sh <kindle-ip> --enable-restart  # 每台 Kindle 执行一
    - `webserver.lua`：无认证的 `:8767` 服务，提供 `web/` 静态页面以及 `/api/info`、`/api/packs`（GET/POST/DELETE）、`/api/ai-settings`、`/api/anki`；后两个要配对码。
    - `updater.lua`：查找、核对、安装新版（菜单在 `updatescreen.lua`）。来源有官网、GitHub 加速节点、GitHub，或用户自己给的 zip（也可走 `POST /api/update`）。没有发布密钥签名的一律不装：`signature.lua` 核对，`updatekey.lua` 是公钥，`packaging/sign_release.py` 签名。这一关不能放松：加速节点是陌生人开的，KOReader 也不核对 HTTPS 证书。
    - `ankipage.lua`：回应网页的「Anki 同步」一栏。它调用的就是 `main.lua` 里点按钮时用的那些函数，只是多传一个 `page` 对象来接收进展；改同步界面时，两条路都要保持可用。
+   - `choosefile.lua` 是 KOReader 的文件选择窗口，点一下就能选中；要选文件就用它，不要直接用 `PathChooser`。
    - `ninekey.lua` 把数字键变成中文词，`ninekeyboard.lua` 是我们自己的输入框下面的九键键盘（通过 `inputtext_class` 接入，不改动 KOReader）。它直接在 `ninekey/words.txt` 的文本里查找；这个文件由 `packaging/build_ninekey_words.py` 生成。
    - `i18n.lua`：内置的 zh_CN 翻译表。
 

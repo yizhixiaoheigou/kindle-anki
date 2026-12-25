@@ -21,6 +21,7 @@ local TextViewer = require("ui/widget/textviewer")
 local Trapper = require("ui/trapper")
 local TypedAnswer = require("typedanswer")
 local UpdateScreen = require("updatescreen")
+local choose_file = require("choosefile")
 local Updater = require("updater")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
@@ -983,30 +984,19 @@ function KindleAnki:download_computer_pack(host, name, pack_id, options)
 end
 
 function KindleAnki:import_pack()
-    local ok, PathChooser = pcall(require, "ui/widget/pathchooser")
-    if not ok then
+    local shown = choose_file(_("Import pack"), function(filename)
+        filename = tostring(filename or ""):lower()
+        return filename:match("%.kindle%-anki%.json$")
+            or filename:match("%.folo%-kindle%.json$")
+            or filename:match("%.kindle%-anki%.zip$")
+            or filename:match("%.folo%-kindle%.zip$")
+            or filename:match("%.zip$")
+    end, function(file_path) self:import_file(file_path) end)
+    if not shown then
         UIManager:show(InfoMessage:new{
             text = _("This KOReader build has no file picker. Copy the pack to /mnt/us/kindle-anki/packs/. The legacy folder /mnt/us/folo-anki/ still works."),
         })
-        return
     end
-    UIManager:show(PathChooser:new{
-        title = _("Import pack"),
-        path = "/mnt/us",
-        select_file = true,
-        select_directory = false,
-        file_filter = function(filename)
-            filename = tostring(filename or ""):lower()
-            return filename:match("%.kindle%-anki%.json$")
-                or filename:match("%.folo%-kindle%.json$")
-                or filename:match("%.kindle%-anki%.zip$")
-                or filename:match("%.folo%-kindle%.zip$")
-                or filename:match("%.zip$")
-        end,
-        onConfirm = function(file_path)
-            self:import_file(file_path)
-        end,
-    })
 end
 
 function KindleAnki:import_file(file_path, options)
