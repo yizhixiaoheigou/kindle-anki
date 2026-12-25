@@ -3035,8 +3035,7 @@ function KindleAnki:show_ai_conversation(card, revealed)
                     self.store:clear_ai_history(self.pack, card)
                     self.ai_history = {}
                     close_widget(viewer)
-                    UIManager:show(InfoMessage:new{text = _("AI chat cleared for this card")})
-                    self:open_ai_input(card, revealed)
+                    self:open_ai_choice(card, revealed)
                 end },
             },
             {
@@ -3059,20 +3058,47 @@ function KindleAnki:open_ai_question(card, revealed)
         self:show_ai_conversation(card, revealed)
         return
     end
-    self:open_ai_input(card, revealed)
+    self:open_ai_choice(card, revealed)
+end
+
+-- The AI settings, or nil after offering to fill them in.
+function KindleAnki:ready_ai_config()
+    local config = self:ai_config()
+    if config.api_key ~= "" then return config end
+    UIManager:show(ConfirmBox:new{
+        text = _("AI is not set up yet. Set it up from your phone or computer now?"),
+        ok_text = _("Set up AI"),
+        cancel_text = _("Cancel"),
+        ok_callback = function() self:open_ai_hub() end,
+    })
+end
+
+-- An explanation takes one tap; typing on the Kindle is for special questions.
+function KindleAnki:open_ai_choice(card, revealed)
+    local config = self:ready_ai_config()
+    if not config then return end
+    local dialog
+    dialog = ButtonDialog:new{
+        title = _("AI explain"),
+        title_align = "center",
+        buttons = {
+            {{ text = revealed and _("Explain this card") or _("Explain this card (gives the answer away)"), callback = function()
+                close_widget(dialog)
+                self:send_ai(card, config, _("Explain this card: why is this the answer, and what should I remember?"), revealed)
+            end }},
+            {{ text = _("Type my own question"), callback = function()
+                close_widget(dialog)
+                self:open_ai_input(card, revealed)
+            end }},
+            {{ text = _("Cancel"), callback = function() close_widget(dialog) end }},
+        },
+    }
+    self:show_over_card(dialog)
 end
 
 function KindleAnki:open_ai_input(card, revealed)
-    local config = self:ai_config()
-    if config.api_key == "" then
-        UIManager:show(ConfirmBox:new{
-            text = _("AI is not set up yet. Set it up from your phone or computer now?"),
-            ok_text = _("Set up AI"),
-            cancel_text = _("Cancel"),
-            ok_callback = function() self:open_ai_hub() end,
-        })
-        return
-    end
+    local config = self:ready_ai_config()
+    if not config then return end
     -- An English question is one tap on the keyboard's globe key away.
     local dialog
     with_pinyin(true, function()

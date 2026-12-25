@@ -817,6 +817,25 @@ do
     check("missing AI offers to set it up", shown[#shown] and shown[#shown]._class == classes["ui/widget/confirmbox"]
         and shown[#shown].text:find("AI 还没设置", 1, true) ~= nil)
 
+    -- "AI explain" offers an explanation at one tap, typing second.
+    saved.ai = { endpoint = "https://kindle.example/v1", model = "m", api_key = "sk-kindle" }
+    local asked, typed = nil, 0
+    plugin.load_ai_history = function(self) self.ai_history = {} end
+    plugin.send_ai = function(_, _card, _config, question) asked = question end
+    plugin.open_ai_input = function() typed = typed + 1 end
+    for _, revealed in ipairs({ true, false }) do
+        shown, asked, typed = {}, nil, 0
+        plugin:open_ai_question(short_card, revealed)
+        local choice = shown[#shown]
+        check("AI explain asks which way", #choice.buttons == 3 and asked == nil and typed == 0
+            and (choice.buttons[1][1].text:find("会说出答案", 1, true) == nil) == revealed)
+        choice.buttons[1][1].callback()
+        check("the first explains at once", asked ~= nil and asked:find("讲解这张卡", 1, true) ~= nil and typed == 0)
+        choice.buttons[2][1].callback()
+        check("the second is for typing", typed == 1)
+    end
+    plugin.load_ai_history, plugin.send_ai, plugin.open_ai_input = nil, nil, nil
+
     -- The Pinyin keyboard is only for the question box: the reader's own
     -- layout is back once the dialog's keyboard is built.
     local InputDialog = classes["ui/widget/inputdialog"]

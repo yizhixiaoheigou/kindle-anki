@@ -89,6 +89,7 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   format works, too, so Claude can be used directly. The addresses of GLM, Doubao and
   Gemini were put together wrongly before, and newer models of OpenAI and others refused
   the requests over settings they no longer take.
+- **AI explain** can explain the card at one tap; typing a question is the second choice.
 - Updates install on the Kindle itself: **Tools → Kindle Anki → Update**. They come
   from our website, else from GitHub through the fastest mirror, else from GitHub.
   Or download the plugin yourself and send it with the import page. Only files with

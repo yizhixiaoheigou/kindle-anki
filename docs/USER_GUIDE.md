@@ -241,7 +241,9 @@ format)** and enter its address. That is also the way for the international
 sites of Qwen, Kimi, GLM and MiniMax: the listed ones are the Chinese sites.
 If a service gives no list of models, type the name from its website.
 
-Tapping **AI explain** before AI is set up offers to open these choices.
+**AI explain** below a card offers two things: an explanation of the card at
+one tap, or a question you type. You can ask on afterwards; each card keeps
+its chat. Before AI is set up, it offers to do that first.
 Requests POST the card text and images (base64) to the endpoint; plain
 `http://` sends the key unencrypted.
 
