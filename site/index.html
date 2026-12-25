@@ -39,7 +39,7 @@
       <div class="hero-copy">
         <h1 data-i18n="hero_title">在墨水屏上安静刷题，<br>成绩回到你的 Anki。</h1>
         <p class="hero-lead" data-i18n="hero_lead">
-          给已越狱、装有 KOReader 的 Kindle 用的开源刷题插件。没有消息弹窗，不需要一直联网；选择题、填空、简答和图片卡片都能刷，刷完按作答日期交回电脑、NAS 或安卓上的 Anki。
+          给已越狱、装有 KOReader 的 Kindle 用的开源刷题插件。把手机放远一点，没有消息弹窗，离线也能刷；遇到真不会的题，还能直接在墨水屏上点「AI 解析」针对这道题追问，刷完按作答日期把成绩交回 Anki。
         </p>
         <div class="hero-cta">
           <a class="btn btn-primary" id="hero-download" href="https://github.com/yizhixiaoheigou/kindle-anki/releases" target="_blank" rel="noopener noreferrer">
@@ -122,6 +122,23 @@
             <img id="shot-phone-anki" src="assets/zh-page-anki.png" alt="手机端 Anki 同步管理页面">
             <figcaption data-i18n="cap_phone_anki">在手机上选牌组、看进度、一键同步</figcaption>
           </figure>
+        </div>
+      </article>
+
+      <article class="feature-row">
+        <div class="feature-text">
+          <h3 data-i18n="feat3_title">远离手机也不卡壳，不会的题直接问 AI</h3>
+          <p data-i18n="feat3_body">把手机放远了，遇到真没看懂的题怎么办？不用再把手机拿回来查资料、顺手刷走半小时。直接点屏幕底部的「AI 解析」，插件会把当前题目的题干、选项、答案和图片一并带给 AI，让你在墨水屏上直接围绕这道题多轮追问。</p>
+          <ul class="plain-list">
+            <li data-i18n="feat3_p1">自动带入整道题的文字与图片，不用手动抄题，直接问哪一步没懂就行</li>
+            <li data-i18n="feat3_p2">支持连续追问，对话按卡片保存在 Kindle 上，下次复习到同一张还能接着看</li>
+            <li data-i18n="feat3_p3">可选接入你自己的接口和密钥（支持 DeepSeek 等兼容接口），扫码填一次、只存本机、不进卡包</li>
+          </ul>
+        </div>
+        <div class="feature-media">
+          <div class="ai-kindle-showcase" id="ai-showcase-card" aria-label="Kindle 墨水屏 AI 解析对话示意">
+            <!-- Populated by main.js in ZH / EN -->
+          </div>
         </div>
       </article>
     </div>

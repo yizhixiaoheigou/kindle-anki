@@ -43,7 +43,7 @@ It is a plugin for [KOReader](https://github.com/koreader/koreader), the open-so
 - **The same progress as your Anki.** Whole decks come to the Kindle for as long offline as you like, scheduled with the algorithm your Anki uses (**FSRS** or **SM-2**). The next sync enters every review in Anki by date.
 - **Sync is not required.** With only an `.apkg` file (including Anki's default new export format), scan a QR code with your phone and send it straight to the Kindle. Imported packs are scheduled with FSRS as well, and updating a pack keeps existing progress.
 - **Your phone does the typing.** Import packs, map front/back fields with a live e-ink preview, pick synced decks and paste keys from a phone or computer browser on your home Wi-Fi.
-- **Ask an AI about a card** *(optional)* — bring your own OpenAI-compatible endpoint and key; keys stay in Kindle plugin settings and are never written into packs.
+- **Stuck without your phone? Ask AI right on the card** *(optional)* — when a card or explanation doesn't click, tap **AI explain** on the Kindle to ask multi-turn follow-up questions about that exact card (text, answer and images attached automatically, no re-typing). Uses your own OpenAI-compatible endpoint and key; keys stay in Kindle plugin settings and are never written into packs.
 
 ## What you need
 

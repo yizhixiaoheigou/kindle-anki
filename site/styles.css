@@ -482,6 +482,7 @@ button { font: inherit; color: inherit; }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   margin-top: 11px;
   padding-top: 4px;
 }
@@ -495,6 +496,78 @@ button { font: inherit; color: inherit; }
 }
 .k-text-btn:hover { color: #141413; text-decoration: underline; }
 .k-text-btn:disabled { opacity: 0.35; cursor: default; text-decoration: none; }
+.k-text-btn.k-ai-trigger {
+  color: #141413;
+  font-weight: 650;
+}
+
+/* AI Explain view inside the simulated Kindle */
+.k-ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #141413;
+  margin-bottom: 12px;
+}
+.k-ai-head strong {
+  font-size: 15px;
+  font-weight: 750;
+}
+.k-ai-head span {
+  font-size: 12px;
+  color: #5c5850;
+}
+.k-ai-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  flex: 1;
+}
+.k-ai-msg {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #141413;
+}
+.k-ai-msg.user {
+  background: #eae7de;
+  border-left: 2.5px solid #141413;
+  padding: 7px 10px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.k-ai-msg.bot {
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.62;
+  padding-left: 2px;
+}
+.k-ai-msg.bot strong { font-weight: 700; }
+.k-ai-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+.k-ai-btn {
+  flex: 1;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1.5px solid #141413;
+  background: transparent;
+  color: #141413;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.k-ai-btn:hover { background: rgba(20, 20, 19, 0.06); }
+.k-ai-btn.solid {
+  background: #141413;
+  color: #faf9f5;
+}
+.k-ai-btn.solid:hover { opacity: 0.9; background: #141413; }
 
 .k-done {
   flex: 1;
@@ -645,6 +718,92 @@ button { font: inherit; color: inherit; }
   font-size: 13px;
   color: var(--ink-muted);
   text-align: center;
+}
+
+/* Feature 3: Realistic Kindle AI Q&A showcase */
+.ai-kindle-showcase {
+  max-width: 440px;
+  margin: 0 auto;
+  background: #1b1c1a;
+  border-radius: 22px;
+  padding: 13px 13px 22px;
+  box-shadow: 0 18px 40px rgba(25, 25, 23, 0.16);
+}
+.ai-kindle-screen {
+  background: var(--eink-bg);
+  color: #141413;
+  border-radius: 7px;
+  padding: 16px 18px 14px;
+}
+.ai-k-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  padding-bottom: 9px;
+  border-bottom: 2px solid #141413;
+  margin-bottom: 12px;
+}
+.ai-k-topbar strong { font-size: 14.5px; }
+.ai-k-topbar span { color: #5c5850; font-size: 12px; }
+.ai-k-context {
+  font-size: 12.5px;
+  color: #5c5850;
+  padding: 7px 10px;
+  border: 1px solid #d5d2c8;
+  border-radius: 6px;
+  margin-bottom: 12px;
+  background: #f2f0e9;
+}
+.ai-k-context b { color: #141413; }
+.ai-k-turn {
+  margin-bottom: 11px;
+}
+.ai-k-q {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #141413;
+  margin-bottom: 4px;
+}
+.ai-k-a {
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.62;
+  color: #21201d;
+  padding-left: 10px;
+  border-left: 2px solid #bdb9ae;
+}
+.ai-k-footer {
+  display: flex;
+  gap: 8px;
+  padding-top: 10px;
+  margin-top: 6px;
+  border-top: 1px solid #d5d2c8;
+}
+.ai-k-pill {
+  flex: 1;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 8px;
+  border-radius: 7px;
+  border: 1.5px solid #141413;
+  color: #141413;
+}
+.ai-k-pill.dark {
+  background: #141413;
+  color: #faf9f5;
+}
+.ai-kindle-chin {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+.ai-kindle-chin span {
+  width: 38px;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
 }
 
 /* ====== Sync Wizard ====== */

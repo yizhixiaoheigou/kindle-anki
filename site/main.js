@@ -16,7 +16,7 @@
       nav_converter: "本地转换器",
       nav_faq: "问答",
       hero_title: "在墨水屏上安静刷题，<br>成绩回到你的 Anki。",
-      hero_lead: "给已越狱、装有 KOReader 的 Kindle 用的开源刷题插件。没有消息弹窗，不需要一直联网；选择题、填空、简答和图片卡片都能刷，刷完按作答日期交回电脑、NAS 或安卓上的 Anki。",
+      hero_lead: "给已越狱、装有 KOReader 的 Kindle 用的开源刷题插件。把手机放远一点，没有消息弹窗，离线也能刷；遇到真不会的题，还能直接在墨水屏上点「AI 解析」针对这道题追问，刷完按作答日期把成绩交回 Anki。",
       cta_download: "前往下载插件",
       cta_converter: "在线转换 .apkg",
       hero_meta: "开源免费 · 零中心服务器（卡片只走家里 Wi-Fi）· 非官方 Anki 产品",
@@ -37,6 +37,29 @@
       feat2_p3: "管理同步与 AI 设置受 Kindle 屏幕上的 4 位配对码保护",
       cap_phone_import: "扫码选字段，即时看墨水屏效果",
       cap_phone_anki: "在手机上选牌组、看进度、一键同步",
+      feat3_title: "远离手机也不卡壳，不会的题直接问 AI",
+      feat3_body: "把手机放远了，遇到真没看懂的题怎么办？不用再把手机拿回来查资料、顺手刷走半小时。直接点屏幕底部的「AI 解析」，插件会把当前题目的题干、选项、答案和图片一并带给 AI，让你在墨水屏上直接围绕这道题多轮追问。",
+      feat3_p1: "自动带入整道题的文字与图片，不用手动抄题，直接问哪一步没懂就行",
+      feat3_p2: "支持连续追问，对话按卡片保存在 Kindle 上，下次复习到同一张还能接着看",
+      feat3_p3: "可选接入你自己的接口和密钥（支持 DeepSeek 等兼容接口），扫码填一次、只存本机、不进卡包",
+      ai_showcase: {
+        title: "AI 解析",
+        subtitle: "已自动附带当前题目与答案",
+        ctxLabel: "当前卡片：",
+        ctxText: "在标准大气压下，纯净水的沸点是 100 ℃。",
+        turns: [
+          {
+            q: "你：为什么到高原上水不到 100 ℃ 就开了？",
+            a: "水的沸点和周围大气压直接相关。高原海拔高、空气稀薄、气压低，水分子不需要那么高的温度就能挣脱液面变成水蒸气，所以拉萨一带水在 88 ℃ 左右就会沸腾。"
+          },
+          {
+            q: "你：那用高压锅为什么就能把饭煮熟？",
+            a: "高压锅把锅盖密封起来，水蒸气排不出去，锅内气压升高，水的沸点反而被推高到 110–120 ℃，食物就熟得快又透。"
+          }
+        ],
+        btnAsk: "继续追问",
+        btnBack: "返回卡片"
+      },
       sync_heading: "你的卡片放在哪？点一下看最省心的用法。",
       sync_sub: "Kindle 端的操作完全一致，按你平时主力使用 Anki 的设备选一条路线就行；也支持 Kindle 自己直接同步（见最后一项并先了解风险）。",
       way_desktop: "电脑上的 Anki",
@@ -114,6 +137,10 @@
       foot_converter: "本地转换器",
       demo_show_answer: "不会，看答案",
       demo_reveal: "显示答案",
+      demo_ai_btn: "AI 解析",
+      demo_ai_sub: "已自动带入本题上下文",
+      demo_ai_followup: "继续追问一句",
+      demo_ai_back: "返回题目",
       demo_undo: "撤销上一张",
       demo_skip: "跳过，不评分",
       demo_right: "答对了",
@@ -142,13 +169,21 @@
             "春眠不觉晓"
           ],
           correct: 0,
-          explain: "出自唐代李白《静夜思》：“床前明月光，<strong>疑是地上霜</strong>。举头望明月，低头思故乡。”"
+          explain: "出自唐代李白《静夜思》：“床前明月光，<strong>疑是地上霜</strong>。举头望明月，低头思故乡。”",
+          ai: [
+            { q: "你：为什么诗里写“疑是地上霜”，不说雪？", a: "秋夜月光清冷发白，薄薄铺在床前地面上，像一层刚凝结的秋霜，比大雪更显安静、微凉，也正好点出游子秋夜思乡的心境。" },
+            { q: "你：这里的“床”指的是现在的床吗？", a: "古诗里“床”常指卧具，也有一说指庭院里的井栏（井床）或胡床；无论哪一种，都是诗人深夜独处望月时的思乡画面。" }
+          ]
         },
         {
           type: "qa",
           deck: "英语入门",
           question: "Hello",
-          explain: "<strong>你好；喂</strong><br>最常用的英语问候语。<br>例句：<strong>Hello</strong>, nice to meet you!（你好，很高兴认识你！）"
+          explain: "<strong>你好；喂</strong><br>最常用的英语问候语。<br>例句：<strong>Hello</strong>, nice to meet you!（你好，很高兴认识你！）",
+          ai: [
+            { q: "你：Hello 和 Hi 用起来有什么区别？", a: "<strong>Hello</strong> 最通用，对陌生人、老师、同事或朋友都礼貌得体；<strong>Hi</strong> 更轻松随口，常用于熟人或朋友之间。" },
+            { q: "你：接电话时也能说 Hello 吗？", a: "可以，英语里接电话最自然的开场白就是一句 <strong>Hello?</strong>（相当于中文的“喂？”）。" }
+          ]
         },
         {
           type: "cloze",
@@ -156,7 +191,11 @@
           before: "在标准大气压下，纯净水的沸点是 ",
           answer: "100",
           after: " ℃。",
-          explain: "标准大气压下，纯净水在 <strong>0 ℃</strong> 结冰，在 <strong>100 ℃</strong> 沸腾。"
+          explain: "标准大气压下，纯净水在 <strong>0 ℃</strong> 结冰，在 <strong>100 ℃</strong> 沸腾。",
+          ai: [
+            { q: "你：为什么高原上水不到 100 ℃ 就开了？", a: "海拔越高，大气压越低，水分子更容易变成水蒸气，所以沸点会降低——例如海拔 3600 米的拉萨，水约 <strong>88 ℃</strong> 就会沸腾。" },
+            { q: "你：那用高压锅为什么能煮熟？", a: "密封加压后锅内气压高于标准大气压，沸点反而升到 <strong>110–120 ℃</strong>，米饭和肉类就更容易熟透。" }
+          ]
         }
       ],
       ways: {
@@ -293,7 +332,7 @@
       nav_converter: "Local Converter",
       nav_faq: "FAQ",
       hero_title: "Study Anki cards on e-ink.<br>Every review goes back.",
-      hero_lead: "An open-source KOReader plugin for jailbroken Kindles. No notifications, no network required while studying. Tap through exam choices, cloze, short-answer and image cards, then send reviews back to Anki by date.",
+      hero_lead: "An open-source KOReader plugin for jailbroken Kindles. Keep your phone out of reach while studying offline — and when a card genuinely stumps you, tap AI explain right on e-ink to ask follow-up questions about that card. Reviews go back to Anki by date.",
       cta_download: "Download plugin",
       cta_converter: "Convert .apkg locally",
       hero_meta: "Open source · No central server (home Wi-Fi only) · Not official Anki",
@@ -314,6 +353,29 @@
       feat2_p3: "Anki sync controls and AI settings are gated by a 4-digit pairing code on the Kindle",
       cap_phone_import: "Map fields with a live e-ink preview",
       cap_phone_anki: "Manage decks and trigger sync from your phone",
+      feat3_title: "Stuck without your phone? Ask AI right on the card",
+      feat3_body: "Putting your phone in another room shouldn't leave you stranded on a confusing card. Tap AI explain at the bottom of any card: the plugin sends that card's text, answer and images automatically, so you can ask targeted follow-up questions right on e-ink without picking up your phone.",
+      feat3_p1: "Full card context (including images) is attached automatically — just ask what confused you",
+      feat3_p2: "Supports multi-turn follow-up chats, saved per card on the Kindle for future reviews",
+      feat3_p3: "Optional, with your own OpenAI-compatible endpoint & key — pasted once via phone QR, stored only on the Kindle",
+      ai_showcase: {
+        title: "AI explain",
+        subtitle: "Card text & answer attached",
+        ctxLabel: "Card: ",
+        ctxText: "At standard atmospheric pressure, water boils at 100 °C.",
+        turns: [
+          {
+            q: "You: Why does water boil below 100 °C in the mountains?",
+            a: "Boiling happens when vapor pressure matches air pressure. At high altitude the air is thinner and pressure is lower, so water boils sooner — around 88 °C in Lhasa or 95 °C in Denver."
+          },
+          {
+            q: "You: And why does a pressure cooker cook faster?",
+            a: "Sealing in steam raises the pressure inside the pot, pushing water's boiling point up to roughly 115–120 °C so food cooks at a higher temperature."
+          }
+        ],
+        btnAsk: "Ask follow-up",
+        btnBack: "Back to card"
+      },
       sync_heading: "Where do your cards live? Pick your path.",
       sync_sub: "The steps on the Kindle stay the same — choose whichever device holds your Anki collection, or check the last tab for standalone Kindle sync.",
       way_desktop: "Desktop Anki",
@@ -391,6 +453,10 @@
       foot_converter: "Local Converter",
       demo_show_answer: "Show me the answer",
       demo_reveal: "Show answer",
+      demo_ai_btn: "AI explain",
+      demo_ai_sub: "Card context attached",
+      demo_ai_followup: "Ask follow-up",
+      demo_ai_back: "Back to card",
       demo_undo: "Undo last",
       demo_skip: "Skip",
       demo_right: "Right",
@@ -419,13 +485,21 @@
             "Saturn"
           ],
           correct: 1,
-          explain: "<strong>Mars</strong> looks red because iron oxide (rust) covers much of its rocky surface."
+          explain: "<strong>Mars</strong> looks red because iron oxide (rust) covers much of its rocky surface.",
+          ai: [
+            { q: "You: Why is Mars red if there's no liquid water today?", a: "Ancient Mars likely had liquid water and oxygen-rich chemistry that rusted iron-bearing minerals in its crust; windstorms then spread that reddish dust across the whole planet." },
+            { q: "You: Is it actually hot because it looks red?", a: "Not at all — Mars is farther from the Sun than Earth and has a thin atmosphere, so its average surface temperature is around <strong>-60 °C</strong>." }
+          ]
         },
         {
           type: "qa",
           deck: "French basics",
           question: "Bonjour",
-          explain: "<strong>Hello / Good day</strong> (French)<br>The everyday greeting in French.<br>Example: <strong>Bonjour</strong>, comment ça va ?"
+          explain: "<strong>Hello / Good day</strong> (French)<br>The everyday greeting in French.<br>Example: <strong>Bonjour</strong>, comment ça va ?",
+          ai: [
+            { q: "You: When do I switch from Bonjour to Bonsoir?", a: "Use <strong>Bonjour</strong> during the daytime, and switch to <strong>Bonsoir</strong> (good evening) around dusk or early evening, usually after 6 pm." },
+            { q: "You: Is Bonjour polite enough for shops and strangers?", a: "Yes — in France, saying <strong>Bonjour</strong> when entering a shop or starting any conversation is considered essential good manners." }
+          ]
         },
         {
           type: "cloze",
@@ -433,7 +507,11 @@
           before: "At standard atmospheric pressure, water boils at ",
           answer: "100",
           after: " °C.",
-          explain: "At sea-level pressure, pure water freezes at <strong>0 °C</strong> and boils at <strong>100 °C</strong>."
+          explain: "At sea-level pressure, pure water freezes at <strong>0 °C</strong> and boils at <strong>100 °C</strong>.",
+          ai: [
+            { q: "You: Why does water boil below 100 °C in the mountains?", a: "Lower air pressure at high altitude makes it easier for water molecules to escape as steam — at 3,600 m, water boils near <strong>88 °C</strong>." },
+            { q: "You: How does a pressure cooker reverse that?", a: "By trapping steam to raise internal pressure, pushing water's boiling point up to <strong>115–120 °C</strong> so food cooks much faster." }
+          ]
         }
       ],
       ways: {
@@ -573,6 +651,8 @@
     index: 0,
     revealed: false,
     picked: null,
+    aiOpen: false,
+    aiStep: 1,
     history: []
   };
 
@@ -617,7 +697,29 @@
 
     renderWizard();
     renderManifest();
+    renderAiShowcase();
     renderDemo(false);
+  }
+
+  function renderAiShowcase() {
+    var s = t().ai_showcase;
+    var turnsHtml = s.turns.map(function (turn) {
+      return '<div class="ai-k-turn">' +
+        '<div class="ai-k-q">' + turn.q + '</div>' +
+        '<div class="ai-k-a">' + turn.a + '</div>' +
+      '</div>';
+    }).join("");
+    $("ai-showcase-card").innerHTML =
+      '<div class="ai-kindle-screen">' +
+        '<div class="ai-k-topbar"><strong>' + s.title + '</strong><span>' + s.subtitle + '</span></div>' +
+        '<div class="ai-k-context"><b>' + s.ctxLabel + '</b>' + s.ctxText + '</div>' +
+        turnsHtml +
+        '<div class="ai-k-footer">' +
+          '<span class="ai-k-pill dark">' + s.btnAsk + '</span>' +
+          '<span class="ai-k-pill">' + s.btnBack + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ai-kindle-chin"><span></span></div>';
   }
 
   function renderManifest() {
@@ -701,7 +803,7 @@
           '<div class="k-foot-links"><button type="button" class="k-text-btn" id="demo-undo">' + dict.demo_undo + '</button><span></span></div>' +
         '</div>';
       $("demo-restart").addEventListener("click", function () {
-        demo = { index: 0, revealed: false, picked: null, history: [] };
+        demo = { index: 0, revealed: false, picked: null, aiOpen: false, aiStep: 1, history: [] };
         renderDemo(true);
       });
       $("demo-undo").addEventListener("click", undoDemo);
@@ -715,6 +817,35 @@
     var head =
       '<div class="k-top"><span class="k-deck">' + card.deck + '</span><span class="k-count">' + (demo.index + 1) + ' / ' + cards.length + '</span></div>' +
       '<div class="k-progress"><i style="width:' + pct.toFixed(2) + '%"></i></div>';
+
+    if (demo.aiOpen) {
+      var turns = (card.ai || []).slice(0, demo.aiStep);
+      var threadHtml = turns.map(function (turn) {
+        return '<div class="k-ai-msg user">' + turn.q + '</div>' +
+          '<div class="k-ai-msg bot">' + turn.a + '</div>';
+      }).join("");
+      var hasMore = demo.aiStep < (card.ai || []).length;
+      screen.innerHTML = head +
+        '<div class="k-ai-head"><strong>' + dict.demo_ai_btn + '</strong><span>' + dict.demo_ai_sub + '</span></div>' +
+        '<div class="k-ai-thread">' + threadHtml + '</div>' +
+        '<div class="k-ai-actions">' +
+          (hasMore ? '<button type="button" class="k-ai-btn solid" id="demo-ai-more">' + dict.demo_ai_followup + '</button>' : '') +
+          '<button type="button" class="k-ai-btn' + (hasMore ? '' : ' solid') + '" id="demo-ai-back">' + dict.demo_ai_back + '</button>' +
+        '</div>';
+      if (withFlash) triggerEinkRefresh();
+      var moreBtn = $("demo-ai-more");
+      if (moreBtn) {
+        moreBtn.addEventListener("click", function () {
+          demo.aiStep += 1;
+          renderDemo(true);
+        });
+      }
+      $("demo-ai-back").addEventListener("click", function () {
+        demo.aiOpen = false;
+        renderDemo(true);
+      });
+      return;
+    }
 
     var body = "";
     var bottom = "";
@@ -730,7 +861,7 @@
           '<div class="k-bottom">' +
             '<div class="k-foot-links">' +
               '<button type="button" class="k-text-btn" id="demo-reveal">' + dict.demo_show_answer + '</button>' +
-              '<button type="button" class="k-text-btn" id="demo-undo"' + (demo.history.length ? '' : ' disabled') + '>' + dict.demo_undo + '</button>' +
+              '<button type="button" class="k-text-btn k-ai-trigger" id="demo-ai-open">' + dict.demo_ai_btn + '</button>' +
             '</div>' +
           '</div>';
       } else if (card.type === "cloze") {
@@ -739,8 +870,8 @@
           '<div class="k-bottom">' +
             '<button type="button" class="k-show-btn" id="demo-reveal">' + dict.demo_reveal + '</button>' +
             '<div class="k-foot-links">' +
+              '<button type="button" class="k-text-btn k-ai-trigger" id="demo-ai-open">' + dict.demo_ai_btn + '</button>' +
               '<button type="button" class="k-text-btn" id="demo-undo"' + (demo.history.length ? '' : ' disabled') + '>' + dict.demo_undo + '</button>' +
-              '<button type="button" class="k-text-btn" id="demo-skip">' + dict.demo_skip + '</button>' +
             '</div>' +
           '</div>';
       } else {
@@ -749,8 +880,8 @@
           '<div class="k-bottom">' +
             '<button type="button" class="k-show-btn" id="demo-reveal">' + dict.demo_reveal + '</button>' +
             '<div class="k-foot-links">' +
+              '<button type="button" class="k-text-btn k-ai-trigger" id="demo-ai-open">' + dict.demo_ai_btn + '</button>' +
               '<button type="button" class="k-text-btn" id="demo-undo"' + (demo.history.length ? '' : ' disabled') + '>' + dict.demo_undo + '</button>' +
-              '<button type="button" class="k-text-btn" id="demo-skip">' + dict.demo_skip + '</button>' +
             '</div>' +
           '</div>';
       }
@@ -802,6 +933,7 @@
         '<div class="k-bottom">' +
           '<div class="k-ratings">' + ratingsHtml + '</div>' +
           '<div class="k-foot-links">' +
+            '<button type="button" class="k-text-btn k-ai-trigger" id="demo-ai-open">' + dict.demo_ai_btn + '</button>' +
             '<button type="button" class="k-text-btn" id="demo-undo"' + (demo.history.length ? '' : ' disabled') + '>' + dict.demo_undo + '</button>' +
             '<button type="button" class="k-text-btn" id="demo-skip">' + dict.demo_skip + '</button>' +
           '</div>' +
@@ -811,6 +943,14 @@
     screen.innerHTML = head + body + bottom;
     if (withFlash) triggerEinkRefresh();
 
+    var aiOpenBtn = $("demo-ai-open");
+    if (aiOpenBtn) {
+      aiOpenBtn.addEventListener("click", function () {
+        demo.aiOpen = true;
+        demo.aiStep = 1;
+        renderDemo(true);
+      });
+    }
     screen.querySelectorAll(".k-opt-btn").forEach(function (btn) {
       btn.addEventListener("click", function () {
         demo.picked = Number(btn.getAttribute("data-opt"));
@@ -832,6 +972,8 @@
         demo.index += 1;
         demo.revealed = false;
         demo.picked = null;
+        demo.aiOpen = false;
+        demo.aiStep = 1;
         renderDemo(true);
       });
     });
@@ -842,6 +984,8 @@
         demo.index += 1;
         demo.revealed = false;
         demo.picked = null;
+        demo.aiOpen = false;
+        demo.aiStep = 1;
         renderDemo(true);
       });
     }
@@ -855,6 +999,8 @@
     demo.index = prev.index;
     demo.picked = prev.picked;
     demo.revealed = true;
+    demo.aiOpen = false;
+    demo.aiStep = 1;
     renderDemo(true);
   }
 
