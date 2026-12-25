@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Put the website and the released files into dist/site/, ready to upload.
 
-    python3 scripts/assemble-site.py 0.3.0           the files of make_release_zips.sh 0.3.0
+    python3 scripts/assemble-site.py 0.3.1           the files of make_release_zips.sh 0.3.1
     python3 scripts/assemble-site.py --check <url>   what is online against dist/site/
 
 The files go to download/, where people and installed plugins fetch them. The page

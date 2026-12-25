@@ -1,7 +1,7 @@
 local _ = require("i18n").t
 
 return {
-    version = "0.3.0",
+    version = "0.3.1",
     fullname = _("Kindle Anki"),
     description = _([[Review Kindle card packs with short-answer and choice cards, plus direct text AI explanations. Not official Anki.]]),
 }

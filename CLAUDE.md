@@ -28,8 +28,8 @@ python3 tools/kindle_anki_importer.py --help   # CLI converter
 
 # The released computer converter: web/ as one offline HTML file
 python3 packaging/build_standalone_html.py dist/release/Kindle-Anki-converter.html
-./packaging/make_release_zips.sh 0.3.0          # plugin zip, that HTML, and the Anki add-on into dist/release/
-python3 scripts/assemble-site.py 0.3.0          # the website (site/) with those files, ready to upload, into dist/site/
+./packaging/make_release_zips.sh 0.3.1          # plugin zip, that HTML, and the Anki add-on into dist/release/
+python3 scripts/assemble-site.py 0.3.1          # the website (site/) with those files, ready to upload, into dist/site/
 python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon   # the add-on alone
 
 # The Android app (JDK 17+, ANDROID_HOME with platform 36)

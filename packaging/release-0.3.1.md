@@ -1,5 +1,5 @@
-<!-- Text of the GitHub release v0.3.0. Not published yet. -->
-# Kindle Anki 0.3.0
+<!-- Text of the GitHub release v0.3.1. Not published yet. -->
+# Kindle Anki 0.3.1
 
 在 Kindle 上刷你的 Anki 卡片，评分会回到 Anki。
 
@@ -15,11 +15,11 @@
 
 | 文件 | 谁需要 |
 |---|---|
-| `kindleanki.koplugin-v0.3.0.zip` | 所有人：Kindle 插件 |
+| `kindleanki.koplugin-v0.3.1.zip` | 所有人：Kindle 插件 |
 | `kindle-anki-sync-v0.1.0.ankiaddon` | 用电脑上的 Anki 同步 |
 | `Kindle-Anki-Android-v0.1.0.apk` | 用安卓手机上的 AnkiDroid 同步 |
-| `Kindle-Anki-converter-v0.3.0.html` | 没有 Wi-Fi，在电脑上转换卡包 |
-| `kindle-anki-engine-v0.3.0.zip` | 连自建同步服务器，或直接登录 AnkiWeb（非官方，账号可能被停用，不推荐） |
+| `Kindle-Anki-converter-v0.3.1.html` | 没有 Wi-Fi，在电脑上转换卡包 |
+| `kindle-anki-engine-v0.3.1.zip` | 连自建同步服务器，或直接登录 AnkiWeb（非官方，账号可能被停用，不推荐） |
 
 `update.json` 是给已装好的插件检查更新用的，不用下载。
 
@@ -43,11 +43,11 @@ Study your Anki cards on a Kindle; the ratings go back to Anki.
 
 | File | For |
 |---|---|
-| `kindleanki.koplugin-v0.3.0.zip` | everyone: the Kindle plugin |
+| `kindleanki.koplugin-v0.3.1.zip` | everyone: the Kindle plugin |
 | `kindle-anki-sync-v0.1.0.ankiaddon` | syncing with Anki on a computer |
 | `Kindle-Anki-Android-v0.1.0.apk` | syncing with AnkiDroid on a phone |
-| `Kindle-Anki-converter-v0.3.0.html` | converting packs on a computer without Wi-Fi |
-| `kindle-anki-engine-v0.3.0.zip` | a sync server of your own, or a direct AnkiWeb login (unofficial, your account may be suspended, not recommended) |
+| `Kindle-Anki-converter-v0.3.1.html` | converting packs on a computer without Wi-Fi |
+| `kindle-anki-engine-v0.3.1.zip` | a sync server of your own, or a direct AnkiWeb login (unofficial, your account may be suspended, not recommended) |
 
 `update.json` is for installed plugins that look for updates; you do not need it.
 

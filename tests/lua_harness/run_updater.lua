@@ -1,11 +1,11 @@
 #!/usr/bin/env lua
 -- updater.lua against a pretended website, GitHub and mirrors.
---   lua run_updater.lua <scratch folder> <http://127.0.0.1:port> <public key>
+--   lua run_updater.lua <scratch folder> <http://127.0.0.1:port> <public key> <new version>
 -- tests/test_kindle_updater_lua.py makes the folder and runs the server.
 -- Exits 0 and prints ALL OK when every scenario passes.
 io.stdout:setvbuf("line")
 
-local scratch, server, key = arg[1], arg[2], arg[3]
+local scratch, server, key, NEW = arg[1], arg[2], arg[3], arg[4]
 local root = (arg[0] or ""):match("^(.*)/tests/lua_harness/[^/]+$") or "."
 package.path = root .. "/plugin/kindleanki.koplugin/?.lua;" .. root .. "/tests/lua_harness/?.lua;" .. package.path
 
@@ -99,7 +99,7 @@ check("versions compare by number", Updater.newer("0.10.0", "0.9.1") and Updater
 -- Where it comes from.
 world("site=ok&github=ok&slow=ok&fast=ok")
 local release = updater:check()
-check("the website is asked first", release and release.version == "0.3.0" and names(release) == "site slow fast github")
+check("the website is asked first", release and release.version == NEW and names(release) == "site slow fast github")
 world("site=down&github=ok&slow=ok&fast=ok")
 check("then the fastest mirror", names(updater:check()) == "fast slow github")
 world("site=down&github=ok&slow=page&fast=page")
@@ -112,7 +112,7 @@ none, err = updater:check()
 check("a release signed by somebody else is none", none == nil and err == "not_ours")
 world("site=down&github=ok&slow=ok&fast=old")
 release = updater:check()
-check("a mirror that lags behind does not hide the new one", release.version == "0.3.0" and names(release) == "slow github")
+check("a mirror that lags behind does not hide the new one", release.version == NEW and names(release) == "slow github")
 world("site=ok&github=ok&slow=ok&fast=ok")
 for source, expected in pairs({ site = "site", mirror = "fast slow", github = "github" }) do
     updater:set_source(source)
@@ -132,7 +132,7 @@ check("no engine, no engine to fetch", not updater:needs_engine(release) and upd
 world("site=cut&github=ok&slow=page&fast=changed")
 release = updater:check()
 local ready, problem = updater:prepare(release)
-check("what a source has damaged comes from the next", ready ~= nil and #ready == 1 and ready[1].version == "0.3.0")
+check("what a source has damaged comes from the next", ready ~= nil and #ready == 1 and ready[1].version == NEW)
 check("until it is installed nothing changes", updater:version() == "0.2.0" and updater:previous_version() == nil)
 updater:clean_up()
 check("a cancelled update leaves nothing", not run("test -e " .. quote(Updater.FOLDER)))
@@ -141,7 +141,7 @@ for _, kind in ipairs({ "breaks", "deaf", "crawls" }) do
     release = updater:check()
     check("a bad line is tried again: " .. kind, names(release) == "site slow fast github")
     ready = release and updater:prepare(release)
-    check("and a broken download goes on: " .. kind, ready and #ready == 1 and ready[1].version == "0.3.0")
+    check("and a broken download goes on: " .. kind, ready and #ready == 1 and ready[1].version == NEW)
 end
 updater:clean_up()
 world("site=ok&github=down&slow=down&fast=down")
@@ -163,14 +163,14 @@ check("changed everywhere: refused", ready == nil and problem == "damaged" and u
 world("site=ok&github=ok&slow=ok&fast=ok")
 
 -- Installing, and back.
-check("it installs", updater:install(updater:prepare(updater:check())) and updater:version() == "0.3.0")
+check("it installs", updater:install(updater:prepare(updater:check())) and updater:version() == NEW)
 check("all of it", read(Updater.PLUGIN .. "/web/index.html") == "new page" and read(Updater.PLUGIN .. "/gone.lua") == nil)
 check("the old one is kept beside it", updater:previous_version() == "0.2.0"
     and run("test -d " .. quote(scratch .. "/plugins/.kindleanki.koplugin.previous")))
 check("the workspace is empty again", not run("test -e " .. quote(Updater.FOLDER)))
-check("switching back works", updater:switch_back() and updater:version() == "0.2.0" and updater:previous_version() == "0.3.0"
+check("switching back works", updater:switch_back() and updater:version() == "0.2.0" and updater:previous_version() == NEW
     and read(Updater.PLUGIN .. "/gone.lua") == "old")
-check("and forth again", updater:switch_back() and updater:version() == "0.3.0")
+check("and forth again", updater:switch_back() and updater:version() == NEW)
 
 -- With the engine.
 run("mkdir -p " .. quote(Updater.ENGINE) .. " && printf old > " .. quote(Updater.ENGINE .. "/kindle-anki-engine"))
@@ -188,14 +188,14 @@ local function file(name)
     return parts and parts[1] or why
 end
 local part = file("good.zip")
-check("a downloaded zip is accepted", part.kind == "plugin" and part.version == "0.3.0" and run("test -f " .. quote(scratch .. "/files/good.zip")))
+check("a downloaded zip is accepted", part.kind == "plugin" and part.version == NEW and run("test -f " .. quote(scratch .. "/files/good.zip")))
 check("so is an engine", file("engine.zip").kind == "engine")
 for name, expected in pairs({ ["changed.zip"] = "damaged", ["extra.zip"] = "damaged", ["missing.zip"] = "damaged",
         ["forged.zip"] = "not_ours", ["unsigned.zip"] = "not_ours", ["pack.zip"] = "not_ours", ["swapped.zip"] = "not_ours",
         ["cut.zip"] = "damaged" }) do
     check("refused: " .. name, file(name) == expected and not run("test -e " .. quote(Updater.FOLDER)))
 end
-check("nothing of that was installed", updater:version() == "0.3.0")
+check("nothing of that was installed", updater:version() == NEW)
 
 Updater.KEY = ""
 none, err = updater:check()

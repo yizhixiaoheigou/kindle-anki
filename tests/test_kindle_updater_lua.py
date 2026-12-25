@@ -199,7 +199,7 @@ class UpdaterTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         result = subprocess.run(
             [LUA, str(ROOT / "tests" / "lua_harness" / "run_updater.lua"), str(self.temp),
-             f"http://127.0.0.1:{server.server_port}", public],
+             f"http://127.0.0.1:{server.server_port}", public, NEW],
             capture_output=True, text=True, timeout=120, cwd=str(ROOT),
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

@@ -2,6 +2,14 @@
 
 Notable changes to Kindle Anki. Format follows Keep a Changelog.
 
+## 0.3.1 — not published yet
+
+- **Update** on the Kindle goes through all addresses of our website and leaves a
+  slow one for the next. A broken download goes on where it stopped. In China one
+  of the two addresses hardly answered, and the update was often not found.
+- The website and the offline converter from it no longer carry Cloudflare's
+  visitor statistics, which it had added by itself.
+
 ## 0.3.0 — not published yet
 
 ### Sync with your own Anki

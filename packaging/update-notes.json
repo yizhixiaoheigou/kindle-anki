@@ -1,17 +1,9 @@
 {
-  "version": "0.3.0",
+  "version": "0.3.1",
   "zh": [
-    "可以和 Anki 同步：Kindle 上的评分会回到 Anki",
-    "刷题的画面重新做过，直接点选项作答",
-    "支持上下标、加粗和公式",
-    "「AI 解析」一点就讲，提问可以用九键拼音",
-    "以后可以在 Kindle 上直接更新"
+    "查找和下载更新更可靠：太慢会自动换线路，断了会接着下"
   ],
   "en": [
-    "Syncs with Anki: ratings on the Kindle go back to it",
-    "New study screens: tap an option to answer",
-    "Raised and lowered text, bold, and formulas",
-    "AI explain works at one tap",
-    "From now on, updates install on the Kindle itself"
+    "Updates are found and downloaded more reliably, also on a bad line"
   ]
 }
