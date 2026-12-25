@@ -307,3 +307,7 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   for the Kindle, with whole sentences and a choice of syllables, which the remote lacks.
 - The owner wanted the downloads on the website itself, hosted for nothing at Cloudflare,
   and the updates from there, as their remote-control project does it.
+- The first look for an update from the owner's Kindle failed although the website was
+  up. Wi-Fi and Chinese sites were fine; of our site's two Cloudflare addresses one
+  hardly answered. Trying again did not help, as KOReader took the same one each time;
+  going through the addresses did.

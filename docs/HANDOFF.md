@@ -11,14 +11,14 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-25.
 
 | | State |
 |---|---|
-| GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under 0.3.0 in the changelog is missing there, all of Anki sync included |
+| GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything above 0.2.0 in the changelog is missing there, all of Anki sync included |
 | Gitea `main` (`origin`, private hub) | all work since 0.2.0, with the website (`site/`), icon, README and phone page another AI redrew on 2026-12-25, and the nine-key keyboard (`3333403`) |
 | Nine-key Pinyin keyboard | merged and on the Kindle 2026-12-25; typing, picking a word and the switch to English and back tried there. Finding words takes 1–5 ms per key on average, 14 ms at most. It does not learn words |
 | The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin and engine 0.3.0, the signed release files, since 2026-12-25; no sync with the new engine yet, the first one fetches every card again |
 | AI setup with services, Get models and the Anthropic format; "AI explain" offers an explanation at one tap or an own question | merged and on the owner's Kindle; there the list of services and the two choices were opened, no question was sent to a real service yet |
-| Updates on the Kindle | built, merged and on the owner's Kindle, no update tried there. The key exists since 2026-12-25 (`updatekey.lua`), and 0.3.0 on the owner's Kindle has it: signatures are checked there in 0.1 s. *Check for updates* says it found nothing, after about 40 s, as neither website nor GitHub has an `update.json` yet. Download and install untried on a real Kindle |
-| Website (`site/`) | drawn by another AI; since 2026-12-25 it also hosts the downloads and the updates, at the owner's wish. `scripts/assemble-site.py` puts it together; tried locally with the files of 0.3.0, which `updater.lua` found and installed. Online since 2026-12-25 at <https://kindle-anki.pages.dev> with 0.3.0; the subdomain that the plugin asks, `kindle-anki.craftworklab.com`, waits for the owner to add it at Cloudflare |
-| Release 0.3.0 | prepared 2026-12-25, not published: signed files and the website with them in `$DEVDATA_ROOT/kindle-anki/release-0.3.0/`, text for GitHub in `packaging/release-0.3.0.md`. Built from `5b584a6`; later changes to the plugin, converters, engine, add-on or app need a new build. The signed app installs and opens on emulated Android 14; no sync was tried with this build |
+| Updates on the Kindle | built, merged and on the owner's Kindle with the key (`updatekey.lua`). 0.3.0 there did not find the website's update on 2026-12-25: from the owner's line one of Cloudflare's two addresses for our site gives 50–98 KB/s, the other about 1 KB/s or nothing, and KOReader always took the same one. 0.3.1 goes through the addresses, leaves slow ones and continues broken downloads; its `updater.lua`, run by itself on that Kindle, found the update 3 times of 3 (1–11 s) and fetched plugin (38 s) and engine (89 s). Installing an online update is untried on a real Kindle |
+| Website (`site/`) | drawn by another AI; since 2026-12-25 it also hosts the downloads and the updates, at the owner's wish. `scripts/assemble-site.py` puts it together. Online since that day with 0.3.0 at <https://kindle-anki.craftworklab.com> and <https://kindle-anki.pages.dev>. Under the first, Cloudflare adds its statistics script to the pages for browsers, also to the offline converter; `no-transform` in `site/_headers` is to stop it, not online yet |
+| Release 0.3.1 | prepared 2026-12-25, not published: signed files and the website with them in `$DEVDATA_ROOT/kindle-anki/release-0.3.1/`, text for GitHub in `packaging/release-0.3.1.md`. Built from `e458d01`; the engine's program and the Android app are those of 0.3.0. Later changes to the plugin, converters, engine, add-on or app need a new build. The signed app installs and opens on emulated Android 14; no sync was tried with this build |
 | Keys | the update key and the Android key are outside the repository, in `~/.config/kindle-anki-release/` on the owner's VM and MacBook |
 | The owner's Mac, Windows PC, NAS | no add-on installed; the NAS has a stopped trial container with an older add-on and no data |
 | ESP32 firmware | put aside by the owner on 2026-12-24, on the local branch `esp32-firmware` only; its own hand-off is there |
@@ -59,10 +59,10 @@ build the app or the engine.
 Each step needs the owner's go-ahead. Proposed to them on 2026-12-24, no answer
 yet: prepare the next release first.
 
-1. **Release 0.3.0.** Each step with the owner's yes: put the
-   website online (`packaging/README.md`; the owner adds the subdomain at Cloudflare),
-   push to GitHub and publish the release with `packaging/release-0.3.0.md` and the
-   same files, with a date in the changelog. README describes 0.3.0 already, so it goes
+1. **Release 0.3.1.** Each step with the owner's yes: put the website with 0.3.1
+   online (`packaging/README.md`), check it, update the owner's Kindle from there,
+   push to GitHub and publish the release with `packaging/release-0.3.1.md` and the
+   same files, with a date in the changelog. README describes it already, so it goes
    to GitHub together with the files; GitHub's one-line description needs sync in it too.
    Later: publish the container image, then drop `--build` from ANKI_ON_NAS; upload the
    add-on to AnkiWeb with `anki-addon/README.md` as its text; add `anki` and the app's
