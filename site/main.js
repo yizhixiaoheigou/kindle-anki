@@ -772,7 +772,7 @@
     var dict = t();
     var here = HERE[f.key];
     if (!here) return '<span class="file-none">' + dict.dl_none + '</span>';
-    return '<a class="file-get" href="download/' + here.name + '" download aria-label="' + dict.dl_get + " " + f.title + '">' +
+    return '<a class="file-get" href="download/' + here.name + '" download="' + here.name + '" aria-label="' + dict.dl_get + " " + f.title + '">' +
       '<b>' + dict.dl_get + '</b><span>v' + here.version + '</span><span>' + size(here.size) + '</span></a>';
   }
 

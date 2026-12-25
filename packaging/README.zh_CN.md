@@ -122,8 +122,8 @@ python3 scripts/assemble-site.py --check https://kindle-anki.craftworklab.com
 `update.json` 不能缓存（`site/_headers`），文件不存在时要返回 404（`site/404.html`；没有它，Pages 会返回首页）。
 `--check` 会逐项核对。Pages 单个文件上限 25 MiB，我们最大的是同步引擎的 zip，8 MB。没有官网时，更新从 GitHub 取。
 
-Pages 项目还没有建。`craftworklab.com` 是项目主人在 Cloudflare 上的域名，要在那里把 `kindle-anki` 这个子域名加为项目的
-自定义域名。
+Pages 项目叫 `kindle-anki`，在项目主人的账号下；`wrangler` 在 Mac 上已登录。子域名在 Cloudflare 上这个项目的
+「自定义域」里设置。
 
 ## NAS 用的容器镜像
 

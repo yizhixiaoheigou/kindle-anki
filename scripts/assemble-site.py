@@ -89,10 +89,19 @@ def assemble(version: str, release: Path, out: Path) -> None:
         print("No update.json, the release is not signed: Kindles will find no update here.", file=sys.stderr)
 
 
+class Moved(urllib.request.HTTPRedirectHandler):
+    """Pages sends name.html on to name with 308, which Python knows since 3.11."""
+
+    def http_error_308(self, req, fp, code, msg, headers):
+        return self.http_error_301(req, fp, 301, msg, headers)
+
+
 def check(url: str, out: Path) -> None:
+    opener = urllib.request.build_opener(Moved)
+
     def get(path: str) -> bytes:
         request = urllib.request.Request(url.rstrip("/") + "/" + path, headers={"User-Agent": "kindle-anki"})
-        with urllib.request.urlopen(request, timeout=30) as answer:
+        with opener.open(request, timeout=30) as answer:
             return answer.read()
 
     wrong = []

@@ -139,8 +139,8 @@ answer 404 for a missing file (`site/404.html`; without it Pages sends the front
 `--check` tries all of this. Pages takes files up to 25 MiB; the engine's zip, our
 largest, has 8 MB. Without the website, updates come from GitHub.
 
-The Pages project does not exist yet. `craftworklab.com` is the owner's, at Cloudflare;
-the name `kindle-anki` in it has to be added as the project's custom domain there.
+The Pages project is `kindle-anki`, on the owner's account; `wrangler` is logged in on
+their Mac. The subdomain is set in the project's *Custom domains* at Cloudflare.
 
 ## Container image for a NAS
 
