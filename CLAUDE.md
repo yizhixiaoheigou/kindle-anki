@@ -30,7 +30,6 @@ python3 tools/kindle_anki_importer.py --help   # CLI converter
 python3 packaging/build_standalone_html.py dist/release/Kindle-Anki-converter.html
 ./packaging/make_release_zips.sh 0.2.0          # plugin zip, that HTML, and the Anki add-on into dist/release/
 python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon   # the add-on alone
-python3 packaging/build_site.py dist/release dist/site   # the website (site/) with the signed release's files
 
 # The Android app (JDK 17+, ANDROID_HOME with platform 36)
 cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug

@@ -14,7 +14,7 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-24.
 | GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under "Unreleased" in the changelog is missing there, all of Anki sync included |
 | Gitea `main` (`origin`, private hub) | `4aa0b9d`: all work since 0.2.0 with the new study screens, merged with the owner's OK |
 | The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `4aa0b9d`; the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
-| Updates on the Kindle, and the website (`site/`) | built on the local branch `kindle-next`, not merged. There is no release key yet, the website is not online, and no release has an `update.json`, so *Check for updates* finds nothing |
+| Updates on the Kindle | built on the local branch `kindle-next`, not merged. Somebody else makes the website, at the owner's wish; what the plugin needs from it is in `packaging/README.md`. There is no release key yet, the website is not online, and no release has an `update.json`, so *Check for updates* finds nothing |
 | The owner's Mac, Windows PC, NAS | no add-on installed; the NAS has a stopped trial container with an older add-on and no data |
 | ESP32 firmware | put aside by the owner on 2026-12-24, on the local branch `esp32-firmware` only; its own hand-off is there |
 
@@ -58,8 +58,8 @@ yet: prepare the next release first.
    to GitHub together with them, not before; GitHub's one-line description needs
    sync in it too. Make the key that signs updates (`packaging/README.md`), before
    the first version that can update itself goes out. Raise the plugin's version;
-   build the engine and `make_release_zips.sh`. Put the website online: the owner has
-   `craftworklab.com` at Cloudflare, `wrangler` is logged in on their Mac. Create the Android signing key and keep it in two
+   build the engine and `make_release_zips.sh`. Have the signed files put
+   into the website's `/download/` (`packaging/README.md`). Create the Android signing key and keep it in two
    places outside the repository: every later version needs the same key. Publish
    the container image (`packaging/README.md`), then drop `--build` from
    ANKI_ON_NAS. Upload the add-on to AnkiWeb with `anki-addon/README.md` as its

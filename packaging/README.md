@@ -117,20 +117,20 @@ For each release:
    zips (`release.json` inside) and writes `update.json`.
 3. Upload everything in `dist/release/`, `update.json` too, to a GitHub release with
    the tag `v<version>`, marked as the latest.
-4. Publish the website, below.
+4. Put the same files into the website's `/download/`, below.
 
 ## Website
 
-`site/` is the website, `https://kindle-anki.craftworklab.com`, on Cloudflare Pages:
-two plain pages, Chinese and English, without a build tool. Installed plugins look
-for updates in its `/download/`.
+The website is made outside this repository. Installed plugins look for updates at
+`https://kindle-anki.craftworklab.com/download/` (`Updater.SITE` in `updater.lua`), so
+it has to serve there, unchanged and under the same names:
 
-```bash
-python3 packaging/build_site.py dist/release dist/site
-npx --yes wrangler@4 pages deploy dist/site --project-name=kindle-anki --branch=main
-```
+- `update.json`, without caching (`Cache-Control: no-cache`);
+- `kindleanki.koplugin-v<version>.zip`;
+- `kindle-anki-engine-v<version>.zip`, when the release has one.
 
-Publishing needs the owner's approval each time. Pages takes files up to 25 MB.
+Upload the zips before `update.json`, or all at once. A missing file must answer
+404, not with a page. Without the website, updates come from GitHub.
 
 ## Container image for a NAS
 

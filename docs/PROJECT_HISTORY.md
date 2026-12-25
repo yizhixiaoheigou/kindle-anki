@@ -296,4 +296,5 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
 - The owner asked whether the plugin can update itself, and chose the ways: a website
   on their own domain, GitHub through a mirror, GitHub, or a file downloaded by hand.
   Three of eleven known mirrors answered that day, so each release names the ones
-  to use. As mirrors are strangers, releases are signed.
+  to use. As mirrors are strangers, releases are signed. A website drawn here
+  (`67f1974`) was taken out again: somebody else makes it.

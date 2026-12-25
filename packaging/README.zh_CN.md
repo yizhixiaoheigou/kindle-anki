@@ -104,19 +104,18 @@ python3 packaging/sign_release.py new-key <仓库外的文件>
 2. `KINDLE_ANKI_RELEASE_KEY=<文件> ./packaging/make_release_zips.sh <版本>`：给 zip 签名（里面多一个 `release.json`），
    并写出 `update.json`。
 3. 把 `dist/release/` 里的全部文件（包括 `update.json`）传到 GitHub 的 Release，标签是 `v<版本>`，设为最新版。
-4. 发布官网，见下。
+4. 把同样的文件放进官网的 `/download/`，见下。
 
 ## 官网
 
-`site/` 就是官网 `https://kindle-anki.craftworklab.com`，放在 Cloudflare Pages：中英文各一页，不用构建工具。装好的插件
-会去它的 `/download/` 找新版。
+官网不在这个仓库里做。装好的插件会去 `https://kindle-anki.craftworklab.com/download/` 找新版（`updater.lua` 里的
+`Updater.SITE`），所以官网要在那里原样提供这些文件，文件名不能改：
 
-```bash
-python3 packaging/build_site.py dist/release dist/site
-npx --yes wrangler@4 pages deploy dist/site --project-name=kindle-anki --branch=main
-```
+- `update.json`，不要缓存（`Cache-Control: no-cache`）；
+- `kindleanki.koplugin-v<版本>.zip`；
+- `kindle-anki-engine-v<版本>.zip`，这一版有才放。
 
-每次发布都要先得到所有者同意。Pages 单个文件上限 25 MB。
+先传 zip 再传 `update.json`，或者一起传。文件不存在时要返回 404，不能返回一个网页。没有官网时，更新从 GitHub 取。
 
 ## NAS 用的容器镜像
 

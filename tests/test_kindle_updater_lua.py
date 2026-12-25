@@ -22,7 +22,6 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "packaging"))
-import build_site  # noqa: E402
 import sign_release  # noqa: E402
 
 PLUGIN = ROOT / "plugin" / "kindleanki.koplugin"
@@ -166,22 +165,6 @@ class UpdaterTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("ALL OK", result.stdout)
-
-    def test_the_website_has_what_the_plugin_asks_for(self) -> None:
-        key, _ = self.key("ours")
-        release, out = self.release("good", NEW, key), self.temp / "site"
-        with self.assertRaises(SystemExit):
-            build_site.build(self.temp, out)
-        build_site.build(release, out)
-        for name in ("update.json", f"kindleanki.koplugin-v{NEW}.zip", f"kindle-anki-engine-v{NEW}.zip"):
-            self.assertEqual((out / "download" / name).read_bytes(), (release / name).read_bytes())
-        for page in ("index.html", "en/index.html"):
-            text = (out / page).read_text("utf-8")
-            self.assertIn(f'href="/download/kindleanki.koplugin-v{NEW}.zip"', text)
-            self.assertNotIn("Android-v", text)  # Not in this release.
-            for link in re.findall(r'(?:href|src)="(/[^"#]*)"', text):
-                path = out / link[1:]
-                self.assertTrue((path / "index.html" if link.endswith("/") else path).is_file(), link)
 
     def test_the_key_is_made_once_and_must_match(self) -> None:
         key, _ = self.key("ours")
