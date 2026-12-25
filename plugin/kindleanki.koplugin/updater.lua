@@ -30,9 +30,12 @@ local MANIFEST = "update.json"
 local PROGRAM = "kindle-anki-engine"
 local MAX_MANIFEST_BYTES = 64 * 1024
 local MAX_BYTES = 64 * 1024 * 1024
--- How often in a row a broken connection is tried again. From some countries
--- half of the connections to our site break.
-local TRIES = 3
+-- Our site has several addresses. From some countries one is fast and the next
+-- hardly answers (measured in China: 98 and 1 KB/s). So: do not wait long, try
+-- the next one. This many failures in a row are too many.
+local TRIES = 4
+-- Bytes per second below which a download moves to the next, and after how long.
+local SLOW, SLOW_SECONDS = 16 * 1024, 8
 
 local function mode(path) return lfs.attributes(path, "mode") end
 
@@ -155,25 +158,73 @@ function Updater:open_signed(text, kind)
     return content
 end
 
+-- For http.request: a connection to this one of a site's addresses. KOReader
+-- takes the first that connects, even if nothing comes from it afterwards.
+local function connect_to(address, secure)
+    return function()
+        local sock, err = socket.tcp()
+        if not sock then return nil, err end
+        local conn = setmetatable({}, { __index = function(_, name)
+            return function(_self, ...) return sock[name](sock, ...) end
+        end })
+        function conn.connect(_self, host, port)
+            local ok, problem = sock:connect(address, port)
+            if not ok or not secure then return ok, problem end
+            ok, problem = require("ssl").wrap(sock, {
+                mode = "client", protocol = "any", verify = "none",
+                options = { "all", "no_sslv2", "no_sslv3", "no_tlsv1" },
+            })
+            if not ok then return nil, problem end
+            sock = ok
+            sock:sni(host)
+            sock:settimeout(http.TIMEOUT)
+            return sock:dohandshake()
+        end
+        return conn
+    end
+end
+
 -- One file from the network, or what follows its first `have` bytes. Returns
 -- true, or nil and what went wrong: a number is the answer of a server, words
--- are a broken connection, which is worth another try.
-local function get(url, sink, block_seconds, total_seconds, max_bytes, have)
-    have = have or 0
-    local received, give_up = 0, os.time() + total_seconds
+-- are a broken connection, which is worth another try. "slow" is one below
+-- `min_speed`.
+local function get(url, sink, want)
+    local have, received, give_up, first = want.have or 0, 0, os.time() + want.total_seconds, nil
     local function capped(chunk, err)
         received = received + #(chunk or "")
-        if received > max_bytes then return nil, "too large" end
+        if received > want.max_bytes then return nil, "too large" end
         if os.time() > give_up then return nil, "timeout" end
-        return sink(chunk, err)
+        first = first or socket.gettime()
+        local seconds = socket.gettime() - first
+        local kept, problem = sink(chunk, err)
+        if kept and chunk and want.min_speed and seconds > SLOW_SECONDS and received < want.min_speed * seconds then
+            return nil, "slow"
+        end
+        return kept, problem
     end
-    socketutil:set_timeout(block_seconds, total_seconds)
+    socketutil:set_timeout(want.block_seconds, want.total_seconds)
     local ok, code = pcall(function() return socket.skip(1, http.request{
         url = url, sink = capped, headers = have > 0 and { ["Range"] = "bytes=" .. have .. "-" } or nil,
+        create = want.address and connect_to(want.address, url:match("^https:") ~= nil) or nil,
     }) end)
     socketutil:reset_timeout()
     if ok and code == (have > 0 and 206 or 200) then return true end
     return nil, ok and tonumber(code) or tostring(code)
+end
+
+-- Our site's addresses, one after the other: place.turn stays at one that
+-- works. nil leaves the choice to KOReader.
+local function address_of(place)
+    if place.name ~= "site" or http.PROXY then return nil end
+    if not place.addresses then
+        local _first, found = socket.dns.toip(place.files:match("^https?://([^/:]+)") or "")
+        place.addresses, place.turn = type(found) == "table" and found.ip or {}, 0
+    end
+    return place.addresses[place.turn % math.max(1, #place.addresses) + 1]
+end
+
+local function next_address(place)
+    if place.turn then place.turn = place.turn + 1 end
 end
 
 function Updater:mirrors()
@@ -200,12 +251,13 @@ end
 function Updater:ask(place)
     local chunks, started, ok, problem
     -- Only our own site: of the others there are several, and GitHub is the last.
-    local tries, wait = 1, 6
-    if place.name == "site" then tries, wait = TRIES, 10 end
-    for _ = 1, tries do
+    for _ = 1, place.name == "site" and TRIES or 1 do
         chunks, started = {}, socket.gettime()
-        ok, problem = get(place.latest .. MANIFEST, ltn12.sink.table(chunks), wait, 2 * wait, MAX_MANIFEST_BYTES)
+        ok, problem = get(place.latest .. MANIFEST, ltn12.sink.table(chunks), {
+            block_seconds = 6, total_seconds = 12, max_bytes = MAX_MANIFEST_BYTES, address = address_of(place),
+        })
         if ok or type(problem) == "number" then break end
+        next_address(place)
     end
     if not ok then return nil, "unreachable" end
     local release, err = self:open_signed(table.concat(chunks), "update")
@@ -277,14 +329,17 @@ end
 
 -- One file from one place into `path`. After a break it goes on where it
 -- stopped, as long as something comes. Returns true, or nil and an error code.
-local function download(url, path)
-    local give_up, failed = os.time() + 900, 0
+local function download(place, url, path)
+    local give_up, failed, min_speed = os.time() + 900, 0, SLOW
     os.remove(path)
     while failed < TRIES and os.time() < give_up do
         local have = lfs.attributes(path, "size") or 0
         local handle = io.open(path, "ab")
         if not handle then return nil, "no_space" end
-        local ok, problem = get(url, ltn12.sink.file(handle), 15, math.max(1, give_up - os.time()), MAX_BYTES - have, have)
+        local ok, problem = get(url, ltn12.sink.file(handle), {
+            block_seconds = 10, total_seconds = math.max(1, give_up - os.time()), max_bytes = MAX_BYTES - have,
+            have = have, min_speed = min_speed, address = address_of(place),
+        })
         pcall(handle.close, handle)
         if ok then return true end
         if type(problem) == "number" then
@@ -293,6 +348,9 @@ local function download(url, path)
             if have == 0 then break end
             failed = failed + 1
         else
+            -- Where every connection is slow, put up with it.
+            if problem == "slow" then min_speed = min_speed / 2 end
+            next_address(place)
             failed = (lfs.attributes(path, "size") or 0) > have and 0 or failed + 1
         end
     end
@@ -305,7 +363,7 @@ function Updater:fetch(release, file)
     local problem = "unreachable"
     for _, place in ipairs(release.places) do
         local base = place.files:gsub("%%s", (release.version:gsub("[^%w%.]", "")))
-        local ok, err = download(base .. file.name, path)
+        local ok, err = download(place, base .. file.name, path)
         if err == "no_space" then return nil, err end
         if ok and file_hash(path) == file.sha256 then return path end
         if ok then problem = "damaged" end

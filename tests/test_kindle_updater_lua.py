@@ -63,17 +63,38 @@ class World(http.server.BaseHTTPRequestHandler):
             data = data[:-30] + bytes(30)
         if state == "cut" and name.endswith(".zip"):
             data = data[: len(data) // 2]
+        if state == "crawls" and name.endswith(".zip"):
+            return self.crawl(data)
         if state in ("breaks", "deaf"):
             return self.break_off(data, name, state == "breaks")
         self.reply(data)
 
+    def crawl(self, data: bytes) -> None:
+        """The first connection hardly moves, the next is a good one."""
+        self.asked["crawl"] = times = self.asked.get("crawl", 0) + 1
+        self.close_connection = True
+        start = re.fullmatch(r"bytes=(\d+)-", self.headers.get("Range", ""))
+        rest = data[int(start[1]) if start else 0:]
+        self.send_response(206 if start else 200)
+        self.send_header("Content-Length", str(len(rest)))
+        self.end_headers()
+        if times == 1:
+            for at in range(0, 200, 10):
+                try:
+                    self.wfile.write(rest[at:at + 10])
+                    time.sleep(0.6)
+                except OSError:
+                    return
+        else:
+            self.wfile.write(rest)
+
     def break_off(self, data: bytes, name: str, continues: bool) -> None:
-        """A bad line: the list comes at the third try, a zip in pieces, if the server can continue one."""
+        """A bad line: the list comes at the fourth try, a zip in pieces, if the server can continue one."""
         self.asked[name] = times = self.asked.get(name, 0) + 1
         start = re.fullmatch(r"bytes=(\d+)-", self.headers.get("Range", ""))
         self.close_connection = True
         if name.endswith(".json"):
-            return self.reply(data) if times == 3 else None
+            return self.reply(data) if times == 4 else None
         if start and continues:
             data = data[int(start[1]):]
         self.send_response(206 if start and continues else 200)

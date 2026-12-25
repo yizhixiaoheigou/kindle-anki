@@ -136,7 +136,7 @@ check("what a source has damaged comes from the next", ready ~= nil and #ready =
 check("until it is installed nothing changes", updater:version() == "0.2.0" and updater:previous_version() == nil)
 updater:clean_up()
 check("a cancelled update leaves nothing", not run("test -e " .. quote(Updater.FOLDER)))
-for _, kind in ipairs({ "breaks", "deaf" }) do
+for _, kind in ipairs({ "breaks", "deaf", "crawls" }) do
     world("site=" .. kind .. "&github=down&slow=down&fast=down")
     release = updater:check()
     check("a bad line is tried again: " .. kind, names(release) == "site slow fast github")
@@ -144,6 +144,17 @@ for _, kind in ipairs({ "breaks", "deaf" }) do
     check("and a broken download goes on: " .. kind, ready and #ready == 1 and ready[1].version == "0.3.0")
 end
 updater:clean_up()
+world("site=ok&github=down&slow=down&fast=down")
+do -- Nobody listens at the first of the site's addresses.
+    local dns, before = require("socket").dns, require("socket").dns.toip
+    dns.toip = function() return "127.0.0.9", { ip = { "127.0.0.9", "127.0.0.1" } } end
+    Updater.SITE = server:gsub("127%.0%.0%.1", "site.invalid") .. "/site/"
+    release = updater:check()
+    check("a dead address of the site: the next one", names(release) == "site slow fast github")
+    check("which is kept for the download", release and release.places[1].turn == 1 and updater:prepare(release) ~= nil)
+    dns.toip, Updater.SITE = before, server .. "/site/"
+    updater:clean_up()
+end
 world("site=ok&github=ok&slow=ok&fast=ok")
 release = updater:check()
 world("site=cut&github=changed&slow=changed&fast=changed")
