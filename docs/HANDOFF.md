@@ -14,9 +14,9 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-25.
 | GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under 0.3.0 in the changelog is missing there, all of Anki sync included |
 | Gitea `main` (`origin`, private hub) | all work since 0.2.0, with the website (`site/`), icon, README and phone page another AI redrew on 2026-12-25, and the nine-key keyboard (`3333403`) |
 | Nine-key Pinyin keyboard | merged and on the Kindle 2026-12-25; typing, picking a word and the switch to English and back tried there. Finding words takes 1–5 ms per key on average, 14 ms at most. It does not learn words |
-| The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `3333403`, with the redrawn phone page (not opened from the Kindle yet); the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
+| The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin and engine 0.3.0, the signed release files, since 2026-12-25; no sync with the new engine yet, the first one fetches every card again |
 | AI setup with services, Get models and the Anthropic format; "AI explain" offers an explanation at one tap or an own question | merged and on the owner's Kindle; there the list of services and the two choices were opened, no question was sent to a real service yet |
-| Updates on the Kindle | built, merged and on the owner's Kindle, no update tried there. The key exists since 2026-12-25 (`updatekey.lua`), but the plugin on the Kindle is older and has none: 0.3.0 has to be installed there by hand once |
+| Updates on the Kindle | built, merged and on the owner's Kindle, no update tried there. The key exists since 2026-12-25 (`updatekey.lua`), and 0.3.0 on the owner's Kindle has it: signatures are checked there in 0.1 s. *Check for updates* says it found nothing, after about 40 s, as neither website nor GitHub has an `update.json` yet. Download and install untried on a real Kindle |
 | Website (`site/`) | drawn by another AI; since 2026-12-25 it also hosts the downloads and the updates, at the owner's wish. `scripts/assemble-site.py` puts it together; tried locally with the files of 0.3.0, which `updater.lua` found and installed. Cloudflare Pages project and subdomain do not exist yet |
 | Release 0.3.0 | prepared 2026-12-25, not published: signed files and the website with them in `$DEVDATA_ROOT/kindle-anki/release-0.3.0/`, text for GitHub in `packaging/release-0.3.0.md`. Built from `5b584a6`; later changes to the plugin, converters, engine, add-on or app need a new build. The signed app installs and opens on emulated Android 14; no sync was tried with this build |
 | Keys | the update key and the Android key are outside the repository, in `~/.config/kindle-anki-release/` on the owner's VM and MacBook |
@@ -59,7 +59,7 @@ build the app or the engine.
 Each step needs the owner's go-ahead. Proposed to them on 2026-12-24, no answer
 yet: prepare the next release first.
 
-1. **Release 0.3.0.** Merge `kindle-next` first. Then, each with the owner's yes: put the
+1. **Release 0.3.0.** Each step with the owner's yes: put the
    website online (`packaging/README.md`; the owner adds the subdomain at Cloudflare),
    push to GitHub and publish the release with `packaging/release-0.3.0.md` and the
    same files, with a date in the changelog. README describes 0.3.0 already, so it goes
@@ -67,13 +67,11 @@ yet: prepare the next release first.
    Later: publish the container image, then drop `--build` from ANKI_ON_NAS; upload the
    add-on to AnkiWeb with `anki-addon/README.md` as its text; add `anki` and the app's
    build to CI.
-2. **Bring the engine on the owner's Kindle up to date.** The changed conversion
-   makes every synced card come once more.
-3. **One real sync** of the Kindle with the add-on on a computer or the NAS. The
+2. **One real sync** of the Kindle with the add-on on a computer or the NAS. The
    owner logs in to AnkiWeb themselves; back up as `.colpkg` first.
-4. **A friend on an old KOReader** needs the new plugin; confirm the plain-text
+3. **A friend on an old KOReader** needs the new plugin; confirm the plain-text
    cards and the View images button there.
-5. **Retire the Tk app?** The plugin's *Computer converter over Wi-Fi* and AI
+4. **Retire the Tk app?** The plugin's *Computer converter over Wi-Fi* and AI
    pairing (`:8766`) work only with the Python app run from source. Removing
    them drops `kindle_import_app.py`, `kindle_import_ui.py`,
    `kindle_pack_server.py`, the PyInstaller files and their tests. The Python
