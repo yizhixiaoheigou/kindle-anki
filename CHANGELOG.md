@@ -7,7 +7,7 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - A tap chooses the file when importing a pack or an update from the Kindle's own
   storage. It took a long press, which the screen did not say.
 
-## 0.3.1 — not published yet
+## 0.3.1 — 2026-12-25
 
 - **Update** on the Kindle goes through all addresses of our website and leaves a
   slow one for the next. A broken download goes on where it stopped. In China one
@@ -15,7 +15,7 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 - The website and the offline converter from it no longer carry Cloudflare's
   visitor statistics, which it had added by itself.
 
-## 0.3.0 — not published yet
+## 0.3.0 — 2026-12-25 (website only)
 
 ### Sync with your own Anki
 

@@ -1,4 +1,4 @@
-<!-- Text of the GitHub release v0.3.1. Not published yet. -->
+<!-- Text of the GitHub release v0.3.1. -->
 # Kindle Anki 0.3.1
 
 在 Kindle 上刷你的 Anki 卡片，评分会回到 Anki。
