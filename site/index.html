@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Kindle Anki — 在墨水屏上安静刷你的 Anki 卡片</title>
+<meta name="description" content="给越狱 Kindle（KOReader）用的开源 Anki 插件：选择题像做纸质卷子，整套牌组离线按 FSRS / SM-2 排期，成绩按日期交回 Anki。">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a class="brand" href="#top" aria-label="Kindle Anki">
+      <img src="assets/icon.png" alt="" width="34" height="34">
+      <span>Kindle Anki</span>
+    </a>
+    <nav class="nav" aria-label="主导航">
+      <a href="#experience" data-i18n="nav_experience">刷题体验</a>
+      <a href="#sync" data-i18n="nav_sync">同步与导入</a>
+      <a href="#ai-setup" data-i18n="nav_ai_setup">AI 帮装</a>
+      <a href="converter.html" id="nav-converter" data-i18n="nav_converter">本地转换器</a>
+      <a href="#faq" data-i18n="nav_faq">边界与问答</a>
+    </nav>
+    <div class="topbar-actions">
+      <button type="button" class="lang-switch" id="lang-switch" aria-label="Switch language">EN</button>
+      <a class="btn-sm" href="https://github.com/yizhixiaoheigou/kindle-anki" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- HERO: Left editorial copy + Right live interactive Kindle demo -->
+  <section class="hero">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <h1 data-i18n="hero_title">在墨水屏上安静刷题，<br>成绩回到你的 Anki。</h1>
+        <p class="hero-lead" data-i18n="hero_lead">
+          给已越狱、装有 KOReader 的 Kindle 用的开源刷题插件。没有消息弹窗，不需要一直联网；选择题、填空、简答和图片卡片都能刷，刷完按作答日期交回电脑、NAS 或安卓上的 Anki。
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" id="hero-download" href="https://github.com/yizhixiaoheigou/kindle-anki/releases" target="_blank" rel="noopener noreferrer">
+            <span data-i18n="cta_download">前往下载插件</span>
+            <span class="version-pill" id="release-version" hidden></span>
+          </a>
+          <a class="btn btn-secondary" id="hero-converter" href="converter.html" data-i18n="cta_converter">在线转换 .apkg</a>
+        </div>
+        <p class="hero-meta" data-i18n="hero_meta">
+          开源免费 · 零中心服务器（卡片只走家里 Wi-Fi）· 非官方 Anki 产品
+        </p>
+      </div>
+
+      <div class="hero-device-col">
+        <div class="demo-hint" data-i18n="demo_hint">不用越狱，直接在这台虚拟 Kindle 里试刷 3 道题</div>
+        <div class="kindle-frame" aria-label="交互式 Kindle 刷题演示">
+          <div class="kindle-screen" id="kindle-demo">
+            <!-- Populated by main.js -->
+          </div>
+          <div class="kindle-chin">
+            <span class="kindle-brand-line" aria-hidden="true"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 1: Editorial feature walk-through with real screenshots -->
+  <section class="section" id="experience">
+    <div class="container">
+      <div class="section-head">
+        <h2 data-i18n="exp_heading">把手机放远一点，只留题目和思考。</h2>
+        <p data-i18n="exp_sub">从全屏排版、错题解析到离线排期，每一处都按墨水屏的特性重做，而不是把网页硬塞进电纸书。</p>
+      </div>
+
+      <article class="feature-row">
+        <div class="feature-text">
+          <h3 data-i18n="feat1_title">刷题像做一本纸质真题册</h3>
+          <p data-i18n="feat1_body">带选项的笔记自动识别成单选或多选题：直接点 A–D 判对错，答错时标出你选的和正确答案，下方紧跟解析。普通问答、填空（Cloze）、带图卡片、加粗、上下标和常见公式（如 f<sub>ck</sub>、分式与根号）都能自然阅读；手滑评错了随时撤销，退回本轮开头也行。</p>
+          <ul class="plain-list">
+            <li data-i18n="feat1_p1">背面如果重复写了整道题干，答案页会自动略去，少翻一屏</li>
+            <li data-i18n="feat1_p2">四个评分按钮直标下次出现间隔，按错时一键撤销上一张</li>
+            <li data-i18n="feat1_p3">遇到看不懂的题，可按需调用自己的 AI 接口追问解析</li>
+          </ul>
+        </div>
+        <div class="feature-media two-kindles">
+          <figure class="mini-kindle">
+            <img id="shot-library" src="assets/zh-library.png" alt="Kindle 牌组列表界面">
+            <figcaption data-i18n="cap_library">今日剩余张数与牌组来源分明</figcaption>
+          </figure>
+          <figure class="mini-kindle">
+            <img id="shot-answer" src="assets/zh-choice-answer.png" alt="Kindle 选择题判错与解析界面">
+            <figcaption data-i18n="cap_answer">判错标记、解析与四档间隔一屏看全</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="feature-row reverse">
+        <div class="feature-text">
+          <h3 data-i18n="feat2_title">打字和选字段，全部交给手机</h3>
+          <p data-i18n="feat2_body">在电纸书上敲网址、填密钥、挑字段太折磨人。点开插件自带的二维码，手机连同一个家里 Wi-Fi 扫一下，就能在浏览器里打开同一套暖纸管理页：选 `.apkg` 文件、对照实时墨水屏预览指定正反面、管理 Anki 同步牌组、安全写入 AI 密钥。</p>
+          <ul class="plain-list">
+            <li data-i18n="feat2_p1">文件完全在手机或电脑浏览器本地解包，不经过任何外部服务器</li>
+            <li data-i18n="feat2_p2">直接支持 Anki 默认新版 .apkg 和旧版导出格式</li>
+            <li data-i18n="feat2_p3">管理同步与 AI 设置受 Kindle 屏幕上的 4 位配对码保护</li>
+          </ul>
+        </div>
+        <div class="feature-media two-phones">
+          <figure class="mini-phone">
+            <img id="shot-phone-import" src="assets/zh-page-import.png" alt="手机端导入与实时墨水屏预览页面">
+            <figcaption data-i18n="cap_phone_import">扫码选字段，即时看墨水屏效果</figcaption>
+          </figure>
+          <figure class="mini-phone">
+            <img id="shot-phone-anki" src="assets/zh-page-anki.png" alt="手机端 Anki 同步管理页面">
+            <figcaption data-i18n="cap_phone_anki">在手机上选牌组、看进度、一键同步</figcaption>
+          </figure>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- SECTION 2: Interactive Sync & Import Selector -->
+  <section class="section section-tinted" id="sync">
+    <div class="container">
+      <div class="section-head">
+        <h2 data-i18n="sync_heading">你的卡片放在哪？点一下看最省心的用法。</h2>
+        <p data-i18n="sync_sub">Kindle 端的操作完全一致，按你平时主力使用 Anki 的设备选一条路线就行。</p>
+      </div>
+
+      <div class="wizard" role="region" aria-label="同步与导入方式选择">
+        <div class="wizard-tabs" role="tablist" id="wizard-tabs">
+          <button type="button" class="wizard-tab active" role="tab" aria-selected="true" data-way="desktop" data-i18n="way_desktop">电脑上的 Anki</button>
+          <button type="button" class="wizard-tab" role="tab" aria-selected="false" data-way="nas" data-i18n="way_nas">家里的 NAS</button>
+          <button type="button" class="wizard-tab" role="tab" aria-selected="false" data-way="android" data-i18n="way_android">安卓 AnkiDroid</button>
+          <button type="button" class="wizard-tab" role="tab" aria-selected="false" data-way="iphone" data-i18n="way_iphone">只有 iPhone</button>
+          <button type="button" class="wizard-tab" role="tab" aria-selected="false" data-way="apkg" data-i18n="way_apkg">只有 .apkg 文件</button>
+        </div>
+        <div class="wizard-panel" id="wizard-panel">
+          <!-- Populated by main.js -->
+        </div>
+      </div>
+
+      <details class="risk-accordion">
+        <summary data-i18n="direct_summary">不想依赖电脑、NAS 或手机：了解 Kindle 独立同步（自建服务器 / 非官方直连 AnkiWeb）</summary>
+        <div class="risk-body">
+          <p data-i18n="direct_intro">加装可选的 <code>kindle-anki-engine</code> 程序后，Kindle 可以自己连接你搭建的官方 Anki 同步服务器，或直接登录 AnkiWeb。</p>
+          <div class="risk-callout">
+            <strong data-i18n="direct_warn_title">关于直连 AnkiWeb 的风险说明</strong>
+            <p data-i18n="direct_warn_body">AnkiWeb 的使用条款仅允许电脑版 Anki、AnkiMobile、AnkiDroid 和 AnkiUniversal 连接。Kindle 会如实声明身份而不伪装官方客户端；直接登录存在账号被停用或注销、功能随时失效的风险。请务必在电脑 Anki 中定期导出 .colpkg 备份，并优先采用上方的官方客户端中转方案。</p>
+          </div>
+          <p><a id="direct-guide-link" href="https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.zh_CN.md#不靠其他设备上的-anki-同步" target="_blank" rel="noopener noreferrer" data-i18n="direct_link">查看独立同步引擎详细说明</a></p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- SECTION 3: High-contrast ink banner — Set up with AI -->
+  <section class="section" id="ai-setup">
+    <div class="container">
+      <div class="ai-banner">
+        <div class="ai-copy">
+          <h2 data-i18n="ai_setup_title">不想自己一步步折腾？<br>直接让你的 AI 助手替你装。</h2>
+          <p data-i18n="ai_setup_body">我们写好了一份专门给 AI 读的严谨安装手册：它会自动识别你的 Kindle 挂载状态、区分 USB 网卡模式、只操作 U 盘分区、绝不碰系统和你的个人数据。你只需要插上 USB 线，把右边这句话发给任意 AI 助手即可。</p>
+          <div class="ai-links">
+            <a id="ai-doc-link" href="https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/SETUP_WITH_AI.zh_CN.md" target="_blank" rel="noopener noreferrer" data-i18n="ai_doc_label">查看完整 AI 安装指令页</a>
+          </div>
+        </div>
+        <div class="ai-prompt-card">
+          <div class="ai-prompt-label" data-i18n="ai_prompt_label">复制后直接发给 Claude / ChatGPT / DeepSeek / 豆包等助手</div>
+          <pre class="ai-prompt-text" id="ai-prompt-text"></pre>
+          <button type="button" class="btn-copy" id="copy-ai-prompt" data-i18n="ai_copy_btn">一键复制这句话</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: Local browser converter entry -->
+  <section class="section section-tinted" id="converter">
+    <div class="container converter-band">
+      <div>
+        <h2 data-i18n="conv_title">手里有 .apkg，想先试试转换效果？</h2>
+        <p data-i18n="conv_body">打开内置的本地转换器，选一个你的牌组试试看：哪些卡片能转、在 Kindle 墨水屏上长什么样，当场就能预览并导出 .kindle-anki.zip。全程 100% 在你自己的浏览器内存里运行，文件绝不上传任何服务器。</p>
+      </div>
+      <div class="converter-actions">
+        <a class="btn btn-primary" id="converter-cta" href="converter.html" data-i18n="conv_btn">打开本地 .apkg 转换器</a>
+        <span class="converter-note" data-i18n="conv_note">无需安装 · 断网也能离线另存使用</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5: Honest limits & FAQ -->
+  <section class="section" id="faq">
+    <div class="container">
+      <div class="section-head">
+        <h2 data-i18n="faq_heading">开始之前，先把话说清楚。</h2>
+        <p data-i18n="faq_sub">不夸大、不藏着掖着——下面这些前提和限制，装之前花 30 秒了解一下。</p>
+      </div>
+
+      <div class="faq-grid">
+        <div class="faq-item">
+          <h3 data-i18n="faq1_q">我的 Kindle 没越狱能用吗？</h3>
+          <p data-i18n="faq1_a">不能。Kindle Anki 是运行在 KOReader 上的插件，需要一台已经越狱并装好 KOReader 的 Kindle。本项目不提供越狱教程，是否越狱由你自行决定并承担风险。推荐使用 KOReader v2026.07 或更新版本以直接显示图片与格式。</p>
+        </div>
+        <div class="faq-item">
+          <h3 data-i18n="faq2_q">哪些 Anki 卡片类型暂时不支持？</h3>
+          <p data-i18n="faq2_a">音频卡、图片遮挡（Image Occlusion）以及依赖自定义脚本交互的复杂模板无法在墨水屏上呈现，建议留在 Anki 里刷。数学公式会自动转为带上下标的可读字符，表格以纯文字显示。</p>
+        </div>
+        <div class="faq-item">
+          <h3 data-i18n="faq3_q">数据安全吗？会上传我的卡片或密码吗？</h3>
+          <p data-i18n="faq3_a">本项目没有任何云端服务器。卡片导入、局域网同步与 AI 密钥配置都只在你家的 Wi-Fi 内点对点完成（官方客户端与 AnkiWeb 的同步除外）。本地端口采用未加密 HTTP，请仅在家庭网络使用，不要在公共 Wi-Fi 开启。</p>
+        </div>
+        <div class="faq-item">
+          <h3 data-i18n="faq4_q">和官方 Anki 是什么关系？开源吗？</h3>
+          <p data-i18n="faq4_a">完全开源，但与 Anki（Ankitects）、AnkiDroid、亚马逊或 KOReader 官方均无关联、背书或赞助关系。核心工具采用 MIT 许可，KOReader 插件、Anki 插件、安卓应用和同步引擎采用 AGPL-3.0-or-later 许可。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <img src="assets/icon.png" alt="" width="28" height="28">
+      <div>
+        <strong>Kindle Anki</strong>
+        <p data-i18n="footer_disclaimer">非官方开源项目 · Anki 与 Kindle 均为各自所有者的注册商标。</p>
+      </div>
+    </div>
+    <div class="footer-links" id="footer-links">
+      <a href="https://github.com/yizhixiaoheigou/kindle-anki" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://github.com/yizhixiaoheigou/kindle-anki/releases" target="_blank" rel="noopener noreferrer" data-i18n="foot_releases">发布下载</a>
+      <a id="foot-guide" href="https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.zh_CN.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_guide">使用指南</a>
+      <a id="foot-security" href="https://github.com/yizhixiaoheigou/kindle-anki/blob/main/SECURITY.zh_CN.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_security">安全与端口</a>
+      <a id="foot-changelog" href="https://github.com/yizhixiaoheigou/kindle-anki/blob/main/CHANGELOG.zh_CN.md" target="_blank" rel="noopener noreferrer" data-i18n="foot_changelog">更新日志</a>
+      <a href="converter.html" id="foot-converter" data-i18n="foot_converter">本地转换器</a>
+    </div>
+  </div>
+</footer>
+
+<script src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,787 @@
+(function () {
+  "use strict";
+
+  var REPO = "yizhixiaoheigou/kindle-anki";
+  var RELEASE_URL = "https://github.com/" + REPO + "/releases";
+  var API_RELEASE = "https://api.github.com/repos/" + REPO + "/releases/latest";
+
+  var COPY = {
+    zh: {
+      page_title: "Kindle Anki — 在墨水屏上安静刷你的 Anki 卡片",
+      lang_btn: "EN",
+      nav_experience: "刷题体验",
+      nav_sync: "同步与导入",
+      nav_ai_setup: "AI 帮装",
+      nav_converter: "本地转换器",
+      nav_faq: "边界与问答",
+      hero_title: "在墨水屏上安静刷题，<br>成绩回到你的 Anki。",
+      hero_lead: "给已越狱、装有 KOReader 的 Kindle 用的开源刷题插件。没有消息弹窗，不需要一直联网；选择题、填空、简答和图片卡片都能刷，刷完按作答日期交回电脑、NAS 或安卓上的 Anki。",
+      cta_download: "前往下载插件",
+      cta_converter: "在线转换 .apkg",
+      hero_meta: "开源免费 · 零中心服务器（卡片只走家里 Wi-Fi）· 非官方 Anki 产品",
+      demo_hint: "不用越狱，直接在这台虚拟 Kindle 里试刷 3 道题",
+      exp_heading: "把手机放远一点，只留题目和思考。",
+      exp_sub: "从全屏排版、错题解析到离线排期，每一处都按墨水屏的特性重做，而不是把网页硬塞进电纸书。",
+      feat1_title: "刷题像做一本纸质真题册",
+      feat1_body: "带选项的笔记自动识别成单选或多选题：直接点 A–D 判对错，答错时标出你选的和正确答案，下方紧跟解析。普通问答、填空（Cloze）、带图卡片、加粗、上下标和常见公式（如 f<sub>ck</sub>、分式与根号）都能自然阅读；手滑评错了随时撤销，退回本轮开头也行。",
+      feat1_p1: "背面如果重复写了整道题干，答案页会自动略去，少翻一屏",
+      feat1_p2: "四个评分按钮直标下次出现间隔，按错时一键撤销上一张",
+      feat1_p3: "遇到看不懂的题，可按需调用自己的 AI 接口追问解析",
+      cap_library: "今日剩余张数与牌组来源分明",
+      cap_answer: "判错标记、解析与四档间隔一屏看全",
+      feat2_title: "打字和选字段，全部交给手机",
+      feat2_body: "在电纸书上敲网址、填密钥、挑字段太折磨人。点开插件自带的二维码，手机连同一个家里 Wi-Fi 扫一下，就能在浏览器里打开同一套暖纸管理页：选 .apkg 文件、对照实时墨水屏预览指定正反面、管理 Anki 同步牌组、安全写入 AI 密钥。",
+      feat2_p1: "文件完全在手机或电脑浏览器本地解包，不经过任何外部服务器",
+      feat2_p2: "直接支持 Anki 默认新版 .apkg 和旧版导出格式",
+      feat2_p3: "管理同步与 AI 设置受 Kindle 屏幕上的 4 位配对码保护",
+      cap_phone_import: "扫码选字段，即时看墨水屏效果",
+      cap_phone_anki: "在手机上选牌组、看进度、一键同步",
+      sync_heading: "你的卡片放在哪？点一下看最省心的用法。",
+      sync_sub: "Kindle 端的操作完全一致，按你平时主力使用 Anki 的设备选一条路线就行。",
+      way_desktop: "电脑上的 Anki",
+      way_nas: "家里的 NAS",
+      way_android: "安卓 AnkiDroid",
+      way_iphone: "只有 iPhone",
+      way_apkg: "只有 .apkg 文件",
+      direct_summary: "不想依赖电脑、NAS 或手机：了解 Kindle 独立同步（自建服务器 / 非官方直连 AnkiWeb）",
+      direct_intro: "加装可选的 <code>kindle-anki-engine</code> 程序后，Kindle 可以自己连接你搭建的官方 Anki 同步服务器，或直接登录 AnkiWeb。",
+      direct_warn_title: "关于直连 AnkiWeb 的风险说明",
+      direct_warn_body: "AnkiWeb 的使用条款仅允许电脑版 Anki、AnkiMobile、AnkiDroid 和 AnkiUniversal 连接。Kindle 会如实声明身份而不伪装官方客户端；直接登录存在账号被停用或注销、功能随时失效的风险。请务必在电脑 Anki 中定期导出 .colpkg 备份，并优先采用上方的官方客户端中转方案。",
+      direct_link: "查看独立同步引擎详细说明",
+      ai_setup_title: "不想自己一步步折腾？<br>直接让你的 AI 助手替你装。",
+      ai_setup_body: "我们写好了一份专门给 AI 读的严谨安装手册：它会自动识别你的 Kindle 挂载状态、区分 USB 网卡模式、只操作 U 盘分区、绝不碰系统和你的个人数据。你只需要插上 USB 线，把右边这句话发给任意 AI 助手即可。",
+      ai_doc_label: "查看完整 AI 安装指令页",
+      ai_prompt_label: "复制后直接发给 Claude / ChatGPT / DeepSeek / 豆包等助手",
+      ai_prompt: "请严格按照这个文档，帮我把 Kindle Anki 装到我的 Kindle 上（我已用 USB 线连好电脑）：\nhttps://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/SETUP_WITH_AI.zh_CN.md",
+      ai_copy_btn: "一键复制这句话",
+      ai_copied_btn: "已复制，直接发给 AI 助手即可",
+      conv_title: "手里有 .apkg，想先试试转换效果？",
+      conv_body: "打开内置的本地转换器，选一个你的牌组试试看：哪些卡片能转、在 Kindle 墨水屏上长什么样，当场就能预览并导出 .kindle-anki.zip。全程 100% 在你自己的浏览器内存里运行，文件绝不上传任何服务器。",
+      conv_btn: "打开本地 .apkg 转换器",
+      conv_note: "无需安装 · 断网也能离线另存使用",
+      faq_heading: "开始之前，先把话说清楚。",
+      faq_sub: "不夸大、不藏着掖着——下面这些前提和限制，装之前花 30 秒了解一下。",
+      faq1_q: "我的 Kindle 没越狱能用吗？",
+      faq1_a: "不能。Kindle Anki 是运行在 KOReader 上的插件，需要一台已经越狱并装好 KOReader 的 Kindle。本项目不提供越狱教程，是否越狱由你自行决定并承担风险。推荐使用 KOReader v2026.07 或更新版本以直接显示图片与格式。",
+      faq2_q: "哪些 Anki 卡片类型暂时不支持？",
+      faq2_a: "音频卡、图片遮挡（Image Occlusion）以及依赖自定义脚本交互的复杂模板无法在墨水屏上呈现，建议留在 Anki 里刷。数学公式会自动转为带上下标的可读字符，表格以纯文字显示。",
+      faq3_q: "数据安全吗？会上传我的卡片或密码吗？",
+      faq3_a: "本项目没有任何云端服务器。卡片导入、局域网同步与 AI 密钥配置都只在你家的 Wi-Fi 内点对点完成（官方客户端与 AnkiWeb 的同步除外）。本地端口采用未加密 HTTP，请仅在家庭网络使用，不要在公共 Wi-Fi 开启。",
+      faq4_q: "和官方 Anki 是什么关系？开源吗？",
+      faq4_a: "完全开源，但与 Anki（Ankitects）、AnkiDroid、亚马逊或 KOReader 官方均无关联、背书或赞助关系。核心工具采用 MIT 许可，KOReader 插件、Anki 插件、安卓应用和同步引擎采用 AGPL-3.0-or-later 许可。",
+      footer_disclaimer: "非官方开源项目 · Anki 与 Kindle 均为各自所有者的注册商标。",
+      foot_releases: "发布下载",
+      foot_guide: "使用指南",
+      foot_security: "安全与端口",
+      foot_changelog: "更新日志",
+      foot_converter: "本地转换器",
+      demo_show_answer: "不会，看答案",
+      demo_reveal: "显示答案",
+      demo_undo: "撤销上一张",
+      demo_skip: "跳过，不评分",
+      demo_right: "答对了",
+      demo_wrong: "答错了",
+      demo_should_be: "应选 ",
+      demo_tag_right: "正确",
+      demo_tag_yours: "你选的",
+      demo_done_title: "这一轮 3 张都刷完了",
+      demo_done_sub: "实际在 Kindle 上，此刻可以继续刷下一个牌组，或一键同步把刚才的成绩交回 Anki。",
+      demo_restart: "再来一轮体验",
+      ratings: [
+        { key: "again", label: "重来", interval: "10 分钟" },
+        { key: "hard", label: "困难", interval: "12 天" },
+        { key: "good", label: "良好", interval: "25 天" },
+        { key: "easy", label: "简单", interval: "33 天" }
+      ],
+      cards: [
+        {
+          type: "choice",
+          deck: "建筑实务",
+          question: "混凝土强度等级 C30 中的“30”表示什么？",
+          options: [
+            "立方体抗压强度标准值为 30 MPa",
+            "轴心抗压强度设计值为 30 MPa",
+            "轴心抗拉强度标准值为 30 MPa",
+            "立方体抗压强度平均值为 30 MPa"
+          ],
+          correct: 0,
+          explain: "C 后面的数字是<strong>立方体抗压强度标准值（MPa）</strong>，按边长 150 mm 的标准试块、28 天龄期、95% 保证率确定。"
+        },
+        {
+          type: "cloze",
+          deck: "施工规范",
+          before: "混凝土试块标准养护室的温度应控制在 20 ± 2 ℃，相对湿度在 ",
+          answer: "95%",
+          after: " 以上，标准养护龄期为 28 天。",
+          explain: "根据《混凝土物理力学性能试验方法标准》GB/T 50081，标准养护要求相对湿度不低于 <strong>95%</strong>。"
+        },
+        {
+          type: "qa",
+          deck: "雅思核心词",
+          question: "ephemeral",
+          explain: "<strong>adj. 短暂的；朝生暮死的</strong><br>例句：Fashion trends are often <strong>ephemeral</strong>, fading within a single season."
+        }
+      ],
+      ways: {
+        desktop: {
+          title: "电脑上的 Anki（Mac / Windows / Linux）",
+          badge: "最推荐 · 全牌组离线",
+          badgeMuted: false,
+          summary: "在电脑上的官方 Anki 里装好同步插件，Kindle 在家里 Wi-Fi 下取走整套牌组，断网刷一两周，再同步时 Anki 按作答日期逐条记账，并由 Anki 同步到你的手机。",
+          steps: [
+            "先在 Anki 里选「文件 → 导出」存一份 .colpkg 备份。",
+            "双击安装 kindle-anki-sync.ankiaddon（需 Anki 25.07.5+），重启 Anki。",
+            "在 Anki 点「工具 → Kindle 同步… → 配对新设备」，记下地址和 6 位配对码。",
+            "在 Kindle（或扫码后的手机网页）填入地址和配对码，勾选牌组即可同步。"
+          ],
+          needLabel: "需要下载的安装包",
+          needValue: "kindleanki.koplugin.zip<br>kindle-anki-sync.ankiaddon",
+          offlineLabel: "离线排期能力",
+          offlineValue: "整套牌组全量同步，本机按你的 FSRS / SM-2 算排期",
+          primaryText: "去 Releases 下载安装包",
+          primaryHref: RELEASE_URL,
+          secondaryText: "查看电脑同步详细指南",
+          secondaryHref: "https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.zh_CN.md#5-与自己的-anki-同步"
+        },
+        nas: {
+          title: "一直开着的 NAS",
+          badge: "免开电脑 · 全牌组离线",
+          badgeMuted: false,
+          summary: "不想每次同步都开电脑？在 NAS 上用容器跑一个官方 Anki，它 24 小时待命，随时和 Kindle 局域网同步并经 AnkiWeb 与手机保持一致。",
+          steps: [
+            "在 NAS 上用 anki-server/compose.yaml 启动容器（支持 x86-64 与 ARM）。",
+            "在浏览器打开容器自带的桌面画面，用官方 Anki 界面登录一次 AnkiWeb。",
+            "在容器内的 Anki 打开「工具 → Kindle 同步… → 配对新设备」。",
+            "在 Kindle 输入 NAS 局域网地址和配对码，以后随时点一下就能同步。"
+          ],
+          needLabel: "需要准备",
+          needValue: "kindleanki.koplugin.zip + 仓库里的 anki-server/ 容器配置",
+          offlineLabel: "离线排期能力",
+          offlineValue: "整套牌组全量同步，按你的 FSRS / SM-2 离线排期",
+          primaryText: "查看 NAS 部署教程",
+          primaryHref: "https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/ANKI_ON_NAS.zh_CN.md",
+          secondaryText: "去 Releases 下载 Kindle 插件",
+          secondaryHref: RELEASE_URL
+        },
+        android: {
+          title: "安卓手机上的 AnkiDroid",
+          badge: "无需电脑 · 建议每天同步",
+          badgeMuted: true,
+          summary: "主力只在安卓手机用 AnkiDroid？装上我们的轻量配套 App，它通过 AnkiDroid 的公开接口直接和 Kindle 局域网同步。",
+          steps: [
+            "先在 AnkiDroid 做好备份，安装 Kindle-Anki-Android.apk 并授予读写卡片权限。",
+            "在手机 App 里点「配对新设备」，打开局域网服务。",
+            "在 Kindle 填入手机显示的局域网地址和配对码，选好牌组取卡。",
+            "每天刷完顺手点一次「立即同步」，让 AnkiDroid 登记成绩。"
+          ],
+          needLabel: "需要下载的安装包",
+          needValue: "kindleanki.koplugin.zip<br>Kindle-Anki-Android.apk",
+          offlineLabel: "注意：AnkiDroid 接口限制",
+          offlineValue: "每次仅取今天和后两天（每牌组最多 500 张），适合每天同步",
+          primaryText: "查看安卓安装步骤与限制",
+          primaryHref: "https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/ANDROID.zh_CN.md",
+          secondaryText: "去 Releases 下载安装包",
+          secondaryHref: RELEASE_URL
+        },
+        iphone: {
+          title: "平时只有 iPhone（AnkiMobile）",
+          badge: "经电脑或 NAS 中转",
+          badgeMuted: true,
+          summary: "iPhone 上的官方 AnkiMobile 不允许其他 App 读取卡片或写入成绩。稳妥的做法是用一台电脑（哪怕几天开一次）或 NAS 跑 Anki，经 AnkiWeb 自动中转。",
+          steps: [
+            "在电脑装好免费开源的桌面版 Anki，登录和 iPhone 同一个 AnkiWeb 账号。",
+            "安装 kindle-anki-sync.ankiaddon 并与 Kindle 配对。",
+            "Kindle 离线刷完后同步给电脑或 NAS，再同步到 AnkiWeb，iPhone 立刻更新。"
+          ],
+          needLabel: "推荐组合",
+          needValue: "Kindle ⇄ 电脑或 NAS 上的 Anki ⇄ AnkiWeb ⇄ iPhone",
+          offlineLabel: "离线排期能力",
+          offlineValue: "全牌组离线刷题，电脑不需要一直开着",
+          primaryText: "查看同步完整步骤",
+          primaryHref: "https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.zh_CN.md#5-与自己的-anki-同步",
+          secondaryText: "或者：只用手机扫码导入 .apkg",
+          secondaryHref: "converter.html"
+        },
+        apkg: {
+          title: "手里只有 .apkg 文件（无需同步）",
+          badge: "零依赖 · 本机 FSRS",
+          badgeMuted: false,
+          summary: "还没用 Anki 客户端，只是拿到一份考试题库或单词 .apkg？手机扫 Kindle 上的二维码就能传，连 Wi-Fi 都没有也能用离线网页转换后 USB 拷进去。",
+          steps: [
+            "在 Kindle 点「工具 → Kindle Anki → 导入卡包 → 用手机或电脑浏览器」，出现二维码。",
+            "手机连同一个家里 Wi-Fi 扫码，选定 .apkg 文件（支持 Anki 默认新版格式）。",
+            "选好正面和背面字段、对照下方墨水屏预览，点「发送到 Kindle」即可开刷。",
+            "卡片在 Kindle 本地按 FSRS 排期；日后更新卡包重新导入，原有进度自动保留。"
+          ],
+          needLabel: "只需要",
+          needValue: "kindleanki.koplugin.zip（无 Wi-Fi 时另配离线 HTML 转换器）",
+          offlineLabel: "进度说明",
+          offlineValue: "导入卡包的进度只保存在 Kindle 上，不回传 Anki",
+          primaryText: "现在就在浏览器试转 .apkg",
+          primaryHref: "converter.html",
+          secondaryText: "去 Releases 下载 Kindle 插件",
+          secondaryHref: RELEASE_URL
+        }
+      }
+    },
+    en: {
+      page_title: "Kindle Anki — Study your Anki cards calmly on e-ink",
+      lang_btn: "中文",
+      nav_experience: "Experience",
+      nav_sync: "Sync & Import",
+      nav_ai_setup: "AI Setup",
+      nav_converter: "Local Converter",
+      nav_faq: "Limits & FAQ",
+      hero_title: "Study Anki cards on e-ink.<br>Every review goes back.",
+      hero_lead: "An open-source KOReader plugin for jailbroken Kindles. No notifications, no network required while studying. Tap through exam choices, cloze, short-answer and image cards, then send reviews back to Anki by date.",
+      cta_download: "Download plugin",
+      cta_converter: "Convert .apkg locally",
+      hero_meta: "Open source · No central server (home Wi-Fi only) · Not official Anki",
+      demo_hint: "Try 3 real cards on this simulated Kindle right now",
+      exp_heading: "Put the phone aside. Keep only the question.",
+      exp_sub: "Full-screen layouts, exam feedback and offline FSRS scheduling designed specifically for e-ink instead of squeezing a web page onto a reader.",
+      feat1_title: "Exam questions feel like paper",
+      feat1_body: "Notes with options turn into tappable single- or multiple-choice cards: pick A–D, see what was right and what you chose, and read the explanation below. Short-answer, cloze, images, bold, sub-/superscripts and readable formulas work too, with undo back to the start of the round.",
+      feat1_p1: "Automatically hides repeated question text on the back so answers stay above the fold",
+      feat1_p2: "Four rating buttons show exact next intervals, with instant undo for mis-taps",
+      feat1_p3: "Optional AI explain using your own OpenAI-compatible endpoint and key",
+      cap_library: "Today's queue and sources at a glance",
+      cap_answer: "Verdict, explanation and intervals on one screen",
+      feat2_title: "Let your phone do the typing",
+      feat2_body: "Typing addresses, field mappings or API keys on an e-ink keyboard is slow. Scan the plugin's QR code on your home Wi-Fi to open the matching companion page in your phone's browser: convert .apkg decks with a live e-ink preview, pick synced decks or save AI keys.",
+      feat2_p1: "Decks unpack strictly inside your browser; card content never touches a third-party server",
+      feat2_p2: "Reads both Anki's default modern .apkg export and legacy .apkg files",
+      feat2_p3: "Anki sync controls and AI settings are gated by a 4-digit pairing code on the Kindle",
+      cap_phone_import: "Map fields with a live e-ink preview",
+      cap_phone_anki: "Manage decks and trigger sync from your phone",
+      sync_heading: "Where do your cards live? Pick your path.",
+      sync_sub: "The steps on the Kindle stay the same — choose whichever device holds your Anki collection.",
+      way_desktop: "Desktop Anki",
+      way_nas: "Always-on NAS",
+      way_android: "Android AnkiDroid",
+      way_iphone: "iPhone only",
+      way_apkg: ".apkg file only",
+      direct_summary: "No computer, NAS or Android in between: standalone Kindle sync (self-hosted / unofficial AnkiWeb)",
+      direct_intro: "With the optional <code>kindle-anki-engine</code> binary installed, the Kindle can sync with your own Anki sync server or log in to AnkiWeb directly.",
+      direct_warn_title: "Risk notice for direct AnkiWeb login",
+      direct_warn_body: "AnkiWeb's terms allow desktop Anki, AnkiMobile, AnkiDroid and AnkiUniversal only. The Kindle identifies itself honestly and never impersonates an official client; direct login carries the risk of account suspension or stoppage at any time. Always keep a .colpkg backup and prefer the official-client paths above.",
+      direct_link: "Read standalone engine instructions",
+      ai_setup_title: "Rather not install it by hand?<br>Let your AI assistant handle it.",
+      ai_setup_body: "We maintain a strict, step-by-step setup guide written directly for AI assistants. It detects your Kindle's USB mode, touches only the user drive, never alters system files, and leaves your books untouched. Plug in USB and paste the prompt on the right.",
+      ai_doc_label: "Read the full AI setup guide",
+      ai_prompt_label: "Copy and send to Claude, ChatGPT, DeepSeek, or any assistant",
+      ai_prompt: "Please follow this guide step by step to install Kindle Anki onto my Kindle (it is connected via USB):\nhttps://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/SETUP_WITH_AI.md",
+      ai_copy_btn: "Copy prompt",
+      ai_copied_btn: "Copied — paste it to your AI assistant",
+      conv_title: "Have an .apkg handy? Try converting it now.",
+      conv_body: "Open the built-in local converter to inspect your note types, preview how cards look on e-ink, and export a ready-to-import .kindle-anki.zip. Everything runs 100% locally in your browser — nothing is uploaded.",
+      conv_btn: "Open local .apkg converter",
+      conv_note: "No install · Works completely offline",
+      faq_heading: "Good to know before you start.",
+      faq_sub: "Clear boundaries up front — take 30 seconds to check whether this fits your setup.",
+      faq1_q: "Does this work on an un-jailbroken Kindle?",
+      faq1_a: "No. Kindle Anki is a KOReader plugin and requires a Kindle that is already jailbroken and running KOReader. This project provides no jailbreaking instructions; whether to jailbreak is your own decision. KOReader v2026.07 or newer is recommended for inline images and formatting.",
+      faq2_q: "Which Anki cards are not supported?",
+      faq2_a: "Audio clips, Image Occlusion notes and script-driven templates cannot be displayed on e-ink; study those in Anki. Math formulas convert to readable Unicode with sub-/superscripts, and tables display as plain text.",
+      faq3_q: "Is my data private? Are cards uploaded anywhere?",
+      faq3_a: "This project runs no servers at all. Browser conversion, LAN sync and AI key transfer stay inside your home Wi-Fi (aside from Anki's own sync with AnkiWeb). Local ports use unencrypted HTTP, so use them on home Wi-Fi only — never on public networks.",
+      faq4_q: "Is this affiliated with Anki or Amazon? What is the license?",
+      faq4_a: "Completely open source, with no affiliation, endorsement or sponsorship from Anki (Ankitects), AnkiDroid, Amazon or KOReader. Core tools are MIT; the KOReader plugin, Anki add-on, Android app and sync engine are AGPL-3.0-or-later.",
+      footer_disclaimer: "Unofficial open-source project · Anki and Kindle are trademarks of their respective owners.",
+      foot_releases: "Releases",
+      foot_guide: "User Guide",
+      foot_security: "Security & Ports",
+      foot_changelog: "Changelog",
+      foot_converter: "Local Converter",
+      demo_show_answer: "Show me the answer",
+      demo_reveal: "Show answer",
+      demo_undo: "Undo last",
+      demo_skip: "Skip",
+      demo_right: "Right",
+      demo_wrong: "Not quite",
+      demo_should_be: "Answer: ",
+      demo_tag_right: "Right",
+      demo_tag_yours: "Your choice",
+      demo_done_title: "Round complete — 3 of 3",
+      demo_done_sub: "On a real Kindle, you can jump into the next deck or tap Sync to record these reviews in Anki.",
+      demo_restart: "Try another round",
+      ratings: [
+        { key: "again", label: "Again", interval: "10 min" },
+        { key: "hard", label: "Hard", interval: "12 days" },
+        { key: "good", label: "Good", interval: "25 days" },
+        { key: "easy", label: "Easy", interval: "33 days" }
+      ],
+      cards: [
+        {
+          type: "choice",
+          deck: "Nervous system",
+          question: "Which nerve supplies the diaphragm?",
+          options: [
+            "Vagus nerve",
+            "Phrenic nerve",
+            "Intercostal nerves",
+            "Accessory nerve"
+          ],
+          correct: 1,
+          explain: "The <strong>phrenic nerve</strong> comes from C3, C4 and C5: “C3, 4, 5 keep the diaphragm alive.”"
+        },
+        {
+          type: "cloze",
+          deck: "Pharmacology",
+          before: "Beta-blockers lower heart rate by blocking ",
+          answer: "β₁-adrenergic",
+          after: " receptors in the sinoatrial node.",
+          explain: "Selective <strong>β₁</strong> blockers primarily act on cardiac tissue, reducing heart rate and contractility."
+        },
+        {
+          type: "qa",
+          deck: "Spanish core",
+          question: "el umbral",
+          explain: "<strong>n. threshold, doorway</strong><br>Example: En el <strong>umbral</strong> de la puerta — at the threshold of the door."
+        }
+      ],
+      ways: {
+        desktop: {
+          title: "Anki on a computer (Mac, Windows or Linux)",
+          badge: "Recommended · Whole decks offline",
+          badgeMuted: false,
+          summary: "Install the companion add-on inside desktop Anki. Your Kindle pulls whole decks over home Wi-Fi, schedules offline with your FSRS or SM-2 settings, and hands back every review by date.",
+          steps: [
+            "Export a .colpkg backup in Anki first (File → Export).",
+            "Double-click kindle-anki-sync.ankiaddon (Anki 25.07.5+) and restart Anki.",
+            "Click Tools → Kindle Anki Sync… → Pair a new device to get a LAN address and 6-digit code.",
+            "Enter both on the Kindle (or via your phone browser) and pick decks to sync."
+          ],
+          needLabel: "What to download",
+          needValue: "kindleanki.koplugin.zip<br>kindle-anki-sync.ankiaddon",
+          offlineLabel: "Offline horizon",
+          offlineValue: "Whole decks offline for weeks, scheduled with your FSRS / SM-2",
+          primaryText: "Download from Releases",
+          primaryHref: RELEASE_URL,
+          secondaryText: "Read full desktop sync guide",
+          secondaryHref: "https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.md#5-sync-with-your-own-anki"
+        },
+        nas: {
+          title: "An always-on NAS",
+          badge: "PC stays off · Whole decks offline",
+          badgeMuted: false,
+          summary: "Prefer syncing whenever you pick up the Kindle without waking your PC? Run official Anki in a container on your NAS so it stays ready on your LAN 24/7.",
+          steps: [
+            "Start the container from anki-server/compose.yaml (x86-64 and ARM supported).",
+            "Open the container's desktop screen in a browser and sign in to AnkiWeb inside Anki once.",
+            "Open Tools → Kindle Anki Sync… → Pair a new device inside that Anki instance.",
+            "Pair the Kindle with your NAS LAN address and tap Sync whenever you finish studying."
+          ],
+          needLabel: "What you need",
+          needValue: "kindleanki.koplugin.zip + anki-server/ from this repository",
+          offlineLabel: "Offline horizon",
+          offlineValue: "Whole decks offline with your Anki FSRS / SM-2 options",
+          primaryText: "Read NAS setup guide",
+          primaryHref: "https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/ANKI_ON_NAS.md",
+          secondaryText: "Download Kindle plugin",
+          secondaryHref: RELEASE_URL
+        },
+        android: {
+          title: "AnkiDroid on Android",
+          badge: "No PC needed · Sync daily",
+          badgeMuted: true,
+          summary: "Keep all your cards in AnkiDroid? Our companion Android app talks to AnkiDroid's public API and syncs directly with your Kindle over home Wi-Fi.",
+          steps: [
+            "Back up in AnkiDroid first, install Kindle-Anki-Android.apk and grant deck permission.",
+            "Open Kindle Anki on your phone and tap Pair a new device.",
+            "Enter the address and pairing code on your Kindle and choose decks.",
+            "Tap Sync now each day after studying so AnkiDroid records your answers."
+          ],
+          needLabel: "What to download",
+          needValue: "kindleanki.koplugin.zip<br>Kindle-Anki-Android.apk",
+          offlineLabel: "AnkiDroid API limit",
+          offlineValue: "Fetches today + next 2 days (up to 500 cards/deck); sync daily",
+          primaryText: "Read Android steps & limits",
+          primaryHref: "https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/ANDROID.md",
+          secondaryText: "Download from Releases",
+          secondaryHref: RELEASE_URL
+        },
+        iphone: {
+          title: "iPhone only (AnkiMobile)",
+          badge: "Via computer or NAS",
+          badgeMuted: true,
+          summary: "AnkiMobile on iOS does not expose an API for other apps. The reliable path is running desktop Anki on a computer or NAS so AnkiWeb bridges your Kindle and iPhone.",
+          steps: [
+            "Install desktop Anki on a computer and sign in to the same AnkiWeb account as your iPhone.",
+            "Install kindle-anki-sync.ankiaddon and pair your Kindle once.",
+            "Sync the Kindle to your computer or NAS whenever convenient — AnkiWeb keeps your iPhone updated."
+          ],
+          needLabel: "Recommended path",
+          needValue: "Kindle ⇄ Desktop or NAS Anki ⇄ AnkiWeb ⇄ iPhone",
+          offlineLabel: "Offline horizon",
+          offlineValue: "Whole decks offline — your computer doesn't need to stay on",
+          primaryText: "Read full sync guide",
+          primaryHref: "https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.md#5-sync-with-your-own-anki",
+          secondaryText: "Or import an .apkg directly",
+          secondaryHref: "converter.html?lang=en"
+        },
+        apkg: {
+          title: ".apkg file only (no sync needed)",
+          badge: "Zero setup · Local FSRS",
+          badgeMuted: false,
+          summary: "Just have an exam or vocabulary .apkg file? Scan the Kindle's QR code with your phone to convert and send it over home Wi-Fi — or convert locally and copy over USB.",
+          steps: [
+            "On the Kindle, tap Tools → Kindle Anki → Import packs → Phone or computer browser.",
+            "Scan the QR code on home Wi-Fi and choose your .apkg (modern & legacy formats supported).",
+            "Assign front and back fields, verify the live e-ink preview, and tap Send to Kindle.",
+            "Cards schedule locally with FSRS; re-importing an updated deck keeps existing progress."
+          ],
+          needLabel: "What you need",
+          needValue: "kindleanki.koplugin.zip (plus offline HTML converter if no Wi-Fi)",
+          offlineLabel: "Progress scope",
+          offlineValue: "Progress on imported packs stays on the Kindle",
+          primaryText: "Try converting an .apkg now",
+          primaryHref: "converter.html?lang=en",
+          secondaryText: "Download Kindle plugin",
+          secondaryHref: RELEASE_URL
+        }
+      }
+    }
+  };
+
+  var params = new URLSearchParams(location.search);
+  var initialLang = params.get("lang");
+  var lang = (initialLang === "en" || initialLang === "zh")
+    ? initialLang
+    : (/^zh/i.test(navigator.language || "") ? "zh" : "en");
+
+  var activeWay = "desktop";
+  var demo = {
+    index: 0,
+    revealed: false,
+    picked: null,
+    history: []
+  };
+
+  function $(id) { return document.getElementById(id); }
+
+  function t() { return COPY[lang]; }
+
+  function applyLanguage() {
+    var dict = t();
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    document.title = dict.page_title;
+    $("lang-switch").textContent = dict.lang_btn;
+
+    document.querySelectorAll("[data-i18n]").forEach(function (el) {
+      var key = el.getAttribute("data-i18n");
+      if (dict[key] != null) el.innerHTML = dict[key];
+    });
+
+    // Update screenshots & locale-specific links
+    var pfx = lang === "zh" ? "zh" : "en";
+    $("shot-library").src = "assets/" + pfx + "-library.png";
+    $("shot-answer").src = "assets/" + pfx + "-choice-answer.png";
+    $("shot-phone-import").src = "assets/" + pfx + "-page-import.png";
+    $("shot-phone-anki").src = "assets/" + pfx + "-page-anki.png";
+
+    var convHref = "converter.html?lang=" + lang;
+    ["nav-converter", "hero-converter", "converter-cta", "foot-converter"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.href = convHref;
+    });
+
+    var suffix = lang === "zh" ? ".zh_CN.md" : ".md";
+    var baseBlob = "https://github.com/" + REPO + "/blob/main/";
+    $("ai-doc-link").href = baseBlob + "docs/SETUP_WITH_AI" + suffix;
+    $("foot-guide").href = baseBlob + "docs/USER_GUIDE" + suffix;
+    $("foot-security").href = baseBlob + "SECURITY" + suffix;
+    $("foot-changelog").href = baseBlob + "CHANGELOG" + suffix;
+    $("direct-guide-link").href = baseBlob + "docs/USER_GUIDE" + suffix +
+      (lang === "zh" ? "#不靠其他设备上的-anki-同步" : "#sync-without-anki-elsewhere");
+
+    $("ai-prompt-text").textContent = dict.ai_prompt;
+    $("copy-ai-prompt").classList.remove("copied");
+    $("copy-ai-prompt").textContent = dict.ai_copy_btn;
+
+    renderWizard();
+    renderDemo(false);
+  }
+
+  function renderWizard() {
+    var dict = t();
+    var item = dict.ways[activeWay];
+    document.querySelectorAll(".wizard-tab").forEach(function (btn) {
+      var on = btn.getAttribute("data-way") === activeWay;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+
+    var stepsHtml = item.steps.map(function (s) { return "<li>" + s + "</li>"; }).join("");
+    var isExternal1 = /^https?:/.test(item.primaryHref);
+    var isExternal2 = /^https?:/.test(item.secondaryHref);
+
+    $("wizard-panel").innerHTML =
+      '<div>' +
+        '<div class="wiz-head">' +
+          '<h3>' + item.title + '</h3>' +
+          '<span class="wiz-badge' + (item.badgeMuted ? ' muted' : '') + '">' + item.badge + '</span>' +
+        '</div>' +
+        '<p class="wiz-summary">' + item.summary + '</p>' +
+        '<ol class="wiz-steps">' + stepsHtml + '</ol>' +
+      '</div>' +
+      '<aside class="wiz-aside">' +
+        '<div class="wiz-meta-row"><span>' + item.needLabel + '</span><code>' + item.needValue + '</code></div>' +
+        '<div class="wiz-meta-row"><span>' + item.offlineLabel + '</span><strong>' + item.offlineValue + '</strong></div>' +
+        '<div class="wiz-aside-actions">' +
+          '<a class="btn btn-primary" href="' + item.primaryHref + '"' +
+            (isExternal1 ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + item.primaryText + '</a>' +
+          '<a class="btn btn-secondary" href="' + item.secondaryHref + '"' +
+            (isExternal2 ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + item.secondaryText + '</a>' +
+        '</div>' +
+      '</aside>';
+  }
+
+  function flashAndRender() {
+    var screen = $("kindle-demo");
+    screen.classList.add("eink-flash");
+    setTimeout(function () {
+      renderDemo(false);
+      screen.classList.remove("eink-flash");
+    }, 95);
+  }
+
+  function renderDemo() {
+    var dict = t();
+    var cards = dict.cards;
+    var screen = $("kindle-demo");
+    var letters = ["A", "B", "C", "D"];
+
+    if (demo.index >= cards.length) {
+      var counts = { again: 0, hard: 0, good: 0, easy: 0 };
+      demo.history.forEach(function (h) { if (counts[h.rating] != null) counts[h.rating] += 1; });
+      var statsHtml = dict.ratings.map(function (r) {
+        return '<div class="k-stat"><strong>' + counts[r.key] + '</strong><span>' + r.label + '</span></div>';
+      }).join("");
+      screen.innerHTML =
+        '<div class="k-top"><span class="k-deck">Kindle Anki</span><span class="k-count">' + cards.length + ' / ' + cards.length + '</span></div>' +
+        '<div class="k-progress"><i style="width:100%"></i></div>' +
+        '<div class="k-done">' +
+          '<h4>' + dict.demo_done_title + '</h4>' +
+          '<p>' + dict.demo_done_sub + '</p>' +
+          '<div class="k-summary-grid">' + statsHtml + '</div>' +
+          '<button type="button" class="k-show-btn" id="demo-restart">' + dict.demo_restart + '</button>' +
+          '<div class="k-foot-links"><button type="button" class="k-text-btn" id="demo-undo">' + dict.demo_undo + '</button><span></span></div>' +
+        '</div>';
+      $("demo-restart").addEventListener("click", function () {
+        demo = { index: 0, revealed: false, picked: null, history: [] };
+        flashAndRender();
+      });
+      $("demo-undo").addEventListener("click", undoDemo);
+      return;
+    }
+
+    var card = cards[demo.index];
+    var pct = Math.round(((demo.index + (demo.revealed ? 0.5 : 0)) / cards.length) * 100);
+    var head =
+      '<div class="k-top"><span class="k-deck">' + card.deck + '</span><span class="k-count">' + (demo.index + 1) + ' / ' + cards.length + '</span></div>' +
+      '<div class="k-progress"><i style="width:' + Math.max(12, pct) + '%"></i></div>';
+
+    var body = "";
+    var bottom = "";
+
+    if (!demo.revealed) {
+      if (card.type === "choice") {
+        var optsHtml = card.options.map(function (opt, idx) {
+          return '<li><button type="button" class="k-opt-btn" data-opt="' + idx + '">' +
+            '<span class="k-opt-letter">' + letters[idx] + '</span><span>' + opt + '</span></button></li>';
+        }).join("");
+        body = '<p class="k-question">' + card.question + '</p><ul class="k-options">' + optsHtml + '</ul>';
+        bottom =
+          '<div class="k-bottom">' +
+            '<div class="k-foot-links">' +
+              '<button type="button" class="k-text-btn" id="demo-reveal">' + dict.demo_show_answer + '</button>' +
+              '<button type="button" class="k-text-btn" id="demo-undo"' + (demo.history.length ? '' : ' disabled') + '>' + dict.demo_undo + '</button>' +
+            '</div>' +
+          '</div>';
+      } else if (card.type === "cloze") {
+        body = '<p class="k-question">' + card.before + '<span class="k-cloze-blank">[…]</span>' + card.after + '</p>';
+        bottom =
+          '<div class="k-bottom">' +
+            '<button type="button" class="k-show-btn" id="demo-reveal">' + dict.demo_reveal + '</button>' +
+            '<div class="k-foot-links">' +
+              '<button type="button" class="k-text-btn" id="demo-undo"' + (demo.history.length ? '' : ' disabled') + '>' + dict.demo_undo + '</button>' +
+              '<button type="button" class="k-text-btn" id="demo-skip">' + dict.demo_skip + '</button>' +
+            '</div>' +
+          '</div>';
+      } else {
+        body = '<p class="k-question" style="font-size:28px;margin-top:26px;">' + card.question + '</p>';
+        bottom =
+          '<div class="k-bottom">' +
+            '<button type="button" class="k-show-btn" id="demo-reveal">' + dict.demo_reveal + '</button>' +
+            '<div class="k-foot-links">' +
+              '<button type="button" class="k-text-btn" id="demo-undo"' + (demo.history.length ? '' : ' disabled') + '>' + dict.demo_undo + '</button>' +
+              '<button type="button" class="k-text-btn" id="demo-skip">' + dict.demo_skip + '</button>' +
+            '</div>' +
+          '</div>';
+      }
+    } else {
+      var suggestedKey = "good";
+      if (card.type === "choice") {
+        var wasRight = demo.picked === card.correct;
+        suggestedKey = wasRight ? "good" : "again";
+        var verdictLine = demo.picked === null
+          ? '<strong>' + dict.demo_should_be + letters[card.correct] + '</strong>'
+          : (wasRight
+            ? '<strong>' + dict.demo_right + '</strong>'
+            : '<strong>' + dict.demo_wrong + '</strong><span>' + dict.demo_should_be + letters[card.correct] + '</span>');
+        var listHtml = card.options.map(function (opt, idx) {
+          var cls = "k-opt-static";
+          var tag = "";
+          if (idx === card.correct) {
+            cls += " is-right";
+            tag = '<span class="k-opt-tag">' + dict.demo_tag_right + '</span>';
+          } else if (idx === demo.picked) {
+            cls += " is-wrong";
+            tag = '<span class="k-opt-tag">' + dict.demo_tag_yours + '</span>';
+          }
+          return '<div class="' + cls + '"><span class="k-opt-letter">' + letters[idx] + '</span><span>' + opt + '</span>' + tag + '</div>';
+        }).join("");
+        body =
+          '<div class="k-verdict">' + verdictLine + '</div>' +
+          '<p class="k-question compact">' + card.question + '</p>' +
+          listHtml +
+          '<div class="k-rule"></div>' +
+          '<p class="k-explain">' + card.explain + '</p>';
+      } else if (card.type === "cloze") {
+        body =
+          '<p class="k-question">' + card.before + '<span class="k-cloze-reveal">' + card.answer + '</span>' + card.after + '</p>' +
+          '<div class="k-rule"></div>' +
+          '<p class="k-explain">' + card.explain + '</p>';
+      } else {
+        body =
+          '<p class="k-question compact" style="font-size:20px;color:#141413;font-weight:700;">' + card.question + '</p>' +
+          '<div class="k-rule"></div>' +
+          '<p class="k-explain">' + card.explain + '</p>';
+      }
+
+      var ratingsHtml = dict.ratings.map(function (r) {
+        var cls = "k-rate" + (r.key === suggestedKey ? " suggested" : "");
+        return '<button type="button" class="' + cls + '" data-rate="' + r.key + '"><strong>' + r.label + '</strong><span>' + r.interval + '</span></button>';
+      }).join("");
+      bottom =
+        '<div class="k-bottom">' +
+          '<div class="k-ratings">' + ratingsHtml + '</div>' +
+          '<div class="k-foot-links">' +
+            '<button type="button" class="k-text-btn" id="demo-undo"' + (demo.history.length ? '' : ' disabled') + '>' + dict.demo_undo + '</button>' +
+            '<button type="button" class="k-text-btn" id="demo-skip">' + dict.demo_skip + '</button>' +
+          '</div>' +
+        '</div>';
+    }
+
+    screen.innerHTML = head + body + bottom;
+
+    screen.querySelectorAll(".k-opt-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        demo.picked = Number(btn.getAttribute("data-opt"));
+        demo.revealed = true;
+        flashAndRender();
+      });
+    });
+    var revealBtn = $("demo-reveal");
+    if (revealBtn) {
+      revealBtn.addEventListener("click", function () {
+        demo.picked = null;
+        demo.revealed = true;
+        flashAndRender();
+      });
+    }
+    screen.querySelectorAll(".k-rate").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        demo.history.push({ index: demo.index, picked: demo.picked, rating: btn.getAttribute("data-rate") });
+        demo.index += 1;
+        demo.revealed = false;
+        demo.picked = null;
+        flashAndRender();
+      });
+    });
+    var skipBtn = $("demo-skip");
+    if (skipBtn) {
+      skipBtn.addEventListener("click", function () {
+        demo.history.push({ index: demo.index, picked: null, rating: "skip" });
+        demo.index += 1;
+        demo.revealed = false;
+        demo.picked = null;
+        flashAndRender();
+      });
+    }
+    var undoBtn = $("demo-undo");
+    if (undoBtn) undoBtn.addEventListener("click", undoDemo);
+  }
+
+  function undoDemo() {
+    if (!demo.history.length) return;
+    var prev = demo.history.pop();
+    demo.index = prev.index;
+    demo.picked = prev.picked;
+    demo.revealed = true;
+    flashAndRender();
+  }
+
+  // Wire up global controls
+  $("lang-switch").addEventListener("click", function () {
+    lang = lang === "zh" ? "en" : "zh";
+    if (window.history && history.replaceState) {
+      history.replaceState(null, "", "?lang=" + lang + location.hash);
+    }
+    applyLanguage();
+  });
+
+  $("wizard-tabs").addEventListener("click", function (event) {
+    var btn = event.target.closest(".wizard-tab");
+    if (!btn) return;
+    activeWay = btn.getAttribute("data-way");
+    renderWizard();
+  });
+
+  $("copy-ai-prompt").addEventListener("click", function () {
+    var dict = t();
+    var text = dict.ai_prompt;
+    var btn = $("copy-ai-prompt");
+    function done() {
+      btn.classList.add("copied");
+      btn.textContent = dict.ai_copied_btn;
+      setTimeout(function () {
+        btn.classList.remove("copied");
+        btn.textContent = dict.ai_copy_btn;
+      }, 2400);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+    function fallbackCopy() {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      done();
+    }
+  });
+
+  // Fetch latest GitHub Release tag quietly so download CTA stays current.
+  if (typeof fetch === "function" && location.protocol !== "file:") {
+    fetch(API_RELEASE, { headers: { Accept: "application/vnd.github+json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.tag_name) return;
+        var pill = $("release-version");
+        pill.textContent = data.tag_name;
+        pill.hidden = false;
+        if (data.html_url) $("hero-download").href = data.html_url;
+      })
+      .catch(function () {});
+  }
+
+  applyLanguage();
+})();

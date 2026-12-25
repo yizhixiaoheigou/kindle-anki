@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <clipPath id="clip">
+      <rect width="64" height="64" rx="14.5"/>
+    </clipPath>
+    <linearGradient id="paper" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8F6F0"/>
+      <stop offset="100%" stop-color="#EEEAE0"/>
+    </linearGradient>
+    <linearGradient id="curl" x1="36" y1="36" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FAF9F5"/>
+      <stop offset="55%" stop-color="#ECE8DE"/>
+      <stop offset="100%" stop-color="#D4CFC3"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#clip)">
+    <!-- Blue backing revealed under the curled corner -->
+    <rect width="64" height="64" fill="#214CB0"/>
+    <!-- Main warm paper card with bottom-right corner folded back -->
+    <path d="M0 0 H64 V30 C64 38 56 44 48 52 C42 58 36 64 28 64 H0 Z" fill="url(#paper)"/>
+    <!-- Subtle shadow cast by the curled flap onto the blue layer -->
+    <path d="M32 64 C38 61 44 55 50 49 C56 43 61 37 64 31 L64 36 C59 44 52 51 44 57 C40 60 36 63 32 64 Z" fill="#10296B" opacity="0.32"/>
+    <!-- Curled paper flap -->
+    <path d="M35 37 C44 37 54 35 64 28 C61 38 55 46 47 53 C41 59 35 63 26 64 C33 58 35 48 35 37 Z" fill="url(#curl)"/>
+    <!-- Crisp ink checkmark -->
+    <path d="M12.5 20.5 L18 26 L29.5 14" stroke="#18191B" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Two minimalist prompt bars -->
+    <line x1="12.5" y1="35.5" x2="31.5" y2="35.5" stroke="#18191B" stroke-width="4" stroke-linecap="round"/>
+    <line x1="12.5" y1="43.5" x2="25" y2="43.5" stroke="#18191B" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

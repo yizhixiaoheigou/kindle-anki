@@ -2,145 +2,144 @@
   <a href="README.zh_CN.md">简体中文</a> · <strong>English</strong>
 </p>
 
-[![Host tests](https://github.com/yizhixiaoheigou/kindle-anki/actions/workflows/ci.yml/badge.svg)](https://github.com/yizhixiaoheigou/kindle-anki/actions/workflows/ci.yml)
-
-# Kindle Anki
-
-Study your Anki cards on a Kindle: e-ink, no network needed. The reviews go back
-into Anki, and your phone and computer carry on from there.
-
-It is a plugin for [KOReader](https://github.com/koreader/koreader), the open-source
-reading system for jailbroken Kindles.
-
 <p align="center">
-  <img src="screenshots/en-choice.png" width="32%" alt="A single-choice question on the Kindle: tap one of the options A to D">
-  <img src="screenshots/en-choice-answer.png" width="32%" alt="After a wrong choice: the right option and the reader's are marked, the explanation follows, and four rating buttons show when the card comes back">
-  <img src="screenshots/en-library.png" width="32%" alt="The list of decks: 84 cards left today, with each deck's number on the right">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-en-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/hero-en-light.png">
+    <img src="assets/readme/hero-en-light.png" width="100%" alt="Kindle Anki — Study your Anki cards calmly on e-ink. Every review goes back to Anki.">
+  </picture>
 </p>
 
-- **Exam questions work like an exam.** Cards with options become multiple choice: tap an
-  option, see if it was right, and read the explanation below. Question-and-answer, cloze and
-  image cards work too.
-- **The same progress as your Anki.** Whole decks come to the Kindle, for as long offline as
-  you like, scheduled with the algorithm your Anki uses (FSRS or SM-2). The next sync enters
-  every review in Anki.
-- **Sync is not required.** With only an `.apkg` file, scan a code with your phone and send it
-  to the Kindle. Those cards are scheduled with FSRS as well.
-- **Your phone does the typing.** Import, choose decks and paste keys in the browser of a phone
-  or computer.
-- **Ask an AI about a card** (optional, with your own endpoint and key).
+<p align="center">
+  <a href="https://github.com/yizhixiaoheigou/kindle-anki/actions/workflows/ci.yml"><img src="https://github.com/yizhixiaoheigou/kindle-anki/actions/workflows/ci.yml/badge.svg" alt="Host tests"></a>
+  <a href="https://github.com/yizhixiaoheigou/kindle-anki/releases"><img src="https://img.shields.io/github/v/release/yizhixiaoheigou/kindle-anki?style=flat&color=214cb0&labelColor=191917" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/platform-Kindle%20(KOReader)-191917?style=flat&labelColor=57544e" alt="Platform: Kindle KOReader">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT%20%2F%20AGPL--3.0-191917?style=flat&labelColor=57544e" alt="License: MIT / AGPL-3.0"></a>
+</p>
 
-**This is not official Anki, and not a product of Amazon or KOReader.**
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#get-cards-onto-the-kindle">Sync &amp; Import</a> ·
+  <a href="docs/SETUP_WITH_AI.md">Set up with AI</a> ·
+  <a href="docs/USER_GUIDE.md">User Guide</a> ·
+  <a href="SECURITY.md">Privacy &amp; Ports</a>
+</p>
+
+---
+
+Study your Anki cards on a Kindle: e-ink, quiet, no network needed. The reviews go back into Anki by review date, so your phone and computer carry on right where you left off.
+
+It is a plugin for [KOReader](https://github.com/koreader/koreader), the open-source reading system for jailbroken Kindles.
+
+> **Disclaimer:** This is **not** official Anki, and not a product of Amazon or KOReader.
+
+<p align="center">
+  <img src="assets/readme/showcase-kindle-en.png" width="100%" alt="Kindle Anki screens: today's deck list with 84 cards left, a multiple-choice question with tappable options A–D, and the answer view showing feedback, explanation, and four spaced-repetition rating buttons">
+</p>
+
+## Why Kindle Anki
+
+- **Exam questions work like an exam.** Cards with options become interactive multiple choice: tap an option directly, see whether you were right, and read the explanation below. Short-answer, cloze, image cards, bold/sub-/superscripts and formulas work too, with undo back to the start of the round.
+- **The same progress as your Anki.** Whole decks come to the Kindle for as long offline as you like, scheduled with the algorithm your Anki uses (**FSRS** or **SM-2**). The next sync enters every review in Anki by date.
+- **Sync is not required.** With only an `.apkg` file (including Anki's default new export format), scan a QR code with your phone and send it straight to the Kindle. Imported packs are scheduled with FSRS as well, and updating a pack keeps existing progress.
+- **Your phone does the typing.** Import packs, map front/back fields with a live e-ink preview, pick synced decks and paste keys from a phone or computer browser on your home Wi-Fi.
+- **Ask an AI about a card** *(optional)* — bring your own OpenAI-compatible endpoint and key; keys stay in Kindle plugin settings and are never written into packs.
 
 ## What you need
 
-- A Kindle that is **already jailbroken** and runs KOReader. This project offers no jailbreaking
-  methods; whether to jailbreak is your own decision and risk.
-- Preferably KOReader v2026.07 or newer, which shows images, bold and sub- and superscripts in
-  the card. Older versions show plain text, with images behind a **View images** button.
-- Your home Wi-Fi. Without Wi-Fi, a USB cable is enough to import cards.
+- A Kindle that is **already jailbroken** and runs **KOReader**. This project offers no jailbreaking methods; whether to jailbreak is your own decision and risk.
+- Preferably **KOReader v2026.07 or newer**, which renders images, bold and sub-/superscripts directly in cards. Older versions fall back cleanly to plain text with a **View images** button.
+- Your **home Wi-Fi** (for sync or QR browser import). Without Wi-Fi, a USB cable and the offline converter HTML are enough to import packs.
 
-The screens are in English or Chinese, like your KOReader; change it under **Tools → Kindle Anki →
-Language / 语言**. The page in the browser follows.
+The UI ships in **English** and **Simplified Chinese**, following your KOReader language automatically (switch anytime under **Tools → Kindle Anki → Language / 语言**).
 
 ## Install
 
-1. Download `kindleanki.koplugin-v<version>.zip` from
-   [Releases](https://github.com/yizhixiaoheigou/kindle-anki/releases) and unzip it.
-2. Connect the Kindle over USB and copy the folder `kindleanki.koplugin` into `koreader/plugins/`
-   on the Kindle.
-3. Eject the Kindle, then **exit KOReader completely and open it again**. The plugin is under
-   **Tools → Kindle Anki**.
+1. Download `kindleanki.koplugin-v<version>.zip` from [Releases](https://github.com/yizhixiaoheigou/kindle-anki/releases) and unzip it.
+2. Connect the Kindle over USB and copy the `kindleanki.koplugin` folder into `koreader/plugins/` on the Kindle.
+3. Eject the Kindle, then **exit KOReader completely and open it again**. Find it under **Tools → Kindle Anki**.
 
-Rather not do it yourself? Give [this page](docs/SETUP_WITH_AI.md) to any AI assistant and let
-it take you through. Coming from the old `foloanki.koplugin`, read the
-[migration notes](docs/MIGRATION.md) first.
+> [!TIP]
+> **Rather not install it by hand?** Connect your Kindle via USB and send [docs/SETUP_WITH_AI.md](docs/SETUP_WITH_AI.md) to any AI assistant (Claude, ChatGPT, DeepSeek, etc.) with:
+>
+> *"Please follow this guide step by step to install Kindle Anki onto my Kindle."*
+>
+> Upgrading from the old `foloanki.koplugin`? Read the [migration notes](docs/MIGRATION.md) first.
 
 ## Get cards onto the Kindle
 
-### One way: sync with your own Anki
+<p align="center">
+  <img src="assets/readme/flow-sync-en.png" width="100%" alt="How cards reach the Kindle over home Wi-Fi from Desktop Anki, NAS container, Android AnkiDroid, or .apkg browser import">
+</p>
 
-Pick one; the steps on the Kindle are the same for all:
+### Option 1: Sync with your own Anki
 
-| Your cards are in | What to install |
-|---|---|
-| Anki on a computer (Mac, Windows or Linux, 25.07.5 or newer) | Double-click `kindle-anki-sync-v<version>.ankiaddon` and restart Anki |
-| AnkiDroid on an Android phone | `Kindle-Anki-Android-v<version>.apk`: [steps and limits](docs/ANDROID.md) |
-| A NAS that is always on | Anki in a container: [steps](docs/ANKI_ON_NAS.md) |
-| Only an iPhone | Use a computer or NAS, with AnkiWeb in between. Anki on the iPhone lets no other app in |
+Pick whichever fits where your cards live — the steps on the Kindle are the same for all:
 
-On a computer:
+| Where your cards live | What to install | Offline horizon |
+|---|---|---|
+| **Anki on a computer** (Mac, Windows, Linux, 25.07.5+) | Double-click `kindle-anki-sync-v<version>.ankiaddon` and restart Anki | Whole decks, FSRS / SM-2 |
+| **An always-on NAS** | Official Anki in a container — [NAS steps](docs/ANKI_ON_NAS.md) | Whole decks, FSRS / SM-2 |
+| **AnkiDroid on Android** | Install `Kindle-Anki-Android-v<version>.apk` — [steps & limits](docs/ANDROID.md) | Today + next 2 days (sync daily) |
+| **iPhone only** | Use a computer or NAS with AnkiWeb in between *(AnkiMobile allows no external access)* | Whole decks via computer / NAS |
+
+**Quick setup on a computer:**
 
 1. Back up first: in Anki, **File → Export**, format `.colpkg`.
-2. In Anki, click **Tools → Kindle Anki Sync… → Pair a new device**. It shows an address and a
-   pairing code.
-3. On the Kindle, tap **Tools → Kindle Anki → Sync with Anki → Anki on a computer, NAS or phone**,
-   enter both, and choose decks.
+2. In Anki, open **Tools → Kindle Anki Sync… → Pair a new device** to get a LAN address and 6-digit pairing code.
+3. On the Kindle, tap **Tools → Kindle Anki → Sync with Anki → Anki on a computer, NAS or phone**, enter both (or do it on your phone), and choose decks.
 
-From then on, tap **Sync now** when you have studied. The Android way brings only the cards of
-today and the next two days, so sync daily there.
-[More about syncing](docs/USER_GUIDE.md#5-sync-with-your-own-anki)
+From then on, study offline and tap **Sync now** whenever you want to send reviews back. See [Sync with your own Anki](docs/USER_GUIDE.md#5-sync-with-your-own-anki) for details.
 
 <details>
 <summary><b>No computer, phone or NAS in between: let the Kindle sync by itself (unofficial, at your own risk)</b></summary>
 
-The Kindle can also use a sync server of your own, or log in to AnkiWeb directly. It needs one
-more file, from `kindle-anki-engine-v<version>.zip`:
-[steps](docs/USER_GUIDE.md#sync-without-anki-elsewhere).
+<br>
 
-**AnkiWeb's [terms](https://ankiweb.net/account/terms) do not allow this login.** They allow Anki
-on the computer, AnkiMobile, AnkiDroid and AnkiUniversal only. Your account may be suspended or
-removed, and this can stop working at any time. Keep a backup, and prefer the ways in the table.
+The Kindle can also connect to a self-hosted Anki sync server, or log in to AnkiWeb directly using the optional `kindle-anki-engine-v<version>.zip` binary ([setup steps](docs/USER_GUIDE.md#sync-without-anki-elsewhere)).
+
+> [!WARNING]
+> **AnkiWeb's [terms](https://ankiweb.net/account/terms) do not allow this login.** They allow desktop Anki, AnkiMobile, AnkiDroid and AnkiUniversal only. Your account may be suspended or removed, and direct login can stop working at any time. Always keep a `.colpkg` backup and prefer the options in the table above.
 
 </details>
 
-### The other way: import an `.apkg` file
+### Option 2: Import an `.apkg` file (no sync required)
 
 <p align="center">
-  <img src="screenshots/en-page-import.png" width="32%" alt="The page on a phone: front and back fields chosen, with a preview of the card on the Kindle">
-  <img src="screenshots/en-page-anki.png" width="32%" alt="The page on a phone: sync status, choose decks, sync now">
+  <img src="assets/readme/showcase-phone-en.png" width="100%" alt="Phone companion page served by the Kindle: import .apkg with live e-ink preview on the left, Anki sync management on the right">
 </p>
 
-1. On the Kindle, tap **Tools → Kindle Anki → Import packs → Phone or computer browser**. A QR
-   code appears.
-2. With the phone on the same Wi-Fi, scan it with the camera and pick the `.apkg` on the page.
-3. Choose which field is the front and which the back, look at the preview, and tap
-   **Send to Kindle**.
+1. On the Kindle, tap **Tools → Kindle Anki → Import packs → Phone or computer browser**. A QR code appears.
+2. With your phone on the same home Wi-Fi, scan the QR code and pick an `.apkg` file.
+3. Mark which fields go on the **Front** and **Back**, check the live e-ink preview, and tap **Send to Kindle**.
 
-Without Wi-Fi, double-click `Kindle-Anki-converter-v<version>.html` on a computer, convert, and
-copy the zip to the Kindle over USB: [steps](docs/USER_GUIDE.md#2-convert-on-a-computer-without-wi-fi).
+No Wi-Fi? Open `Kindle-Anki-converter-v<version>.html` locally in any desktop browser, convert to `.zip`, and copy over USB ([steps](docs/USER_GUIDE.md#2-convert-on-a-computer-without-wi-fi)).
 
-Progress on imported packs stays on the Kindle and does not go back to Anki. To keep both the
-same, sync instead.
+Progress on imported packs stays on the Kindle and does not go back to Anki. To keep devices in sync, use Option 1.
 
 ## Good to know
 
-- Sound, image occlusion and cards that rely on scripts cannot be shown; study those in Anki.
-  Formulas are shown with plain characters, tables as text only.
-- This project has no servers: cards travel only inside your home network (apart from Anki's own
-  sync with AnkiWeb). The page and the sync are not encrypted, so use them on your home Wi-Fi and
-  never on a public network. [Which ports open, and where keys are kept](SECURITY.md)
-- AI is optional. Tapping **AI explain** sends that card's text and images to the endpoint you
-  entered (DeepSeek is filled in; you need your own key).
+- **Card limits:** Audio, image occlusion and script-heavy cards cannot be displayed; study those in Anki. Math formulas are converted to readable characters with sub-/superscripts; tables are shown as plain text.
+- **Privacy & local network:** This project runs **no servers**. Cards stay strictly inside your home network (aside from Anki's own sync with AnkiWeb). Local browser and LAN sync traffic are unencrypted HTTP — use them on home Wi-Fi only, never on public Wi-Fi. See [SECURITY.md](SECURITY.md) for ports and key storage.
+- **Optional AI explain:** Tapping **AI explain** sends that card's text and images directly to the endpoint you configured (DeepSeek is pre-filled as a placeholder; bring your own key).
 
-## All documents
+## Documentation
 
-| To | Read |
+| Goal | Document |
 |---|---|
-| Use it | [User guide](docs/USER_GUIDE.md) · [Set up with an AI's help](docs/SETUP_WITH_AI.md) · [Moving from the old plugin](docs/MIGRATION.md) |
-| Sync without a computer | [Android phone](docs/ANDROID.md) · [NAS](docs/ANKI_ON_NAS.md) |
-| Stay safe | [What is open on your Wi-Fi, and where keys are kept](SECURITY.md) |
-| See what changed | [Changelog](CHANGELOG.md) |
-| Build something with it | [Pack format](docs/PACK_FORMAT.md) · [Sync protocol, for other devices too](docs/SYNC_PROTOCOL.md) |
-| Work on it | [Contributing](CONTRIBUTING.md) · [Packaging](packaging/README.md) · [Add-on](anki-addon/README.md) · [Android app](android/README.md) · [Sync engine](kindle-engine/README.md) |
+| Install & daily use | [User guide](docs/USER_GUIDE.md) · [Set up with an AI's help](docs/SETUP_WITH_AI.md) · [Migrating from `foloanki`](docs/MIGRATION.md) |
+| Sync without a PC | [Android app](docs/ANDROID.md) · [Anki on NAS](docs/ANKI_ON_NAS.md) |
+| Security & privacy | [Open ports & key storage](SECURITY.md) |
+| Release history | [Changelog](CHANGELOG.md) |
+| Specs & protocol | [Pack format](docs/PACK_FORMAT.md) · [Device sync protocol](docs/SYNC_PROTOCOL.md) |
+| Develop & build | [Contributing](CONTRIBUTING.md) · [Packaging](packaging/README.md) · [Anki add-on](anki-addon/README.md) · [Android](android/README.md) · [Sync engine](kindle-engine/README.md) |
 
-Run the tests with `python3 -m unittest discover -s tests -p 'test_kindle_*.py'`; the tools they
-need are in [Contributing](CONTRIBUTING.md).
+Run the test suite:
+
+```bash
+python3 -m unittest discover -s tests -p 'test_kindle_*.py'
+```
 
 ## License
 
-MIT. Copyright (c) 2026 yizhixiaoheigou. The KOReader plugin
-(`plugin/kindleanki.koplugin/`), the Anki add-on (`anki-addon/`), the Android
-app (`android/`) and the sync engine (`kindle-engine/`) are licensed
-AGPL-3.0-or-later. Third-party code and trademark notes:
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. Copyright (c) 2026 yizhixiaoheigou. The KOReader plugin (`plugin/kindleanki.koplugin/`), Anki add-on (`anki-addon/`), Android app (`android/`) and sync engine (`kindle-engine/`) are licensed **AGPL-3.0-or-later**. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party code and trademark notices.
