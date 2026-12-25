@@ -82,6 +82,7 @@ Pick whichever fits where your cards live — the steps on the Kindle are the sa
 | **An always-on NAS** | Official Anki in a container — [NAS steps](docs/ANKI_ON_NAS.md) | Whole decks, FSRS / SM-2 |
 | **AnkiDroid on Android** | Install `Kindle-Anki-Android-v<version>.apk` — [steps & limits](docs/ANDROID.md) | Today + next 2 days (sync daily) |
 | **iPhone only** | Use a computer or NAS with AnkiWeb in between *(AnkiMobile allows no external access)* | Whole decks via computer / NAS |
+| **No PC, NAS or phone (self-hosted / direct AnkiWeb)** | Add `kindle-anki-engine-v<version>.zip` (**unofficial, direct AnkiWeb not recommended** — see risk note below) | Whole decks offline (at your own risk) |
 
 **Quick setup on a computer:**
 

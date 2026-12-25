@@ -82,6 +82,7 @@
 | **家里一直开着的 NAS** | 用容器跑官方 Anki — [NAS 步骤](docs/ANKI_ON_NAS.zh_CN.md) | 全牌组离线排期（免开电脑） |
 | **安卓手机上的 AnkiDroid** | 安装 `Kindle-Anki-Android-v<版本>.apk` — [步骤和限制](docs/ANDROID.zh_CN.md) | 取今天和后两天（建议每天同步） |
 | **只有 iPhone** | 用电脑或 NAS 经 AnkiWeb 中转 *（iPhone 版 Anki 不开放接口）* | 经电脑 / NAS 同步全牌组 |
+| **不想依赖其他设备（自建服务器 / 直连 AnkiWeb）** | 加装 `kindle-anki-engine-v<版本>.zip`（**非官方，不推荐直连 AnkiWeb**，见下方风险说明） | 全牌组离线排期（风险自担） |
 
 **电脑端快速上手：**
 

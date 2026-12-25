@@ -20,9 +20,10 @@
     <nav class="nav" aria-label="主导航">
       <a href="#experience" data-i18n="nav_experience">刷题体验</a>
       <a href="#sync" data-i18n="nav_sync">同步与导入</a>
+      <a href="#download" data-i18n="nav_download">文件下载</a>
       <a href="#ai-setup" data-i18n="nav_ai_setup">AI 帮装</a>
       <a href="converter.html" id="nav-converter" data-i18n="nav_converter">本地转换器</a>
-      <a href="#faq" data-i18n="nav_faq">边界与问答</a>
+      <a href="#faq" data-i18n="nav_faq">问答</a>
     </nav>
     <div class="topbar-actions">
       <button type="button" class="lang-switch" id="lang-switch" aria-label="Switch language">EN</button>
@@ -53,7 +54,13 @@
       </div>
 
       <div class="hero-device-col">
-        <div class="demo-hint" data-i18n="demo_hint">不用越狱，直接在这台虚拟 Kindle 里试刷 3 道题</div>
+        <div class="demo-callout">
+          <span class="demo-callout-text" data-i18n="demo_hint">点下面选项，直接试刷 3 道题</span>
+          <svg class="demo-arrow" width="38" height="30" viewBox="0 0 38 30" fill="none" aria-hidden="true">
+            <path d="M3 6 C17 4, 28 10, 30 25" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+            <path d="M23.5 19.5 L30.2 26.2 L34.8 18.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
         <div class="kindle-frame" aria-label="交互式 Kindle 刷题演示">
           <div class="kindle-screen" id="kindle-demo">
             <!-- Populated by main.js -->
@@ -135,23 +142,26 @@
           <button type="button" class="wizard-tab" role="tab" aria-selected="false" data-way="android" data-i18n="way_android">安卓 AnkiDroid</button>
           <button type="button" class="wizard-tab" role="tab" aria-selected="false" data-way="iphone" data-i18n="way_iphone">只有 iPhone</button>
           <button type="button" class="wizard-tab" role="tab" aria-selected="false" data-way="apkg" data-i18n="way_apkg">只有 .apkg 文件</button>
+          <button type="button" class="wizard-tab wizard-tab-caution" role="tab" aria-selected="false" data-way="direct" data-i18n="way_direct">Kindle 直接同步 <small>非官方</small></button>
         </div>
         <div class="wizard-panel" id="wizard-panel">
           <!-- Populated by main.js -->
         </div>
       </div>
+    </div>
+  </section>
 
-      <details class="risk-accordion">
-        <summary data-i18n="direct_summary">不想依赖电脑、NAS 或手机：了解 Kindle 独立同步（自建服务器 / 非官方直连 AnkiWeb）</summary>
-        <div class="risk-body">
-          <p data-i18n="direct_intro">加装可选的 <code>kindle-anki-engine</code> 程序后，Kindle 可以自己连接你搭建的官方 Anki 同步服务器，或直接登录 AnkiWeb。</p>
-          <div class="risk-callout">
-            <strong data-i18n="direct_warn_title">关于直连 AnkiWeb 的风险说明</strong>
-            <p data-i18n="direct_warn_body">AnkiWeb 的使用条款仅允许电脑版 Anki、AnkiMobile、AnkiDroid 和 AnkiUniversal 连接。Kindle 会如实声明身份而不伪装官方客户端；直接登录存在账号被停用或注销、功能随时失效的风险。请务必在电脑 Anki 中定期导出 .colpkg 备份，并优先采用上方的官方客户端中转方案。</p>
-          </div>
-          <p><a id="direct-guide-link" href="https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.zh_CN.md#不靠其他设备上的-anki-同步" target="_blank" rel="noopener noreferrer" data-i18n="direct_link">查看独立同步引擎详细说明</a></p>
-        </div>
-      </details>
+  <!-- SECTION 2.5: Clean File Download Manifest -->
+  <section class="section" id="download">
+    <div class="container download-split">
+      <div class="download-intro">
+        <h2 data-i18n="dl_heading">需要下载哪些文件？</h2>
+        <p data-i18n="dl_sub">大多数人只需要装前两个。所有安装包都在 GitHub Releases 免费提供。</p>
+        <a class="btn btn-primary" id="dl-releases-btn" href="https://github.com/yizhixiaoheigou/kindle-anki/releases" target="_blank" rel="noopener noreferrer" data-i18n="dl_all_btn">前往 GitHub Releases 下载</a>
+      </div>
+      <dl class="file-manifest" id="file-manifest">
+        <!-- Populated by main.js -->
+      </dl>
     </div>
   </section>
 
@@ -225,7 +235,7 @@
       <img src="assets/icon.png" alt="" width="28" height="28">
       <div>
         <strong>Kindle Anki</strong>
-        <p data-i18n="footer_disclaimer">非官方开源项目 · Anki 与 Kindle 均为各自所有者的注册商标。</p>
+        <p data-i18n="footer_disclaimer">非官方开源项目 · 本站不放统计代码，也不收集你的卡片。Anki 与 Kindle 均为各自所有者的商标。</p>
       </div>
     </div>
     <div class="footer-links" id="footer-links">
