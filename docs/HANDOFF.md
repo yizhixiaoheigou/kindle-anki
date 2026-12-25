@@ -16,8 +16,10 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-25.
 | Nine-key Pinyin keyboard | merged and on the Kindle 2026-12-25; typing, picking a word and the switch to English and back tried there. Finding words takes 1–5 ms per key on average, 14 ms at most. It does not learn words |
 | The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `3333403`, with the redrawn phone page (not opened from the Kindle yet); the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
 | AI setup with services, Get models and the Anthropic format; "AI explain" offers an explanation at one tap or an own question | merged and on the owner's Kindle; there the list of services and the two choices were opened, no question was sent to a real service yet |
-| Updates on the Kindle | built, merged and on the owner's Kindle, no update tried there. There is no release key yet, the website is not online, and no release has an `update.json`, so *Check for updates* finds nothing |
-| Website (`site/`) | drawn by another AI; since 2026-12-25 it also hosts the downloads and the updates, at the owner's wish. `scripts/assemble-site.py` puts it together; tried locally with a pretended release, which `updater.lua` found and installed. Cloudflare Pages project and subdomain do not exist yet |
+| Updates on the Kindle | built, merged and on the owner's Kindle, no update tried there. The key exists since 2026-12-25 (`updatekey.lua`), but the plugin on the Kindle is older and has none: 0.3.0 has to be installed there by hand once |
+| Website (`site/`) | drawn by another AI; since 2026-12-25 it also hosts the downloads and the updates, at the owner's wish. `scripts/assemble-site.py` puts it together; tried locally with the files of 0.3.0, which `updater.lua` found and installed. Cloudflare Pages project and subdomain do not exist yet |
+| Release 0.3.0 | prepared 2026-12-25, not published: signed files and the website with them in `$DEVDATA_ROOT/kindle-anki/release-0.3.0/`, text for GitHub in `packaging/release-0.3.0.md`. Built from `5b584a6`; later changes to the plugin, converters, engine, add-on or app need a new build. The app is signed, but was not started on a phone or emulator since |
+| Keys | the update key and the Android key are outside the repository, in `~/.config/kindle-anki-release/` on the owner's VM and MacBook |
 | The owner's Mac, Windows PC, NAS | no add-on installed; the NAS has a stopped trial container with an older add-on and no data |
 | ESP32 firmware | put aside by the owner on 2026-12-24, on the local branch `esp32-firmware` only; its own hand-off is there |
 
@@ -57,16 +59,14 @@ build the app or the engine.
 Each step needs the owner's go-ahead. Proposed to them on 2026-12-24, no answer
 yet: prepare the next release first.
 
-1. **Release.** README already describes the next release and its files, so it goes
-   to GitHub together with them, not before; GitHub's one-line description needs
-   sync in it too. Make the key that signs updates (`packaging/README.md`), before
-   the first version that can update itself goes out. Raise the plugin's version;
-   build the engine and `make_release_zips.sh`. Publish the website
-   with the signed files (`packaging/README.md`). Create the Android signing key and keep it in two
-   places outside the repository: every later version needs the same key. Publish
-   the container image (`packaging/README.md`), then drop `--build` from
-   ANKI_ON_NAS. Upload the add-on to AnkiWeb with `anki-addon/README.md` as its
-   text. Add `anki` and the app's build to CI.
+1. **Release 0.3.0.** Merge `kindle-next` first. Then, each with the owner's yes: put the
+   website online (`packaging/README.md`; the owner adds the subdomain at Cloudflare),
+   push to GitHub and publish the release with `packaging/release-0.3.0.md` and the
+   same files, with a date in the changelog. README describes 0.3.0 already, so it goes
+   to GitHub together with the files; GitHub's one-line description needs sync in it too.
+   Later: publish the container image, then drop `--build` from ANKI_ON_NAS; upload the
+   add-on to AnkiWeb with `anki-addon/README.md` as its text; add `anki` and the app's
+   build to CI.
 2. **Bring the engine on the owner's Kindle up to date.** The changed conversion
    makes every synced card come once more.
 3. **One real sync** of the Kindle with the add-on on a computer or the NAS. The
