@@ -302,3 +302,6 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   Kindle asks for the list, as the services do not answer a page from elsewhere. While
   at it: services whose address has a version of its own (GLM, Doubao, Gemini) had never
   worked, and `temperature` and `max_tokens` made newer models refuse.
+- The owner found KOReader's Pinyin keyboard hard to use and asked for the nine keys of
+  their remote-control project. Its word list was taken over; the search was written anew
+  for the Kindle, with whole sentences and a choice of syllables, which the remote lacks.

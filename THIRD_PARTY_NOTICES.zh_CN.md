@@ -13,6 +13,12 @@
 `tools/anki_importer.py`，该项目采用 MIT 许可证（Copyright (c) 2026 FoloToy）。
 完整许可条文见[英文原文](THIRD_PARTY_NOTICES.md)。
 
+## 九键键盘的词库
+
+`plugin/kindleanki.koplugin/ninekey/words.txt` 由 [Rime 的 pinyin-simp](https://github.com/rime/rime-pinyin-simp)
+词库生成，后者派生自 Android 开源项目的拼音输入法。两者都采用 Apache License 2.0；许可全文和改动说明见
+`plugin/kindleanki.koplugin/ninekey/LICENSE.txt`。
+
 ## 运行环境
 
 - KOReader 插件（`plugin/kindleanki.koplugin/`）运行于

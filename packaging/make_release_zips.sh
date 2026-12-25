@@ -44,6 +44,8 @@ sign() {
 }
 # The browser import page (:8767) is served from the plugin's own web/.
 cp -R "$root/plugin/kindleanki.koplugin/web" "$plugin_stage/kindleanki.koplugin/"
+# The words of the nine-key keyboard, with their licence.
+cp -R "$root/plugin/kindleanki.koplugin/ninekey" "$plugin_stage/kindleanki.koplugin/"
 sign folder plugin "$plugin_stage/kindleanki.koplugin" "$version"
 plugin_zip="$out/kindleanki.koplugin-v${version}.zip"
 rm -f "$plugin_zip"
@@ -51,6 +53,10 @@ rm -f "$plugin_zip"
 fail_if_forbidden "$plugin_zip"
 if ! unzip -Z -1 "$plugin_zip" | grep -qx 'kindleanki.koplugin/web/index.html'; then
   echo "web/ missing from $plugin_zip" >&2
+  exit 1
+fi
+if ! unzip -Z -1 "$plugin_zip" | grep -qx 'kindleanki.koplugin/ninekey/words.txt'; then
+  echo "ninekey/ missing from $plugin_zip" >&2
   exit 1
 fi
 written+=("$plugin_zip")

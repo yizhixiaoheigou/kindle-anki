@@ -5,14 +5,15 @@ knowledge-role: handoff
 
 The one current hand-off: what holds now and what comes next. Rewrite it in
 place; how things came about goes to [PROJECT_HISTORY.md](PROJECT_HISTORY.md),
-what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-24.
+what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-25.
 
 ## Where things stand
 
 | | State |
 |---|---|
 | GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under "Unreleased" in the changelog is missing there, all of Anki sync included |
-| Gitea `main` (`origin`, private hub) | `86fb8b1`: all work since 0.2.0 with the new study screens, updates on the Kindle and the new AI setup, merged with the owner's OK |
+| Gitea `main` (`origin`, private hub) | `66f97bd`: all work since 0.2.0, and on top the website (`site/`), icon, README and phone page another AI redrew on 2026-12-25; that phone page is not on the Kindle yet |
+| Nine-key Pinyin keyboard | built 2026-12-25 on `kindle-next`, tried on KOReader's Linux build (v2026.07.1) only; not merged, not on the Kindle, its speed there unknown. It does not learn words |
 | The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `86fb8b1`; the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
 | AI setup with services, Get models and the Anthropic format; "AI explain" offers an explanation at one tap or an own question | merged and on the owner's Kindle; there the list of services and the two choices were opened, no question was sent to a real service yet |
 | Updates on the Kindle | built, merged and on the owner's Kindle, no update tried there. Somebody else makes the website, at the owner's wish; what the plugin needs from it is in `packaging/README.md`. There is no release key yet, the website is not online, and no release has an `update.json`, so *Check for updates* finds nothing |

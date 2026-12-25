@@ -171,6 +171,7 @@ package.preload["luasettings"] = function()
 end
 -- The sleep timers: KOReader's is paused through pluginshare, the Kindle's
 -- starts anew with resetT1Timeout.
+local touch_screen = false
 local sleep, PluginShare = { resets = 0 }, {}
 package.preload["pluginshare"] = function() return PluginShare end
 package.preload["device"] = function()
@@ -184,6 +185,8 @@ package.preload["device"] = function()
             scaleBySize = function(_, value) return value end,
         },
         hasKeys = function() return false end,
+        hasKeyboard = function() return false end,
+        isTouchDevice = function() return touch_screen end,
         input = { group = { Back = {} } },
     }
 end
@@ -846,6 +849,24 @@ do
         return real_new(class, args)
     end
     saved.ai = { endpoint = "https://kindle.example/v1", model = "m", api_key = "sk-kindle" }
+    -- On a touch screen the field brings our nine keys, unless turned off or in English.
+    local field, nine_keys = nil, true
+    local plain_new = InputDialog.new
+    InputDialog.new = function(class, args) field = args.inputtext_class return plain_new(class, args) end
+    package.loaded["ninekeyboard"] = { Input = "nine keys" }
+    plugin.settings.nilOrTrue = function() return nine_keys end
+    touch_screen = true
+    plugin:open_ai_input(short_card, false)
+    check("AI question on nine keys", field == "nine keys" and layout_when_built == reader_settings.keyboard_layout)
+    nine_keys = false
+    plugin:open_ai_input(short_card, false)
+    check("turned off: KOReader's Pinyin", field == nil and layout_when_built == "zh_CN")
+    nine_keys = true
+    require("i18n").set_locale("en")
+    plugin:open_ai_input(short_card, false)
+    check("in English: KOReader's keyboard", field == nil and layout_when_built ~= "zh_CN")
+    touch_screen = false
+    InputDialog.new = plain_new
     for _, case in ipairs({
         { locale = "zh_CN", before = "en", built = "zh_CN" },
         { locale = "zh_CN", before = nil, built = "zh_CN" },

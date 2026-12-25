@@ -270,6 +270,12 @@ function KindleAnki:addToMainMenu(menu_items)
                 },
             },
             {
+                text = _("Nine-key Pinyin keyboard"),
+                enabled_func = function() return I18N.get_locale() == "zh_CN" end,
+                checked_func = function() return self.settings:nilOrTrue("nine_key_keyboard") end,
+                callback = function() self.settings:flipNilOrTrue("nine_key_keyboard"):flush() end,
+            },
+            {
                 text = _("Update"),
                 sub_item_table_func = function() return UpdateScreen.menu(self) end,
             },
@@ -1840,13 +1846,22 @@ function KindleAnki:show_card()
     self:show_card_window(card, view, function() self:show_card() end)
 end
 
--- KOReader ships a Simplified Chinese Pinyin IME. `show` builds a window with
--- a keyboard, which starts in Pinyin if `wanted`; the keyboard's globe key still
--- switches to another enabled layout. The keyboard reads this setting when it is
--- built, so the reader's own layout goes back right after, instead of changing
--- every other keyboard in KOReader.
-local function with_pinyin(wanted, show)
+-- Whether Chinese is typed on our nine keys: needs a touch screen, and can be
+-- turned off in the menu.
+function KindleAnki:uses_nine_keys()
+    return Device:isTouchDevice() and not Device:hasKeyboard()
+        and self.settings:nilOrTrue("nine_key_keyboard")
+end
+
+-- `show` builds a window with a text field. If `wanted`, its keyboard starts in
+-- Chinese: `show` gets the class for the field with our own keyboard, or none
+-- for KOReader's Pinyin keyboard, whose globe key still switches to another
+-- enabled layout. That one reads its setting when it is built, so the reader's
+-- own layout goes back right after, instead of changing every other keyboard in
+-- KOReader.
+function KindleAnki:with_pinyin(wanted, show)
     if not wanted or I18N.get_locale() ~= "zh_CN" then return show() end
+    if self:uses_nine_keys() then return show(require("ninekeyboard").Input) end
     local previous_layout = G_reader_settings:readSetting("keyboard_layout")
     G_reader_settings:saveSetting("keyboard_layout", "zh_CN")
     show()
@@ -1866,8 +1881,9 @@ end
 function KindleAnki:open_typing_dialog(card)
     local dialog
     local expected = type(card.expected_answers) == "table" and card.expected_answers[1] or card.back
-    with_pinyin(is_chinese(tostring(expected or "")), function()
+    self:with_pinyin(is_chinese(tostring(expected or "")), function(field)
         dialog = InputDialog:new{
+            inputtext_class = field,
             title = _("Type your answer"),
             -- An image-only question has no text to repeat here; say so
             -- instead of showing nothing above the input.
@@ -3099,10 +3115,11 @@ end
 function KindleAnki:open_ai_input(card, revealed)
     local config = self:ready_ai_config()
     if not config then return end
-    -- An English question is one tap on the keyboard's globe key away.
+    -- An English question is one tap on the keyboard away.
     local dialog
-    with_pinyin(true, function()
+    self:with_pinyin(true, function(field)
         dialog = InputDialog:new{
+            inputtext_class = field,
             title = _("Ask AI about this card"),
             description = _("The previous AI conversation will appear after you send."),
             input_hint = _("Type what you do not understand"),

@@ -30,6 +30,14 @@ project's `tools/anki_importer.py`, licensed under the MIT License:
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
+## Word list of the nine-key keyboard
+
+`plugin/kindleanki.koplugin/ninekey/words.txt` is made from
+[Rime's pinyin-simp](https://github.com/rime/rime-pinyin-simp) dictionary, which
+is derived from the Android Pinyin IME of the Android Open Source Project. Both
+are licensed under the Apache License 2.0; the text and what was changed are in
+`plugin/kindleanki.koplugin/ninekey/LICENSE.txt`.
+
 ## Runtime environments
 
 - The KOReader plugin (`plugin/kindleanki.koplugin/`) runs inside

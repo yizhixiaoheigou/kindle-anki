@@ -241,6 +241,12 @@ format)** and enter its address. That is also the way for the international
 sites of Qwen, Kimi, GLM and MiniMax: the listed ones are the Chinese sites.
 If a service gives no list of models, type the name from its website.
 
+With the plugin in Chinese, questions and Chinese answers are typed on a nine-key
+Pinyin keyboard like a phone's: type a whole sentence, then tap it above the keys,
+or **更多** for all words. The left column narrows down the syllable, **分词** splits
+one (xi'an), **英文** opens KOReader's letters. Untick **Tools → Kindle Anki →
+Nine-key Pinyin keyboard** to get KOReader's own Pinyin keyboard back.
+
 **AI explain** below a card offers two things: an explanation of the card at
 one tap, or a question you type. You can ask on afterwards; each card keeps
 its chat. Before AI is set up, it offers to do that first.

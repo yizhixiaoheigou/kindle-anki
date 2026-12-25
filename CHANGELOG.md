@@ -90,6 +90,9 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
   Gemini were put together wrongly before, and newer models of OpenAI and others refused
   the requests over settings they no longer take.
 - **AI explain** can explain the card at one tap; typing a question is the second choice.
+- Chinese is typed on nine keys, like on a phone: whole sentences at once, with a column to
+  choose the syllable. It replaces KOReader's Pinyin keyboard when asking AI and typing
+  answers; the menu can turn it off.
 - Updates install on the Kindle itself: **Tools → Kindle Anki → Update**. They come
   from our website, else from GitHub through the fastest mirror, else from GitHub.
   Or download the plugin yourself and send it with the import page. Only files with
