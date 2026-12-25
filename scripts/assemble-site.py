@@ -21,6 +21,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_BYTES = 25 * 1024 * 1024  # of one file on Cloudflare Pages
+# What Cloudflare adds to the front page to count visits; nowhere else (site/_headers).
+STATISTICS = re.compile(rb'<script [^>]*src="https://static\.cloudflareinsights\.com/beacon[^>]*></script>\n?')
 EMPTY = '<script type="application/json" id="release-files">null</script>'
 
 
@@ -112,7 +114,8 @@ def check(url: str, out: Path) -> None:
     for path in [out / "index.html", *sorted((out / "download").iterdir())]:
         name = "" if path.name == "index.html" else f"download/{path.name}"
         try:
-            same = get(name) == path.read_bytes()
+            online = get(name)
+            same = (online if name else STATISTICS.sub(b"", online)) == path.read_bytes()
         except urllib.error.URLError as problem:
             same = False
             print(problem, file=sys.stderr)

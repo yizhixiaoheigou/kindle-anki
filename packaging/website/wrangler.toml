@@ -1,0 +1,10 @@
+# The website at Cloudflare Pages. Used by wrangler from this folder; see packaging/README.md.
+name = "kindle-anki"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "../../dist/site"
+
+[[d1_databases]]
+binding = "COUNTS"
+database_name = "kindle-anki-counts"
+# Not a secret. Zeros until the owner's yes to make it: npx wrangler d1 create kindle-anki-counts
+database_id = "00000000-0000-0000-0000-000000000000"

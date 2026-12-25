@@ -113,7 +113,7 @@ python3 packaging/sign_release.py new-key <仓库外的文件>
 
 ```bash
 python3 scripts/assemble-site.py <版本>    # dist/release/ 加 site/ → dist/site/
-npx wrangler pages deploy dist/site --project-name kindle-anki   # 正式上线，先问项目主人
+(cd packaging/website && npx wrangler pages deploy --branch main)   # 正式上线，先问项目主人
 python3 scripts/assemble-site.py --check https://kindle-anki.craftworklab.com
 ```
 
@@ -121,10 +121,17 @@ python3 scripts/assemble-site.py --check https://kindle-anki.craftworklab.com
 这里找新版（`updater.lua` 里的 `Updater.SITE`）：先取 `update.json`，再取它写明的 zip。所以文件名不能改，
 `update.json` 不能缓存（`site/_headers`），文件不存在时要返回 404（`site/404.html`；没有它，Pages 会返回首页）。
 
-`site/_headers` 里的 `no-transform` 不让 Cloudflare 往网页和离线转换器里加它的访问统计代码。`--check` 会逐项核对。Pages 单个文件上限 25 MiB，我们最大的是同步引擎的 zip，8 MB。没有官网时，更新从 GitHub 取。
+`site/_headers` 里的 `no-transform` 不让 Cloudflare 往首页以外的地方加它的访问统计代码，尤其是离线转换器。`--check` 会逐项核对。Pages 单个文件上限 25 MiB，我们最大的是同步引擎的 zip，8 MB。没有官网时，更新从 GitHub 取。
 
 Pages 项目叫 `kindle-anki`，在项目主人的账号下；`wrangler` 在 Mac 上已登录。子域名在 Cloudflare 上这个项目的
 「自定义域」里设置。
+
+**有多少人用。** `site/_worker.js` 记录下载按钮被点的次数和 Kindle 来查更新的次数，只存日期、名称和次数，不存是谁。
+只有 `site/_routes.json` 里的两个地址经过它。在项目主人的 Mac 上运行 `python3 scripts/site-counts.py`，会连同 GitHub 的
+下载次数一起列出来；访问量在 Cloudflare 后台的「Web Analytics」里看。数字存在 `packaging/website/wrangler.toml` 写明的
+D1 数据库里，只需建一次：`npx wrangler d1 create kindle-anki-counts`，再到那个文件夹里运行
+`npx wrangler d1 execute kindle-anki-counts --remote --file counts.sql`。页脚和 `SECURITY.zh_CN.md` 写明了统计什么，
+要改就一起改。
 
 ## NAS 用的容器镜像
 

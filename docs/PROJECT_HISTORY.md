@@ -311,3 +311,5 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   up. Wi-Fi and Chinese sites were fine; of our site's two Cloudflare addresses one
   hardly answered. Trying again did not help, as KOReader took the same one each time;
   going through the addresses did.
+- The owner wants to know how many people use it. The plugin was not made to report
+  anything; the website counts downloads and update checks, and its footer says so.

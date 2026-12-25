@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "include": ["/count", "/download/update.json"],
+  "exclude": []
+}

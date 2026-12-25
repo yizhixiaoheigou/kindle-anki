@@ -127,7 +127,7 @@ brings them into it. Released files stay out of Git; this puts both together:
 
 ```bash
 python3 scripts/assemble-site.py <version>    # dist/release/ and site/ → dist/site/
-npx wrangler pages deploy dist/site --project-name kindle-anki   # publishes: ask the owner first
+(cd packaging/website && npx wrangler pages deploy --branch main)   # publishes: ask the owner first
 python3 scripts/assemble-site.py --check https://kindle-anki.craftworklab.com
 ```
 
@@ -137,11 +137,20 @@ at the same place (`Updater.SITE` in `updater.lua`), first `update.json`, then t
 it names. So there: keep the names, never cache `update.json` (`site/_headers`), and
 answer 404 for a missing file (`site/404.html`; without it Pages sends the front page).
 `no-transform` in `site/_headers` keeps Cloudflare from adding its statistics script to
-the pages and to the offline converter. `--check` tries all of this. Pages takes files up to 25 MiB; the engine's zip, our
+anything but the front page, above all to the offline converter. `--check` tries all of this. Pages takes files up to 25 MiB; the engine's zip, our
 largest, has 8 MB. Without the website, updates come from GitHub.
 
 The Pages project is `kindle-anki`, on the owner's account; `wrangler` is logged in on
 their Mac. The subdomain is set in the project's *Custom domains* at Cloudflare.
+
+**How many use it.** `site/_worker.js` counts taps on the download buttons and Kindles
+that look for an update: day, name, number, nothing about who. Only the two addresses in
+`site/_routes.json` go through it. `python3 scripts/site-counts.py` on the owner's Mac
+shows the numbers with GitHub's; visits are at Cloudflare under *Web Analytics*. The
+numbers lie in the D1 database of `packaging/website/wrangler.toml`, made once with
+`npx wrangler d1 create kindle-anki-counts` and, in that folder,
+`npx wrangler d1 execute kindle-anki-counts --remote --file counts.sql`. The footer and
+`SECURITY.md` say what is counted: change them together.
 
 ## Container image for a NAS
 

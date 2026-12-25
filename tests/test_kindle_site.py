@@ -7,7 +7,10 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,6 +79,28 @@ class SiteTests(unittest.TestCase):
         self.assertIn("/download/update.json", headers)
         # Else Cloudflare adds its statistics script to the pages and to the offline converter.
         self.assertRegex(headers, r"(?m)^/\*\n  Cache-Control: .*\bno-transform$")
+        # The front page may have it, as its footer says; the check looks past it there only.
+        beacon = b'<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/v1" data-cf-beacon=\'{"r":1}\'></script>\n'
+        self.assertEqual(site.STATISTICS.sub(b"", b"<p>a</p>\n" + beacon + b"</body>"), b"<p>a</p>\n</body>")
+
+    @unittest.skipIf(shutil.which("node") is None and os.environ.get("KINDLE_ANKI_REQUIRE_TOOLS") != "1", "node is not available")
+    def test_counting(self) -> None:
+        result = subprocess.run(["node", str(ROOT / "tests" / "node" / "run_site_worker.mjs")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("ALL OK", result.stdout)
+        # Downloads do not go through it, so it cannot break them.
+        routes = json.loads((ROOT / "site" / "_routes.json").read_text("utf-8"))
+        self.assertEqual(routes["include"], ["/count", "/download/update.json"])
+
+    def test_table_of_counts(self) -> None:
+        spec = importlib.util.spec_from_file_location("site_counts", ROOT / "scripts" / "site-counts.py")
+        counts = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(counts)
+        lines = [{"day": day, "what": what, "times": times} for day, what, times in (
+            ("2026-01-01", "a.zip", 100), ("2026-12-19", "a.zip", 10), ("2026-12-20", "a.zip", 5), ("2026-12-26", "a.zip", 2),
+            ("2026-12-26", "update check", 3))]
+        rows = [row.split() for row in counts.table(lines, "2026-12-26").splitlines()]
+        self.assertEqual(rows[1:], [["update", "check", "3", "3", "3", "3"], ["a.zip", "2", "7", "17", "117"]])
 
     def test_page_and_script_say_the_same_in_chinese(self) -> None:
         page = (ROOT / "site" / "index.html").read_text("utf-8")

@@ -21,6 +21,10 @@
   when asked, and requests nothing but the files. KOReader does not verify HTTPS
   certificates; the signature stands in for that. Someone in between can still hide
   that a new version is out.
+- **The website** counts, per day, how often each file's download button was tapped
+  and how often a Kindle looked for an update there; it stores a day, a name and a
+  number, nothing about who asked. Its front page also has Cloudflare's visitor
+  statistics. The downloaded files have no such thing, and the plugin reports nothing.
 - The Kindle-side browser-import page binds `0.0.0.0:8767` with no
   authentication. Same home-Wi-Fi rule; anyone on that LAN can upload a pack
   onto the Kindle or read its pack list. It rejects raw `.apkg` uploads —

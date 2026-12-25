@@ -143,7 +143,7 @@
       faq3_a: "我们收不到你的卡片和密码。导入卡包、和你自己的 Anki 同步，都只在你家的 Wi-Fi 里进行。有两件事会把内容发到外面，都要你自己开启：用「AI 解析」时，这张卡片的文字、图片和你的提问会发给你选的 AI 服务商；让 Kindle 直接登录 AnkiWeb 时，账号密码和卡片会在 Kindle 与 AnkiWeb 之间传送。家里 Wi-Fi 内的传输没有加密，请不要在公共 Wi-Fi 下使用。",
       faq4_q: "和官方 Anki 是什么关系？开源吗？",
       faq4_a: "完全开源，但与 Anki（Ankitects）、AnkiDroid、亚马逊或 KOReader 官方均无关联、背书或赞助关系。核心工具采用 MIT 许可，KOReader 插件、Anki 插件、安卓应用和同步引擎采用 AGPL-3.0-or-later 许可。",
-      footer_disclaimer: "非官方开源项目 · 本站不放统计代码，也不收集你的卡片。Anki 与 Kindle 均为各自所有者的商标。",
+      footer_disclaimer: "非官方开源项目 · 本站用 Cloudflare 统计访问量，并记录下载和检查更新的次数，不记录你是谁，也不收集你的卡片。Anki 与 Kindle 均为各自所有者的商标。",
       foot_releases: "发布下载",
       foot_guide: "使用指南",
       foot_security: "安全与端口",
@@ -469,7 +469,7 @@
       faq3_a: "We never receive your cards or passwords. Importing packs and syncing with your own Anki stay inside your home Wi-Fi. Two things send data out, and only if you turn them on: AI explain sends the card's text, its images and your question to the AI service you chose; a Kindle that logs in to AnkiWeb itself exchanges your login and cards with AnkiWeb. Transfers inside your Wi-Fi are not encrypted, so do not use them on public networks.",
       faq4_q: "Is this affiliated with Anki or Amazon? What is the license?",
       faq4_a: "Completely open source, with no affiliation, endorsement or sponsorship from Anki (Ankitects), AnkiDroid, Amazon or KOReader. Core tools are MIT; the KOReader plugin, Anki add-on, Android app and sync engine are AGPL-3.0-or-later.",
-      footer_disclaimer: "Unofficial open-source project · No analytics, no tracking, no card uploads. Anki and Kindle are trademarks of their respective owners.",
+      footer_disclaimer: "Unofficial open-source project · This site counts visits with Cloudflare, and how often files are downloaded and updates looked for. It does not record who you are and never gets your cards. Anki and Kindle are trademarks of their respective owners.",
       foot_releases: "Releases",
       foot_guide: "User Guide",
       foot_security: "Security & Ports",
@@ -1105,6 +1105,12 @@
       document.body.removeChild(ta);
       done();
     }
+  });
+
+  // Counts a tapped download: only the file's name is sent (_worker.js).
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest && event.target.closest('a[href^="download/"]');
+    if (link && navigator.sendBeacon) navigator.sendBeacon("/count", link.getAttribute("href").slice("download/".length));
   });
 
   // Fetch latest GitHub Release tag quietly so download CTA stays current.
