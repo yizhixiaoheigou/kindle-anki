@@ -289,3 +289,7 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
 - The owner asked for study screens that look designed. From a drawing of before and
   after they chose full-screen pages where the options themselves are tapped
   (`c0d6c9f`).
+- On the owner's Kindle the answer of some cards was below the fold, because their
+  backs repeat the question. The answer page now leaves that out (`4aa0b9d`): 110 of
+  the 1,536 synced cards. Synced cards get no choice of front and back on the Kindle,
+  since the template in Anki already decides that.

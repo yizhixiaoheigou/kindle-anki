@@ -155,7 +155,8 @@ studying**; missed, starred and browse-all are there too, with their counts.
 
 - Question and answer, cloze: **Show back** reveals the answer under the
   question, or above it when the question is so long that it would push the
-  answer off the screen.
+  answer off the screen. A back that starts with the whole question again is
+  shown without it.
 - Multiple choice: tap the option. If several apply, tap them all, then **Check
   my choices**. The answer says **Correct** or **Not quite**, and marks the right
   option and yours. When a question does not fit on the screen, the letters are
