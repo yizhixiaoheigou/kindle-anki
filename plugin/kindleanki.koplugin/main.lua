@@ -1,4 +1,5 @@
 local AI = require("ai")
+local AiSettings = require("aisettings")
 local AnkiEngine = require("ankiengine")
 local AnkiPage = require("ankipage")
 local AnkiSync = require("ankisync")
@@ -263,7 +264,7 @@ function KindleAnki:addToMainMenu(menu_items)
                 text = _("AI settings"),
                 sub_item_table = {
                     { text = _("Phone or computer browser (recommended)"), callback = function() self:open_browser_import("ai") end },
-                    { text = _("Type it on the Kindle"), callback = function() self:open_ai_settings() end },
+                    { text = _("Type it on the Kindle"), callback = function() AiSettings.open(self) end },
                     { text = _("Computer converter over Wi-Fi"), callback = function() self:open_ai_share_import() end },
                     { text = _("Clean AI storage"), callback = function() self:clean_ai_storage() end },
                 },
@@ -349,16 +350,9 @@ function KindleAnki:fetch_ai_settings(host, code)
         ok_text = _("Save"),
         cancel_text = _("Cancel"),
         ok_callback = function()
-            local saved = self.settings:readSetting("ai", {})
-            if type(saved) ~= "table" then saved = {} end
-            -- Only overwrite fields the computer actually filled in.
-            for field, value in pairs{endpoint = payload.endpoint, model = payload.model,
-                api_key = payload.api_key, system_prompt = payload.system_prompt} do
-                if type(value) == "string" and value ~= "" then saved[field] = value end
-            end
-            self.settings:saveSetting("ai", saved):flush()
-            self.ai_history = {}
-            UIManager:show(InfoMessage:new{text = _("AI settings saved locally")})
+            local config, refusal = AiSettings.save(self, payload)
+            if config then self.ai_history = {} end
+            UIManager:show(InfoMessage:new{text = config and _("AI settings saved locally") or refusal})
         end,
     })
 end
@@ -581,7 +575,7 @@ function KindleAnki:open_ai_hub()
             {{ text = _("Phone or computer browser (recommended)"), align = "left",
                callback = run(function() self:open_browser_import("ai") end) }},
             {{ text = _("Type it on the Kindle"), align = "left",
-               callback = run(function() self:open_ai_settings() end) }},
+               callback = run(function() AiSettings.open(self) end) }},
             {{ text = _("Computer converter over Wi-Fi"), align = "left",
                callback = run(function() self:open_ai_share_import() end) }},
             {{ text = _("Cancel"), callback = function() close_widget(dialog) end }},
@@ -673,7 +667,9 @@ end
 function KindleAnki:attach_webserver(server)
     server.store = self.store
     server.on_result = function(result, update) self:on_web_import_result(result, update) end
-    server.on_ai_settings = function(payload) return self:on_web_ai_settings(payload) end
+    server.on_ai_settings = function(payload) return AiSettings.from_page(self, payload) end
+    server.on_ai_models = function(payload) return AiSettings.models_for_page(self, payload) end
+    server.ai_providers = AiSettings.providers
     server.ai_configured = function()
         local config = self:ai_config()
         return config.endpoint ~= "" or config.api_key ~= ""
@@ -785,39 +781,6 @@ function KindleAnki:show_browser_import_dialog(focus)
         ok_callback = show_imported,
         cancel_callback = stop,
     })
-end
-
-function KindleAnki:on_web_ai_settings(payload)
-    if type(payload) ~= "table" then
-        return { ok = false, error = "missing settings" }
-    end
-    local incoming = {}
-    for _, field in ipairs({ "endpoint", "model", "api_key", "system_prompt" }) do
-        local value = payload[field]
-        if type(value) == "string" and value ~= "" then incoming[field] = value end
-    end
-    if incoming.endpoint and not incoming.endpoint:match("^https?://") then
-        return { ok = false, error = _("AI endpoint must be an http:// or https:// URL") }
-    end
-    if next(incoming) == nil then
-        return { ok = false, error = "nothing to save; fill at least one field" }
-    end
-    local saved = self.settings:readSetting("ai", {})
-    if type(saved) ~= "table" then saved = {} end
-    -- Same merge rule as the computer flow: only fields the sender actually
-    -- filled in are overwritten; the key is stored on the Kindle only.
-    for field, value in pairs(incoming) do saved[field] = value end
-    self.settings:saveSetting("ai", saved):flush()
-    local key = incoming.api_key or ""
-    local masked = key ~= ""
-        and (string.rep("•", math.max(#key - 4, 0)) .. key:sub(-4)) or ""
-    UIManager:show(InfoMessage:new{text = _("AI settings saved locally")})
-    return {
-        ok = true,
-        endpoint = incoming.endpoint or "",
-        model = incoming.model or "",
-        key_masked = masked,
-    }
 end
 
 function KindleAnki:on_web_delete_pack(pack)
@@ -3009,43 +2972,6 @@ function KindleAnki:ai_config()
         api_key = text(saved.api_key),
         system_prompt = text(saved.system_prompt),
     }
-end
-
--- Suggested provider, filled in until the user sets their own. The browser
--- page uses the same pair (web/app.js AI_DEFAULTS).
-local AI_DEFAULT_ENDPOINT = "https://api.deepseek.com"
-local AI_DEFAULT_MODEL = "deepseek-flash"
-
-function KindleAnki:open_ai_settings()
-    local config = self:ai_config()
-    if config.endpoint == "" and config.api_key == "" then
-        config.endpoint = AI_DEFAULT_ENDPOINT
-        if config.model == "" then config.model = AI_DEFAULT_MODEL end
-    end
-    local dialog
-    dialog = MultiInputDialog:new{
-        title = _("AI settings"),
-        fields = {
-            { text = config.endpoint, hint = "https://api.example.com/v1", description = _("OpenAI-compatible endpoint") },
-            { text = config.model, hint = "model-name", description = _("Model name") },
-            { text = config.api_key, hint = "sk-…", text_type = "password", description = _("API key. Plain http:// sends it unencrypted") },
-            -- No system prompt here: with a fourth field the keyboard covers
-            -- Save. The browser page has it.
-        },
-        buttons = {{
-            { text = _("Cancel"), id = "close", callback = function() close_widget(dialog) end },
-            { text = _("Save"), is_enter_default = true, callback = function()
-                local fields = dialog:getFields()
-                self.settings:saveSetting("ai", {
-                    endpoint = fields[1], model = fields[2], api_key = fields[3], system_prompt = config.system_prompt,
-                }):flush()
-                close_widget(dialog)
-                UIManager:show(InfoMessage:new{text = _("AI settings saved locally")})
-            end },
-        }},
-    }
-    UIManager:show(dialog)
-    dialog:onShowKeyboard()
 end
 
 function KindleAnki:ai_transcript()

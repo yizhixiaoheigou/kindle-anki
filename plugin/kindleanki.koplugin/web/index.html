@@ -53,7 +53,7 @@
   body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 var(--sans);
     padding: 0 14px calc(20px + env(safe-area-inset-bottom)); }
   .wrap { max-width: 560px; margin: 0 auto; }
-  button, input { font: inherit; color: inherit; }
+  button, input, select { font: inherit; color: inherit; }
   a { color: var(--action); }
   :focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
   [hidden] { display: none !important; }
@@ -90,6 +90,17 @@
   html[lang="en"] .row label:first-child { width: 6.6em; }
   .row input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 0; background: transparent; font-size: 16px;
     outline: none; }
+  .row select { flex: 1; min-width: 0; height: 36px; margin-left: -4px; padding: 0; border: 0; background: var(--sheet); font-size: 16px;
+    outline: none; }
+  .get { flex: none; min-height: 44px; margin: -4px -6px -4px 0; padding: 0 6px; border: 0; background: transparent;
+    color: var(--action); font-size: 15px; white-space: nowrap; cursor: pointer; }
+  .get:disabled { opacity: 0.5; cursor: default; }
+  #ai-models { max-height: 45vh; overflow-y: auto; }
+  .model-name { display: block; width: 100%; min-height: 44px; padding: 8px 14px 8px calc(5.6em + 26px); border: 0;
+    background: transparent; font-size: 15px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+  .model-name + .model-name { border-top: 1px solid var(--line); }
+  .model-name:hover { background: var(--action-soft); }
+  .model-name:focus-visible { outline-offset: -3px; }
   .row:focus-within { box-shadow: inset 0 0 0 2px var(--action); border-radius: var(--radius); }
   input::placeholder { color: var(--muted); opacity: 1; }
   .code { letter-spacing: 0.25em; font-variant-numeric: tabular-nums; }
@@ -331,16 +342,20 @@
     <section id="view-ai" role="tabpanel" aria-labelledby="tab-ai" hidden>
       <p class="hint" id="ai-state"></p>
       <div class="list">
-        <div class="row"><label for="ai-endpoint">接口地址</label>
-          <input type="url" id="ai-endpoint" placeholder="https://api.deepseek.com" autocomplete="off" spellcheck="false"></div>
-        <div class="row"><label for="ai-model">模型名称</label>
-          <input type="text" id="ai-model" autocomplete="off" spellcheck="false"></div>
-        <div class="row"><label for="ai-key">API key</label>
+        <div class="row"><label for="ai-provider">服务商</label>
+          <select id="ai-provider"></select></div>
+        <div class="row" id="ai-endpoint-row" hidden><label for="ai-endpoint">接口地址</label>
+          <input type="url" id="ai-endpoint" placeholder="https://api.example.com/v1" autocomplete="off" spellcheck="false"></div>
+        <div class="row"><label for="ai-key">API 密钥</label>
           <input type="password" id="ai-key" autocomplete="off" placeholder="sk-…"></div>
-        <div class="row"><label for="ai-prompt">提示词</label>
-          <input type="text" id="ai-prompt" autocomplete="off" placeholder="可不填"></div>
         <div class="row" id="ai-code-row"><label for="ai-code">配对码</label>
           <input class="code" type="text" id="ai-code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" placeholder="Kindle 屏幕上的 4 位数"></div>
+        <div class="row"><label for="ai-model">模型</label>
+          <input type="text" id="ai-model" autocomplete="off" autocapitalize="none" spellcheck="false">
+          <button class="get" id="ai-get-models">获取模型</button></div>
+        <div id="ai-models" role="group" aria-label="可用的模型" hidden></div>
+        <div class="row"><label for="ai-prompt">提示词</label>
+          <input type="text" id="ai-prompt" autocomplete="off" placeholder="可不填"></div>
       </div>
       <button class="btn primary" id="ai-save">保存到 Kindle</button>
       <div class="note" id="ai-result" role="status"></div>

@@ -84,6 +84,11 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 
 ### Screens and speed
 
+- Setting up the AI takes less: choose the service (12 of them, addresses included), enter
+  the key, tap **Get models** and choose one, on the page or on the Kindle. The Anthropic
+  format works, too, so Claude can be used directly. The addresses of GLM, Doubao and
+  Gemini were put together wrongly before, and newer models of OpenAI and others refused
+  the requests over settings they no longer take.
 - Updates install on the Kindle itself: **Tools → Kindle Anki → Update**. They come
   from our website, else from GitHub through the fastest mirror, else from GitHub.
   Or download the plugin yourself and send it with the import page. Only files with

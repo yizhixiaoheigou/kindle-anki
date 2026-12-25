@@ -14,6 +14,7 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-24.
 | GitHub (public) | 0.2.0, tag `v0.2.0` at `30b4f7f`, released 2026-10-21 (UTC): plugin zip and offline converter HTML. Everything under "Unreleased" in the changelog is missing there, all of Anki sync included |
 | Gitea `main` (`origin`, private hub) | `0fa4798`: all work since 0.2.0 with the new study screens and updates on the Kindle, merged with the owner's OK |
 | The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `4aa0b9d`; the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
+| AI setup with services, Get models and the Anthropic format | on the local branch `kindle-next`, not merged |
 | Updates on the Kindle | built and merged, not on the owner's Kindle yet. Somebody else makes the website, at the owner's wish; what the plugin needs from it is in `packaging/README.md`. There is no release key yet, the website is not online, and no release has an `update.json`, so *Check for updates* finds nothing |
 | The owner's Mac, Windows PC, NAS | no add-on installed; the NAS has a stopped trial container with an older add-on and no data |
 | ESP32 firmware | put aside by the owner on 2026-12-24, on the local branch `esp32-firmware` only; its own hand-off is there |
@@ -108,15 +109,15 @@ those people).
   without lowered digits; `{{edit:cloze:…}}` not seen as a cloze field; a
   `<style>`/`<script>` field dropped whole as "empty"; notes of the Image Occlusion
   Enhanced add-on not detected; new cards in the order of their id, not Anki's.
-- Plugin: `DELETE /api/packs` needs no pairing code; an endpoint-only AI settings
-  save keeps the old key; HTTPS certificates of AI servers are not verified
+- Plugin: `DELETE /api/packs` needs no pairing code; HTTPS certificates of AI servers are not verified
   (needs a CA bundle).
 - Screens the owner left out: the library's subtitle does not name sync, and Sync
   now sits among the decks; the number of new cards is typed on a letter
   keyboard; deleting a pack on the Kindle does not say it is final.
 - Tested only in harnesses: zip import through `ffi/archiver` and busybox `unzip`.
-- `deepseek-flash`, the owner's choice as default model, was not checked against
-  DeepSeek's list.
+- AI services: the addresses and the refusal of a wrong key were checked against the
+  real ones (Gemini could not be reached), answers only against a pretended service.
+  GLM and Doubao may have no list of models; then the name is typed.
 - The Tk app is in Chinese only, and so are the few words the converters put into
   cards: （图片缺失） for a missing image, （图2） for an option's image.
 - Nothing uses `screenshots/kindle-*.jpg`, `web-*.jpg` and `converter-*.jpg` any

@@ -123,8 +123,8 @@ same, sync instead.
   sync with AnkiWeb). The page and the sync are not encrypted, so use them on your home Wi-Fi and
   never on a public network. [Which ports open, and where keys are kept](SECURITY.md)
 - Checking for updates goes online only when you ask for it, fetches files and sends nothing.
-- AI is optional. Tapping **AI explain** sends that card's text and images to the endpoint you
-  entered (DeepSeek is filled in; you need your own key).
+- AI is optional. Tapping **AI explain** sends that card's text and images to the service
+  you chose (DeepSeek, Qwen, OpenAI, Claude and others, or any compatible one). You need your own key.
 
 ## All documents
 

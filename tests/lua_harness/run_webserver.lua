@@ -221,6 +221,8 @@ local server = WebServer:new{
         local masked = key ~= "" and (string.rep("•", math.max(#key - 4, 0)) .. key:sub(-4)) or ""
         return { ok = true, endpoint = payload.endpoint or "", model = payload.model or "", key_masked = masked }
     end,
+    on_ai_models = function(payload) return { ok = true, models = { payload.endpoint, "model-b" } } end,
+    ai_providers = function() return { { id = "one", name = "One", endpoint = "https://one.example/v1" } } end,
 }
 assert(server:start(), "server failed to start")
 assert(server:is_running())
@@ -387,6 +389,7 @@ do
     check("api/info identifies the app", body:find("kindle-anki", 1, true) ~= nil)
     check("api/info carries the port", body:find('"port":18799', 1, true) ~= nil)
     check("api/info says AI is not set up", body:find('"ai_configured":false', 1, true) ~= nil)
+    check("api/info names the AI services", body:find("https://one.example/v1", 1, true) ~= nil)
     local shown_ip = body:match('"ip":"(%d+%.%d+%.%d+%.%d+)"')
     check("api/info shows a reachable ip",
         shown_ip ~= nil
@@ -550,6 +553,27 @@ do
     client:close()
     reap()
 end
+
+for _, code in ipairs({ "0000", "2468" }) do
+    -- The list of models is asked for with a key, so it wants the code, too.
+    local client = connect()
+    local body = '{"endpoint":"model-a","api_key":"sk-test-1234"}'
+    local request = "POST /api/ai-models HTTP/1.1\r\nX-Pairing-Code: " .. code .. "\r\nHost: kindle\r\n" ..
+        "Content-Type: application/json\r\nContent-Length: " .. #body .. "\r\n\r\n" .. body
+    client:settimeout(5)
+    assert(client:send(request))
+    client:settimeout(0)
+    local head, response_body = drive(client)
+    if code == "0000" then
+        check("ai-models wrong code is 403", head:find(" 403 ", 1, true) ~= nil and not response_body:find("model-b", 1, true))
+    else
+        check("ai-models lists the models", head:find("200 OK", 1, true) ~= nil and response_body:find("model-a", 1, true) ~= nil
+            and response_body:find("model-b", 1, true) ~= nil)
+    end
+    client:close()
+    reap()
+end
+server.ai_failures = server.ai_failures - 1
 
 do
     -- AI settings: a non-JSON body is a 400, not a crash.
@@ -870,8 +894,8 @@ do
     client:send("GET /api/info HTTP/1.1\r\nHost: kindle\r\n\r\n")
     local _, body = drive(client)
     check("api/info says AI is set up", body:find('"ai_configured":true', 1, true) ~= nil)
-    check("api/info never carries AI settings", body:find("endpoint", 1, true) == nil
-        and body:find("api_key", 1, true) == nil)
+    check("api/info never carries AI settings", body:find("api.example/v1", 1, true) == nil
+        and body:find("demo-model", 1, true) == nil and body:find("api_key", 1, true) == nil)
     client:close()
     reap()
     server.ai_configured = nil

@@ -32,7 +32,9 @@
   `POST /api/ai-settings` require the 4-digit pairing code shown on the
   Kindle screen, sent as `application/json` (so other websites cannot
   submit it cross-site); after 5 wrong codes the endpoint locks until the
-  page is stopped and reopened with a new code. Writes are write-only: the page can replace the profile but can
+  page is stopped and reopened with a new code. `POST /api/ai-models` (the list of
+  models) needs the code, too. A stored key is only ever sent to the service it was
+  entered for: another address needs a key of its own. Writes are write-only: the page can replace the profile but can
   never read the stored key, progress, or settings back. The page's Anki tab
   (`POST /api/anki`) needs the same code for everything, also for looking, and
   shares the 5 tries. With the code one can see the account name and deck names,

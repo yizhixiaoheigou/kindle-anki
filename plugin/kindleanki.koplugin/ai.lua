@@ -15,6 +15,8 @@ AI.MAX_RESPONSE_CHARS = 8000
 AI.MAX_IMAGE_BYTES = 4 * 1024 * 1024
 AI.MAX_IMAGE_TOTAL_BYTES = 12 * 1024 * 1024
 AI.MAX_PROVIDER_ERROR_CHARS = 200
+-- Thinking counts, too. Only the Anthropic format wants a limit.
+AI.MAX_ANSWER_TOKENS = 16000
 local SKIP_CONTENT_TYPES = {
     reasoning = true,
     thinking = true,
@@ -36,13 +38,48 @@ local function trim(value)
     return (tostring(value or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
-local function endpoint_for(value)
-    local endpoint = trim(value):gsub("/+$", "")
-    if endpoint == "" then return nil end
-    if not endpoint:match("^https?://") then return nil end
-    if endpoint:match("/chat/completions$") then return endpoint end
-    if endpoint:match("/v1$") then return endpoint .. "/chat/completions" end
-    return endpoint .. "/v1/chat/completions"
+-- Where to send what, from the address in the settings: { format, chat, models }.
+-- The address says which of the two request formats a service speaks. It may be
+-- the service's base address or a full one that ends in the request's own path.
+function AI.service(endpoint)
+    local base = trim(endpoint):gsub("/+$", "")
+    if not base:match("^https?://[^/%s]+") or base:find("%s") then return nil end
+    local host, path = base:match("^https?://([^/]+)(.*)$")
+    host = host:lower()
+    local format, full = "openai", nil
+    if path:match("/chat/completions$") then
+        full, base = base, base:gsub("/chat/completions$", "")
+    elseif path:match("/messages$") then
+        format, full, base = "anthropic", base, base:gsub("/messages$", "")
+    elseif host == "api.anthropic.com" or path:match("/anthropic$") or path:match("/anthropic/v1$") then
+        format = "anthropic"
+    end
+    -- Most services want /v1; some have a version of their own in the path.
+    if not full and not path:match("/v%d") then base = base .. "/v1" end
+    return {
+        format = format,
+        chat = full or base .. (format == "anthropic" and "/messages" or "/chat/completions"),
+        models = base .. "/models",
+    }
+end
+
+-- An address typed for "another service" of the given format, so that the
+-- address alone tells the format from then on.
+function AI.endpoint_with_format(endpoint, format)
+    local service = AI.service(endpoint)
+    if format ~= "anthropic" or not service or service.format == "anthropic" then return trim(endpoint) end
+    return (service.chat:gsub("/chat/completions$", "/messages"))
+end
+
+local function request_headers(service, api_key)
+    local headers = { ["Accept"] = "application/json" }
+    if service.format == "anthropic" then
+        headers["x-api-key"] = trim(api_key)
+        headers["anthropic-version"] = "2026-10-21"
+    else
+        headers["Authorization"] = "Bearer " .. trim(api_key)
+    end
+    return headers
 end
 
 -- KOReader has good CJK fallback fonts, but no emoji font. Keep common
@@ -129,6 +166,11 @@ end
 
 local function response_text(payload)
     if type(payload) ~= "table" then return nil end
+    -- The Anthropic format: a list of blocks, thinking among them.
+    if type(payload.content) == "table" then
+        local text = strip_thinking(content_text(payload.content))
+        if text ~= "" then return text end
+    end
     if type(payload.choices) == "table" and type(payload.choices[1]) == "table" then
         local choice = payload.choices[1]
         local message = choice.message or choice.delta
@@ -273,14 +315,13 @@ function AI.build_messages(config, card, history, question, revealed, image_path
     return messages, #context_content - 1
 end
 
-local function request_sync(request, body)
+-- `wait` seconds without a byte, `total` seconds in all.
+local function request_sync(request, body, wait, total)
     local response_body = {}
-    request.source = ltn12.source.string(body)
+    if body then request.source = ltn12.source.string(body) end
     request.sink = ltn12.sink.table(response_body)
 
-    -- Chat completions regularly take longer than 20s to generate; a short
-    -- limit here surfaces as "no HTTP response" to the user.
-    socketutil:set_timeout(60, 360)
+    socketutil:set_timeout(wait, total)
     local requester = request.url:match("^https://") and https.request or http.request
     local ok, code, headers, status = pcall(function()
         return socket.skip(1, requester(request))
@@ -298,25 +339,43 @@ local function request_sync(request, body)
     }
 end
 
-local function post_chat(url, config, messages)
-    local payload = {
-        model = trim(config.model),
-        messages = messages,
-        stream = false,
-        temperature = 0.2,
-        max_tokens = 4096,
-    }
+-- The same conversation in the Anthropic format: the system prompt is a field
+-- of its own, and images are described differently.
+local function anthropic_payload(messages)
+    local payload = { max_tokens = AI.MAX_ANSWER_TOKENS, messages = {} }
+    for _index, message in ipairs(messages) do
+        if message.role == "system" then
+            payload.system = message.content
+        else
+            local content = message.content
+            if type(content) == "table" then
+                content = {}
+                for _part, part in ipairs(message.content) do
+                    if part.type == "image_url" then
+                        local media_type, data = part.image_url.url:match("^data:([^;]+);base64,(.*)$")
+                        part = { type = "image", source = { type = "base64", media_type = media_type, data = data } }
+                    end
+                    table.insert(content, part)
+                end
+            end
+            table.insert(payload.messages, { role = message.role, content = content })
+        end
+    end
+    return payload
+end
+
+local function post_chat(service, config, messages)
+    -- No temperature and, where it may be left out, no limit: newer models of
+    -- several services refuse the request over either.
+    local payload = service.format == "anthropic" and anthropic_payload(messages) or { messages = messages }
+    payload.model, payload.stream = trim(config.model), false
     local body = JSON.encode(payload)
-    return request_sync({
-        url = url,
-        method = "POST",
-        headers = {
-            ["Authorization"] = "Bearer " .. trim(config.api_key),
-            ["Content-Type"] = "application/json",
-            ["Accept"] = "application/json",
-            ["Content-Length"] = tostring(#body),
-        },
-    }, body)
+    local headers = request_headers(service, config.api_key)
+    headers["Content-Type"] = "application/json"
+    headers["Content-Length"] = tostring(#body)
+    -- The answer comes in one piece, so a model that thinks first is silent
+    -- for minutes.
+    return request_sync({ url = service.chat, method = "POST", headers = headers }, body, 240, 360)
 end
 
 -- The provider's own reason for a refused request ({"error": {"message":
@@ -338,22 +397,22 @@ local function provider_error(body)
 end
 
 function AI:request(config, card, history, question, revealed, image_paths)
-    local url = endpoint_for(config.endpoint)
-    if not url then return { ok = false, error = _("AI endpoint must be an http:// or https:// URL") } end
+    local service = AI.service(config.endpoint)
+    if not service then return { ok = false, error = _("AI endpoint must be an http:// or https:// URL") } end
     if trim(config.model) == "" then return { ok = false, error = _("AI model is not configured") } end
-    if trim(config.api_key) == "" then return { ok = false, error = _("AI API key is not configured in the pack or Kindle settings") } end
+    if trim(config.api_key) == "" then return { ok = false, error = _("Fill in the API key first.") } end
     if trim(question) == "" then return { ok = false, error = _("Question is empty") } end
 
     local messages, image_count = self.build_messages(
         config, card, history, question, revealed, image_paths
     )
-    local response = post_chat(url, config, messages)
+    local response = post_chat(service, config, messages)
     local code = tonumber(response.code)
-    -- Text-only models (DeepSeek's chat API, the suggested default) refuse
+    -- Text-only models refuse
     -- image parts. Ask once more with the card text alone.
     if image_count > 0 and (code == 400 or code == 422) then
         messages = self.build_messages(config, card, history, question, revealed, nil)
-        response = post_chat(url, config, messages)
+        response = post_chat(service, config, messages)
         code = tonumber(response.code)
     end
     if response.error then return { ok = false, error = _("AI request failed") } end
@@ -370,6 +429,9 @@ function AI:request(config, card, history, question, revealed, image_paths)
     local ok, decoded = pcall(JSON.decode, response.body or "")
     if not ok then return { ok = false, error = _("AI returned invalid JSON") } end
     local text = kindle_safe_text(trim(response_text(decoded) or ""))
+    if text == "" and type(decoded) == "table" and decoded.stop_reason == "refusal" then
+        return { ok = false, error = _("The AI declined to answer this.") }
+    end
     if text == "" then
         return { ok = false, error = _("AI returned only internal reasoning. Ask again.") }
     end
@@ -378,6 +440,66 @@ function AI:request(config, card, history, question, revealed, image_paths)
         text = table.concat(chars, "", 1, AI.MAX_RESPONSE_CHARS) .. "\n[…]"
     end
     return { ok = true, text = text }
+end
+
+-- Models that make pictures, sound or vectors, by the usual words in their names.
+local OTHER_USES = {
+    "embed", "rerank", "whisper", "tts", "%-asr", "image", "dall%-e", "moderation", "realtime", "transcri", "sora",
+    "video", "speech", "audio", "voice", "paraformer", "flux", "stable%-diffusion", "seedream", "seedance", "imagen",
+    "veo%-", "lyria", "bge%-", "wanx", "^wan%d", "%-t2i", "%-t2v", "%-i2v",
+}
+
+local function answers_questions(id)
+    local lowered = id:lower()
+    for _index, word in ipairs(OTHER_USES) do
+        if lowered:find(word) then return false end
+    end
+    return true
+end
+
+-- The names of the models this key can use: { ok, models } or { ok, error }.
+function AI:list_models(config)
+    local service = AI.service(config.endpoint)
+    if not service then return { ok = false, error = _("AI endpoint must be an http:// or https:// URL") } end
+    if trim(config.api_key) == "" then return { ok = false, error = _("Fill in the API key first.") } end
+    local url = service.models .. (service.format == "anthropic" and "?limit=1000" or "")
+    local response = request_sync({ url = url, method = "GET", headers = request_headers(service, config.api_key) }, nil, 10, 20)
+    local code = tonumber(response.code)
+    if response.error or not code then
+        return { ok = false, error = _("No answer from the AI service. Check that the Kindle is online and the address is right.") }
+    end
+    local reason = provider_error(response.body)
+    if code == 401 or code == 403 then
+        return { ok = false, error = _("The AI service does not accept this API key.") .. (reason and "\n" .. reason or "") }
+    end
+    local ok, decoded = pcall(JSON.decode, response.body or "")
+    local list = ok and type(decoded) == "table" and (decoded.data or decoded.models)
+    if code < 200 or code >= 300 or type(list) ~= "table" then
+        local text = _("This service gave no list of models. Type the model's name yourself.")
+        return { ok = false, error = text .. (reason and "\n" .. reason or "") }
+    end
+    local chat, all, seen = {}, {}, {}
+    for _index, item in ipairs(list) do
+        local id = type(item) == "table" and (item.id or item.name) or item
+        if type(id) == "string" and id ~= "" then
+            id = id:gsub("^models/", "") -- Gemini
+            if not seen[id] then
+                seen[id] = true
+                table.insert(all, id)
+                if answers_questions(id) then table.insert(chat, id) end
+            end
+        end
+    end
+    local models = #chat > 0 and chat or all
+    if #models == 0 then
+        return { ok = false, error = _("This service gave no list of models. Type the model's name yourself.") }
+    end
+    table.sort(models, function(a, b)
+        local x, y = a:lower(), b:lower()
+        if x == y then return a < b end
+        return x < y
+    end)
+    return { ok = true, models = models }
 end
 
 return AI

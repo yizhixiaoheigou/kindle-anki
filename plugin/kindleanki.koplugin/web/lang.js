@@ -239,27 +239,37 @@
         "已断开。": "Disconnected.",
 
         // AI
-        "接口地址": "Endpoint",
-        "模型名称": "Model",
+        "服务商": "Service",
+        "接口地址": "Address",
+        "API 密钥": "API key",
+        "模型": "Model",
+        "获取模型": "Get models",
+        "可用的模型": "Models to choose from",
         "提示词": "Prompt",
         "可不填": "Optional",
         "保存到 Kindle": "Save to Kindle",
         "密钥只存在 Kindle 上，这个网页读不回来。传输没有加密，只在家里的 Wi-Fi 用。":
             "The key is kept on the Kindle only; this page cannot read it back. It travels unencrypted, so do this only on your home Wi-Fi.",
         "保持不变": "Unchanged",
-        "这台 Kindle 已经设置过 AI。只填要改的项，其他留空。":
+        "这台 Kindle 已经设置过 AI。只改要改的，其他不用动。":
             "AI is set up on this Kindle. Fill in only what you want to change.",
-        "接口和模型已按 DeepSeek 填好，再填 API key 就行。用别家就改这两项。":
-            "Endpoint and model are filled in for DeepSeek, so only the API key is missing. For another provider, change both.",
-        "至少填一项再保存。没填的项保持 Kindle 上原来的值。":
-            "Fill in at least one field. Empty ones stay as they are on the Kindle.",
+        "选服务商，填它的密钥和配对码，再选一个模型。":
+            "Choose a service, enter its API key and the pairing code, then choose a model.",
+        "获取后选，或自己填": "Choose or type",
+        "填服务商的接口地址。": "Enter the address of the service.",
+        "先填 API 密钥。": "Enter the API key first.",
+        "正在获取…": "Asking…",
+        "取到 {0} 个模型。点一个，或在「模型」里输入几个字来找。":
+            "{0|model|models} found. Tap one, or type part of a name under Model to find it.",
+        "还没有改任何内容。": "Nothing is changed yet.",
+        "先选一个模型，或者自己填模型名称。": "Choose a model first, or type its name.",
         "正在保存…": "Saving…",
         "已保存到 Kindle。": "Saved to the Kindle.",
-        "\n接口：{0}": "\nEndpoint: {0}",
+        "\n服务商：{0}": "\nService: {0}",
         "\n模型：{0}": "\nModel: {0}",
-        "\nkey：{0}": "\nKey: {0}",
+        "\n密钥：{0}": "\nKey: {0}",
         "没保存：{0}": "Not saved: {0}",
-        "没保存：连不上 Kindle。": "Not saved: the Kindle does not answer.",
+        "连不上 Kindle。": "The Kindle does not answer.",
     };
 
     var root = document.documentElement;

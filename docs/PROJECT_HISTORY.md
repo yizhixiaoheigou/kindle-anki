@@ -298,3 +298,7 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   Three of eleven known mirrors answered that day, so each release names the ones
   to use. As mirrors are strangers, releases are signed. A website drawn here
   (`67f1974`) was taken out again: somebody else makes it.
+- The owner asked for AI services to choose from, with the models fetched by a tap. The
+  Kindle asks for the list, as the services do not answer a page from elsewhere. While
+  at it: services whose address has a version of its own (GLM, Doubao, Gemini) had never
+  worked, and `temperature` and `max_tokens` made newer models refuse.

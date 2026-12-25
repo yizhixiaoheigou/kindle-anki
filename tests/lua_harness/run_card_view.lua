@@ -233,6 +233,7 @@ package.preload["util"] = function()
     }
 end
 package.preload["ai"] = function() return {} end
+package.preload["aisettings"] = function() return {} end
 package.preload["ankisync"] = function() return {} end
 package.preload["updater"] = function() return { new = function() return {} end } end
 package.preload["updatescreen"] = function() return { is_update = function() return false end } end
@@ -841,20 +842,6 @@ do
     end
     require("i18n").set_locale("zh_CN")
     InputDialog.new = real_new
-    saved.ai = nil
-
-    -- Typing AI settings on the Kindle starts from the DeepSeek defaults...
-    shown = {}
-    plugin:open_ai_settings()
-    local fields = shown[#shown].fields
-    check("fresh AI dialog suggests DeepSeek", fields[1].text == "https://api.deepseek.com"
-        and fields[2].text == "deepseek-flash" and fields[3].text == "")
-    -- ...but never replaces settings the user already has.
-    saved.ai = { endpoint = "https://other.example/v1", model = "other", api_key = "sk-x" }
-    shown = {}
-    plugin:open_ai_settings()
-    fields = shown[#shown].fields
-    check("existing AI settings are kept", fields[1].text == "https://other.example/v1" and fields[2].text == "other")
     saved.ai = nil
 
     -- The AI submenu mirrors the import submenu.

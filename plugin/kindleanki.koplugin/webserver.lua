@@ -254,6 +254,8 @@ function WebServer:new(options)
         version = tostring(options.version or ""),
         on_result = options.on_result,
         on_ai_settings = options.on_ai_settings,
+        on_ai_models = options.on_ai_models,
+        ai_providers = options.ai_providers,
         on_delete_pack = options.on_delete_pack,
         on_anki = options.on_anki,
         on_idle_stop = options.on_idle_stop,
@@ -736,16 +738,17 @@ function WebServer:handle_anki(client, request)
     return self:send_json(client, result.ok and 200 or 400, result)
 end
 
-function WebServer:handle_ai_settings(client, request)
+-- `handler` saves the AI settings or asks the service for its models.
+function WebServer:handle_ai(client, request, handler)
     -- Write-only and code-gated: a visitor may replace the Kindle's AI
     -- profile but can never read it back through this page.
     if not self:code_accepted(client, request) then return end
-    if type(self.on_ai_settings) ~= "function" then
+    if type(handler) ~= "function" then
         return self:send_json(client, 500, { ok = false, error = "AI settings are not configured" })
     end
     local payload = self:receive_json_body(client, request)
     if not payload then return end
-    local ok, result = pcall(self.on_ai_settings, payload)
+    local ok, result = pcall(handler, payload)
     if not ok or type(result) ~= "table" then
         return self:send_json(client, 500, {
             ok = false, error = tostring(result or "could not save AI settings"),
@@ -884,6 +887,7 @@ function WebServer:dispatch(client, request)
                 port = self.port,
                 packs_dir = self.store:pack_dir(),
                 ai_configured = type(self.ai_configured) == "function" and self.ai_configured() == true,
+                ai_providers = type(self.ai_providers) == "function" and self.ai_providers() or nil,
             })
         end
         if request.path == "/api/packs" then
@@ -910,7 +914,9 @@ function WebServer:dispatch(client, request)
     elseif method == "POST" and request.path == "/api/update" then
         return self:handle_update(client, request)
     elseif method == "POST" and request.path == "/api/ai-settings" then
-        return self:handle_ai_settings(client, request)
+        return self:handle_ai(client, request, self.on_ai_settings)
+    elseif method == "POST" and request.path == "/api/ai-models" then
+        return self:handle_ai(client, request, self.on_ai_models)
     elseif method == "POST" and request.path == "/api/anki" then
         return self:handle_anki(client, request)
     elseif method == "DELETE" and request.path == "/api/packs" then
