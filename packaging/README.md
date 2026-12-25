@@ -117,20 +117,30 @@ For each release:
    zips (`release.json` inside) and writes `update.json`.
 3. Upload everything in `dist/release/`, `update.json` too, to a GitHub release with
    the tag `v<version>`, marked as the latest.
-4. Put the same files into the website's `/download/`, below.
+4. Publish the website with the same files, below.
 
 ## Website
 
-The website is made outside this repository. Installed plugins look for updates at
-`https://kindle-anki.craftworklab.com/download/` (`Updater.SITE` in `updater.lua`), so
-it has to serve there, unchanged and under the same names:
+`site/` is the website: static, without a build, in Chinese and English. After changes
+in the plugin's `web/`, `assets/brand/` or `screenshots/`, `python3 scripts/build-site.py`
+brings them into it. Released files stay out of Git; this puts both together:
 
-- `update.json`, without caching (`Cache-Control: no-cache`);
-- `kindleanki.koplugin-v<version>.zip`;
-- `kindle-anki-engine-v<version>.zip`, when the release has one.
+```bash
+python3 scripts/assemble-site.py <version>    # dist/release/ and site/ → dist/site/
+npx wrangler pages deploy dist/site --project-name kindle-anki   # publishes: ask the owner first
+python3 scripts/assemble-site.py --check https://kindle-anki.craftworklab.com
+```
 
-Upload the zips before `update.json`, or all at once. A missing file must answer
-404, not with a page. Without the website, updates come from GitHub.
+The files go to `download/`. The page shows a button with version and size for each
+of them; without a release it links to GitHub only. Installed plugins look for updates
+at the same place (`Updater.SITE` in `updater.lua`), first `update.json`, then the zips
+it names. So there: keep the names, never cache `update.json` (`site/_headers`), and
+answer 404 for a missing file (`site/404.html`; without it Pages sends the front page).
+`--check` tries all of this. Pages takes files up to 25 MiB; the engine's zip, our
+largest, has 8 MB. Without the website, updates come from GitHub.
+
+The Pages project does not exist yet. `craftworklab.com` is the owner's, at Cloudflare;
+the name `kindle-anki` in it has to be added as the project's custom domain there.
 
 ## Container image for a NAS
 

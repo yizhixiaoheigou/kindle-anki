@@ -104,18 +104,26 @@ python3 packaging/sign_release.py new-key <仓库外的文件>
 2. `KINDLE_ANKI_RELEASE_KEY=<文件> ./packaging/make_release_zips.sh <版本>`：给 zip 签名（里面多一个 `release.json`），
    并写出 `update.json`。
 3. 把 `dist/release/` 里的全部文件（包括 `update.json`）传到 GitHub 的 Release，标签是 `v<版本>`，设为最新版。
-4. 把同样的文件放进官网的 `/download/`，见下。
+4. 把同样的文件连同官网一起发布，见下。
 
 ## 官网
 
-官网不在这个仓库里做。装好的插件会去 `https://kindle-anki.craftworklab.com/download/` 找新版（`updater.lua` 里的
-`Updater.SITE`），所以官网要在那里原样提供这些文件，文件名不能改：
+`site/` 就是官网：纯静态页面，不用构建，中英文都有。改了插件的 `web/`、`assets/brand/` 或 `screenshots/` 之后，用
+`python3 scripts/build-site.py` 同步进去。发布的安装包不进 Git，用下面的命令和页面拼到一起：
 
-- `update.json`，不要缓存（`Cache-Control: no-cache`）；
-- `kindleanki.koplugin-v<版本>.zip`；
-- `kindle-anki-engine-v<版本>.zip`，这一版有才放。
+```bash
+python3 scripts/assemble-site.py <版本>    # dist/release/ 加 site/ → dist/site/
+npx wrangler pages deploy dist/site --project-name kindle-anki   # 正式上线，先问项目主人
+python3 scripts/assemble-site.py --check https://kindle-anki.craftworklab.com
+```
 
-先传 zip 再传 `update.json`，或者一起传。文件不存在时要返回 404，不能返回一个网页。没有官网时，更新从 GitHub 取。
+安装包放在 `download/`。页面给其中每个文件显示下载按钮、版本和大小；没有发布文件时只链接到 GitHub。装好的插件也到
+这里找新版（`updater.lua` 里的 `Updater.SITE`）：先取 `update.json`，再取它写明的 zip。所以文件名不能改，
+`update.json` 不能缓存（`site/_headers`），文件不存在时要返回 404（`site/404.html`；没有它，Pages 会返回首页）。
+`--check` 会逐项核对。Pages 单个文件上限 25 MiB，我们最大的是同步引擎的 zip，8 MB。没有官网时，更新从 GitHub 取。
+
+Pages 项目还没有建。`craftworklab.com` 是项目主人在 Cloudflare 上的域名，要在那里把 `kindle-anki` 这个子域名加为项目的
+自定义域名。
 
 ## NAS 用的容器镜像
 

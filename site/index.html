@@ -48,9 +48,7 @@
           </a>
           <a class="btn btn-secondary" id="hero-converter" href="converter.html" data-i18n="cta_converter">在线转换 .apkg</a>
         </div>
-        <p class="hero-meta" data-i18n="hero_meta">
-          开源免费 · 零中心服务器（卡片只走家里 Wi-Fi）· 非官方 Anki 产品
-        </p>
+        <p class="hero-meta" data-i18n="hero_meta">开源免费 · 我们不收集你的卡片 · 非官方 Anki 产品</p>
       </div>
 
       <div class="hero-device-col">
@@ -130,7 +128,7 @@
           <h3 data-i18n="feat3_title">远离手机也不卡壳，不会的题直接问 AI</h3>
           <p data-i18n="feat3_body">把手机放远了，遇到真没看懂的题怎么办？不用再把手机拿回来查资料、顺手刷走半小时。直接点屏幕底部的「AI 解析」，插件会把当前题目的题干、选项、答案和图片一并带给 AI，让你在墨水屏上直接围绕这道题多轮追问。</p>
           <ul class="plain-list">
-            <li data-i18n="feat3_p1">自动带入整道题的文字与图片，不用手动抄题，直接问哪一步没懂就行</li>
+            <li data-i18n="feat3_p1">自动带入整道题的文字与图片，不用手动抄题；想问什么，用九键拼音直接在 Kindle 上打</li>
             <li data-i18n="feat3_p2">支持连续追问，对话按卡片保存在 Kindle 上，下次复习到同一张还能接着看</li>
             <li data-i18n="feat3_p3">可选 DeepSeek、通义千问、OpenAI、Claude 等常见服务商或任意兼容接口，扫码选模型填一次密钥、只存本机、不进卡包</li>
           </ul>
@@ -173,7 +171,8 @@
     <div class="container download-split">
       <div class="download-intro">
         <h2 data-i18n="dl_heading">需要下载哪些文件？</h2>
-        <p data-i18n="dl_sub">大多数人只需要装前两个。所有安装包都在 GitHub Releases 免费提供。</p>
+        <p id="dl-sub" data-i18n="dl_sub">大多数人只需要装前两个。所有安装包都在 GitHub Releases 免费提供。</p>
+        <a class="btn btn-primary" id="dl-plugin-btn" href="#download" download hidden></a>
         <a class="btn btn-primary" id="dl-releases-btn" href="https://github.com/yizhixiaoheigou/kindle-anki/releases" target="_blank" rel="noopener noreferrer" data-i18n="dl_all_btn">前往 GitHub Releases 下载</a>
       </div>
       <dl class="file-manifest" id="file-manifest">
@@ -235,7 +234,7 @@
         </div>
         <div class="faq-item">
           <h3 data-i18n="faq3_q">数据安全吗？会上传我的卡片或密码吗？</h3>
-          <p data-i18n="faq3_a">本项目没有任何云端服务器。卡片导入、局域网同步与 AI 密钥配置都只在你家的 Wi-Fi 内点对点完成（官方客户端与 AnkiWeb 的同步除外）。本地端口采用未加密 HTTP，请仅在家庭网络使用，不要在公共 Wi-Fi 开启。</p>
+          <p data-i18n="faq3_a">我们收不到你的卡片和密码。导入卡包、和你自己的 Anki 同步，都只在你家的 Wi-Fi 里进行。有两件事会把内容发到外面，都要你自己开启：用「AI 解析」时，这张卡片的文字、图片和你的提问会发给你选的 AI 服务商；让 Kindle 直接登录 AnkiWeb 时，账号密码和卡片会在 Kindle 与 AnkiWeb 之间传送。家里 Wi-Fi 内的传输没有加密，请不要在公共 Wi-Fi 下使用。</p>
         </div>
         <div class="faq-item">
           <h3 data-i18n="faq4_q">和官方 Anki 是什么关系？开源吗？</h3>
@@ -266,6 +265,8 @@
   </div>
 </footer>
 
+<!-- scripts/assemble-site.py puts the released files here -->
+<script type="application/json" id="release-files">null</script>
 <script src="main.js"></script>
 </body>
 </html>

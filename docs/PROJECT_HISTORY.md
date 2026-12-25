@@ -305,3 +305,5 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
 - The owner found KOReader's Pinyin keyboard hard to use and asked for the nine keys of
   their remote-control project. Its word list was taken over; the search was written anew
   for the Kindle, with whole sentences and a choice of syllables, which the remote lacks.
+- The owner wanted the downloads on the website itself, hosted for nothing at Cloudflare,
+  and the updates from there, as their remote-control project does it.

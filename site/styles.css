@@ -948,6 +948,25 @@ button { font: inherit; color: inherit; }
   align-self: center;
   white-space: nowrap;
 }
+.file-get {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  align-self: center;
+  padding: 7px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.file-none { align-self: center; font-size: 13px; color: var(--ink-muted); }
+.file-get:hover { border-color: var(--ink); text-decoration: none; }
+.file-get span { font-size: 12.5px; color: var(--ink-muted); }
+.download-intro .btn { width: 100%; }
+.download-intro .btn + .btn { margin-top: 10px; }
+.btn[hidden] { display: none; }
 .file-row dd {
   grid-column: 1 / -1;
   margin: 0;
@@ -1278,6 +1297,7 @@ button { font: inherit; color: inherit; }
   .demo-callout { margin-left: 0; align-self: center; }
   .file-row { grid-template-columns: 1fr; }
   .file-row .file-name { white-space: normal; word-break: break-all; }
+  .file-get { order: 1; justify-self: start; margin-top: 6px; }
   .feature-row.reverse .feature-text { order: 1; }
   .feature-row.reverse .feature-media { order: 2; }
   .ai-banner { padding: 28px 24px; }

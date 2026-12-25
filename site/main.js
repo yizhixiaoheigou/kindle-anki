@@ -4,6 +4,10 @@
   var REPO = "yizhixiaoheigou/kindle-anki";
   var RELEASE_URL = "https://github.com/" + REPO + "/releases";
   var API_RELEASE = "https://api.github.com/repos/" + REPO + "/releases/latest";
+  // The files under download/, written into the page by scripts/assemble-site.py:
+  // { plugin: { name, version, size }, … }. Without a release there are none, and
+  // the page sends people to GitHub.
+  var HERE = JSON.parse($("release-files").textContent) || null;
 
   var COPY = {
     zh: {
@@ -19,7 +23,7 @@
       hero_lead: "给已越狱、装有 KOReader 的 Kindle 用的开源刷题插件。把手机放远一点，没有消息弹窗，离线也能刷；遇到真不会的题，还能直接在墨水屏上点「AI 解析」针对这道题追问，刷完按作答日期把成绩交回 Anki。",
       cta_download: "前往下载插件",
       cta_converter: "在线转换 .apkg",
-      hero_meta: "开源免费 · 零中心服务器（卡片只走家里 Wi-Fi）· 非官方 Anki 产品",
+      hero_meta: "开源免费 · 我们不收集你的卡片 · 非官方 Anki 产品",
       demo_hint: "点下面选项，直接试刷 3 道题",
       exp_heading: "把手机放远一点，只留题目和思考。",
       exp_sub: "从全屏排版、错题解析到离线排期，每一处都按墨水屏的特性重做，而不是把网页硬塞进电纸书。",
@@ -39,7 +43,7 @@
       cap_phone_anki: "在手机上选牌组、看进度、一键同步",
       feat3_title: "远离手机也不卡壳，不会的题直接问 AI",
       feat3_body: "把手机放远了，遇到真没看懂的题怎么办？不用再把手机拿回来查资料、顺手刷走半小时。直接点屏幕底部的「AI 解析」，插件会把当前题目的题干、选项、答案和图片一并带给 AI，让你在墨水屏上直接围绕这道题多轮追问。",
-      feat3_p1: "自动带入整道题的文字与图片，不用手动抄题，直接问哪一步没懂就行",
+      feat3_p1: "自动带入整道题的文字与图片，不用手动抄题；想问什么，用九键拼音直接在 Kindle 上打",
       feat3_p2: "支持连续追问，对话按卡片保存在 Kindle 上，下次复习到同一张还能接着看",
       feat3_p3: "可选 DeepSeek、通义千问、OpenAI、Claude 等常见服务商或任意兼容接口，扫码选模型填一次密钥、只存本机、不进卡包",
       ai_showcase: {
@@ -71,11 +75,17 @@
       dl_heading: "需要下载哪些文件？",
       dl_sub: "大多数人只需要装前两个。所有安装包都在 GitHub Releases 免费提供。",
       dl_all_btn: "前往 GitHub Releases 下载",
+      dl_sub_here: "大多数人只需要装前两个。点文件旁边的按钮，直接从本站下载；下载慢的话，也可以去 GitHub。",
+      dl_plugin_btn: "下载 Kindle 插件",
+      dl_get: "下载",
+      dl_none: "暂未提供",
+      dl_go: "去下载安装包",
       files: [
         {
           title: "Kindle 插件",
           tag: "必装",
           tagClass: "required",
+          key: "plugin",
           file: "kindleanki.koplugin-v*.zip",
           desc: "解压后把 kindleanki.koplugin 文件夹拷进 Kindle 的 koreader/plugins/，完全退出 KOReader 再打开即可。"
         },
@@ -83,6 +93,7 @@
           title: "电脑 Anki 同步插件",
           tag: "推荐",
           tagClass: "",
+          key: "addon",
           file: "kindle-anki-sync-v*.ankiaddon",
           desc: "给 Mac / Windows / Linux 的桌面版 Anki（25.07.5+）用。双击安装后重启 Anki，整套牌组离线同步。"
         },
@@ -90,6 +101,7 @@
           title: "安卓手机同步应用",
           tag: "按需",
           tagClass: "",
+          key: "android",
           file: "Kindle-Anki-Android-v*.apk",
           desc: "给主力用 AnkiDroid 的安卓用户。受限于 AnkiDroid 接口，每次取今天与后两天的卡片，建议每天同步。"
         },
@@ -97,6 +109,7 @@
           title: "离线电脑转换器",
           tag: "无 Wi-Fi 备用",
           tagClass: "",
+          key: "converter",
           file: "Kindle-Anki-converter-v*.html",
           desc: "没有 Wi-Fi 时双击在电脑浏览器本地把 .apkg 转成卡包，再用 USB 拷进 Kindle（和本页内置转换器相同）。"
         },
@@ -104,6 +117,7 @@
           title: "Kindle 独立同步程序",
           tag: "非官方 · 不推荐",
           tagClass: "caution",
+          key: "engine",
           file: "kindle-anki-engine-v*.zip",
           desc: "用于连接自建同步服务器，或让 Kindle 直接登录 AnkiWeb。直接登录不符合 AnkiWeb 条款，账号可能被停用，使用前请先备份。"
         }
@@ -126,7 +140,7 @@
       faq2_q: "哪些 Anki 卡片类型暂时不支持？",
       faq2_a: "音频卡、图片遮挡（Image Occlusion）以及依赖自定义脚本交互的复杂模板无法在墨水屏上呈现，建议留在 Anki 里刷。数学公式会自动转为带上下标的可读字符，表格以纯文字显示。",
       faq3_q: "数据安全吗？会上传我的卡片或密码吗？",
-      faq3_a: "本项目没有任何云端服务器。卡片导入、局域网同步与 AI 密钥配置都只在你家的 Wi-Fi 内点对点完成（官方客户端与 AnkiWeb 的同步除外）。本地端口采用未加密 HTTP，请仅在家庭网络使用，不要在公共 Wi-Fi 开启。",
+      faq3_a: "我们收不到你的卡片和密码。导入卡包、和你自己的 Anki 同步，都只在你家的 Wi-Fi 里进行。有两件事会把内容发到外面，都要你自己开启：用「AI 解析」时，这张卡片的文字、图片和你的提问会发给你选的 AI 服务商；让 Kindle 直接登录 AnkiWeb 时，账号密码和卡片会在 Kindle 与 AnkiWeb 之间传送。家里 Wi-Fi 内的传输没有加密，请不要在公共 Wi-Fi 下使用。",
       faq4_q: "和官方 Anki 是什么关系？开源吗？",
       faq4_a: "完全开源，但与 Anki（Ankitects）、AnkiDroid、亚马逊或 KOReader 官方均无关联、背书或赞助关系。核心工具采用 MIT 许可，KOReader 插件、Anki 插件、安卓应用和同步引擎采用 AGPL-3.0-or-later 许可。",
       footer_disclaimer: "非官方开源项目 · 本站不放统计代码，也不收集你的卡片。Anki 与 Kindle 均为各自所有者的商标。",
@@ -335,7 +349,7 @@
       hero_lead: "An open-source KOReader plugin for jailbroken Kindles. Keep your phone out of reach while studying offline — and when a card genuinely stumps you, tap AI explain right on e-ink to ask follow-up questions about that card. Reviews go back to Anki by date.",
       cta_download: "Download plugin",
       cta_converter: "Convert .apkg locally",
-      hero_meta: "Open source · No central server (home Wi-Fi only) · Not official Anki",
+      hero_meta: "Free and open source · We never see your cards · Not official Anki",
       demo_hint: "Tap an option below to try 3 cards",
       exp_heading: "Put the phone aside. Keep only the question.",
       exp_sub: "Full-screen layouts, exam feedback and offline FSRS scheduling designed specifically for e-ink instead of squeezing a web page onto a reader.",
@@ -387,11 +401,17 @@
       dl_heading: "What files do you need?",
       dl_sub: "Most people only need the first two. Every release artifact is published free on GitHub Releases.",
       dl_all_btn: "Open GitHub Releases",
+      dl_sub_here: "Most people only need the first two. The buttons download straight from this site; if that is slow, use GitHub.",
+      dl_plugin_btn: "Download the Kindle plugin",
+      dl_get: "Download",
+      dl_none: "Not available yet",
+      dl_go: "Go to the downloads",
       files: [
         {
           title: "Kindle plugin",
           tag: "Required",
           tagClass: "required",
+          key: "plugin",
           file: "kindleanki.koplugin-v*.zip",
           desc: "Unzip and copy kindleanki.koplugin into koreader/plugins/ on your Kindle, then fully exit and reopen KOReader."
         },
@@ -399,6 +419,7 @@
           title: "Desktop Anki sync add-on",
           tag: "Recommended",
           tagClass: "",
+          key: "addon",
           file: "kindle-anki-sync-v*.ankiaddon",
           desc: "For Mac, Windows or Linux desktop Anki (25.07.5+). Double-click to install, restart Anki, and sync whole decks offline."
         },
@@ -406,6 +427,7 @@
           title: "Android companion app",
           tag: "Optional",
           tagClass: "",
+          key: "android",
           file: "Kindle-Anki-Android-v*.apk",
           desc: "Syncs directly with AnkiDroid on Android. Due to AnkiDroid API limits, fetches today + next 2 days (sync daily)."
         },
@@ -413,6 +435,7 @@
           title: "Offline HTML converter",
           tag: "No Wi-Fi",
           tagClass: "",
+          key: "converter",
           file: "Kindle-Anki-converter-v*.html",
           desc: "Double-click on a computer to convert .apkg files locally without Wi-Fi, then copy the zip to your Kindle over USB."
         },
@@ -420,6 +443,7 @@
           title: "Standalone sync engine",
           tag: "Unofficial · Not recommended",
           tagClass: "caution",
+          key: "engine",
           file: "kindle-anki-engine-v*.zip",
           desc: "Connects to a self-hosted Anki sync server or logs in to AnkiWeb directly. Direct AnkiWeb login violates AnkiWeb terms and risks account suspension."
         }
@@ -442,7 +466,7 @@
       faq2_q: "Which Anki cards are not supported?",
       faq2_a: "Audio clips, Image Occlusion notes and script-driven templates cannot be displayed on e-ink; study those in Anki. Math formulas convert to readable Unicode with sub-/superscripts, and tables display as plain text.",
       faq3_q: "Is my data private? Are cards uploaded anywhere?",
-      faq3_a: "This project runs no servers at all. Browser conversion, LAN sync and AI key transfer stay inside your home Wi-Fi (aside from Anki's own sync with AnkiWeb). Local ports use unencrypted HTTP, so use them on home Wi-Fi only — never on public networks.",
+      faq3_a: "We never receive your cards or passwords. Importing packs and syncing with your own Anki stay inside your home Wi-Fi. Two things send data out, and only if you turn them on: AI explain sends the card's text, its images and your question to the AI service you chose; a Kindle that logs in to AnkiWeb itself exchanges your login and cards with AnkiWeb. Transfers inside your Wi-Fi are not encrypted, so do not use them on public networks.",
       faq4_q: "Is this affiliated with Anki or Amazon? What is the license?",
       faq4_a: "Completely open source, with no affiliation, endorsement or sponsorship from Anki (Ankitects), AnkiDroid, Amazon or KOReader. Core tools are MIT; the KOReader plugin, Anki add-on, Android app and sync engine are AGPL-3.0-or-later.",
       footer_disclaimer: "Unofficial open-source project · No analytics, no tracking, no card uploads. Anki and Kindle are trademarks of their respective owners.",
@@ -697,6 +721,7 @@
 
     renderWizard();
     renderManifest();
+    renderDownloads();
     renderAiShowcase();
     renderDemo(false);
   }
@@ -722,13 +747,42 @@
       '<div class="ai-kindle-chin"><span></span></div>';
   }
 
+  function size(bytes) {
+    return bytes < 1e6 ? Math.max(1, Math.round(bytes / 1e3)) + " KB" : (bytes / 1e6).toFixed(1) + " MB";
+  }
+
+  // With the files on this site, GitHub is the second choice.
+  function renderDownloads() {
+    if (!HERE) return;
+    var dict = t();
+    $("dl-sub").textContent = dict.dl_sub_here;
+    var plugin = $("dl-plugin-btn");
+    plugin.hidden = false;
+    plugin.href = "download/" + HERE.plugin.name;
+    plugin.textContent = dict.dl_plugin_btn;
+    $("dl-releases-btn").className = "btn btn-secondary";
+    $("hero-download").href = "#download";
+    $("hero-download").removeAttribute("target");
+    $("release-version").textContent = "v" + HERE.plugin.version;
+    $("release-version").hidden = false;
+  }
+
+  function fileLink(f) {
+    if (!HERE) return '<span class="file-name">' + f.file + '</span>';
+    var dict = t();
+    var here = HERE[f.key];
+    if (!here) return '<span class="file-none">' + dict.dl_none + '</span>';
+    return '<a class="file-get" href="download/' + here.name + '" download aria-label="' + dict.dl_get + " " + f.title + '">' +
+      '<b>' + dict.dl_get + '</b><span>v' + here.version + '</span><span>' + size(here.size) + '</span></a>';
+  }
+
   function renderManifest() {
     var dict = t();
     $("file-manifest").innerHTML = dict.files.map(function (f) {
       var tagCls = "file-tag" + (f.tagClass ? " " + f.tagClass : "");
       return '<div class="file-row">' +
         '<dt>' + f.title + '<span class="' + tagCls + '">' + f.tag + '</span></dt>' +
-        '<span class="file-name">' + f.file + '</span>' +
+        fileLink(f) +
         '<dd>' + f.desc + '</dd>' +
       '</div>';
     }).join("");
@@ -737,6 +791,9 @@
   function renderWizard() {
     var dict = t();
     var item = dict.ways[activeWay];
+    var toFiles = HERE && item.primaryHref === RELEASE_URL;
+    var primaryHref = toFiles ? "#download" : item.primaryHref;
+    var primaryText = toFiles ? dict.dl_go : item.primaryText;
     document.querySelectorAll(".wizard-tab").forEach(function (btn) {
       var on = btn.getAttribute("data-way") === activeWay;
       btn.classList.toggle("active", on);
@@ -744,7 +801,7 @@
     });
 
     var stepsHtml = item.steps.map(function (s) { return "<li>" + s + "</li>"; }).join("");
-    var isExternal1 = /^https?:/.test(item.primaryHref);
+    var isExternal1 = /^https?:/.test(primaryHref);
     var isExternal2 = /^https?:/.test(item.secondaryHref);
     var badgeClass = "wiz-badge" + (item.badgeKind === "muted" ? " muted" : item.badgeKind === "warn" ? " warn" : "");
     var riskHtml = item.riskTitle
@@ -765,8 +822,8 @@
         '<div class="wiz-meta-row"><span>' + item.needLabel + '</span><code>' + item.needValue + '</code></div>' +
         '<div class="wiz-meta-row"><span>' + item.offlineLabel + '</span><strong>' + item.offlineValue + '</strong></div>' +
         '<div class="wiz-aside-actions">' +
-          '<a class="btn btn-primary" href="' + item.primaryHref + '"' +
-            (isExternal1 ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + item.primaryText + '</a>' +
+          '<a class="btn btn-primary" href="' + primaryHref + '"' +
+            (isExternal1 ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + primaryText + '</a>' +
           '<a class="btn btn-secondary" href="' + item.secondaryHref + '"' +
             (isExternal2 ? ' target="_blank" rel="noopener noreferrer"' : '') + '>' + item.secondaryText + '</a>' +
         '</div>' +
@@ -1051,7 +1108,7 @@
   });
 
   // Fetch latest GitHub Release tag quietly so download CTA stays current.
-  if (typeof fetch === "function" && location.protocol !== "file:") {
+  if (!HERE && typeof fetch === "function" && location.protocol !== "file:") {
     fetch(API_RELEASE, { headers: { Accept: "application/vnd.github+json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {

@@ -16,7 +16,8 @@ what users notice to [CHANGELOG.md](../CHANGELOG.md). Updated 2026-12-25.
 | Nine-key Pinyin keyboard | merged and on the Kindle 2026-12-25; typing, picking a word and the switch to English and back tried there. Finding words takes 1–5 ms per key on average, 14 ms at most. It does not learn words |
 | The owner's Kindle (600×800, firmware 5.16.2.1.1, KOReader v2026.07.1) | plugin `3333403`, with the redrawn phone page (not opened from the Kindle yet); the engine is older (`87c422a`) and lacks the fix for cloze markup in ordinary notes |
 | AI setup with services, Get models and the Anthropic format; "AI explain" offers an explanation at one tap or an own question | merged and on the owner's Kindle; there the list of services and the two choices were opened, no question was sent to a real service yet |
-| Updates on the Kindle | built, merged and on the owner's Kindle, no update tried there. Somebody else makes the website, at the owner's wish; what the plugin needs from it is in `packaging/README.md`. There is no release key yet, the website is not online, and no release has an `update.json`, so *Check for updates* finds nothing |
+| Updates on the Kindle | built, merged and on the owner's Kindle, no update tried there. There is no release key yet, the website is not online, and no release has an `update.json`, so *Check for updates* finds nothing |
+| Website (`site/`) | drawn by another AI; since 2026-12-25 it also hosts the downloads and the updates, at the owner's wish. `scripts/assemble-site.py` puts it together; tried locally with a pretended release, which `updater.lua` found and installed. Cloudflare Pages project and subdomain do not exist yet |
 | The owner's Mac, Windows PC, NAS | no add-on installed; the NAS has a stopped trial container with an older add-on and no data |
 | ESP32 firmware | put aside by the owner on 2026-12-24, on the local branch `esp32-firmware` only; its own hand-off is there |
 
@@ -60,8 +61,8 @@ yet: prepare the next release first.
    to GitHub together with them, not before; GitHub's one-line description needs
    sync in it too. Make the key that signs updates (`packaging/README.md`), before
    the first version that can update itself goes out. Raise the plugin's version;
-   build the engine and `make_release_zips.sh`. Have the signed files put
-   into the website's `/download/` (`packaging/README.md`). Create the Android signing key and keep it in two
+   build the engine and `make_release_zips.sh`. Publish the website
+   with the signed files (`packaging/README.md`). Create the Android signing key and keep it in two
    places outside the repository: every later version needs the same key. Publish
    the container image (`packaging/README.md`), then drop `--build` from
    ANKI_ON_NAS. Upload the add-on to AnkiWeb with `anki-addon/README.md` as its
