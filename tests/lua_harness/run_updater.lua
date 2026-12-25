@@ -136,6 +136,16 @@ check("what a source has damaged comes from the next", ready ~= nil and #ready =
 check("until it is installed nothing changes", updater:version() == "0.2.0" and updater:previous_version() == nil)
 updater:clean_up()
 check("a cancelled update leaves nothing", not run("test -e " .. quote(Updater.FOLDER)))
+for _, kind in ipairs({ "breaks", "deaf" }) do
+    world("site=" .. kind .. "&github=down&slow=down&fast=down")
+    release = updater:check()
+    check("a bad line is tried again: " .. kind, names(release) == "site slow fast github")
+    ready = release and updater:prepare(release)
+    check("and a broken download goes on: " .. kind, ready and #ready == 1 and ready[1].version == "0.3.0")
+end
+updater:clean_up()
+world("site=ok&github=ok&slow=ok&fast=ok")
+release = updater:check()
 world("site=cut&github=changed&slow=changed&fast=changed")
 ready, problem = updater:prepare(release)
 check("changed everywhere: refused", ready == nil and problem == "damaged" and updater:version() == "0.2.0")

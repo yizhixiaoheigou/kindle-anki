@@ -30,6 +30,9 @@ local MANIFEST = "update.json"
 local PROGRAM = "kindle-anki-engine"
 local MAX_MANIFEST_BYTES = 64 * 1024
 local MAX_BYTES = 64 * 1024 * 1024
+-- How often in a row a broken connection is tried again. From some countries
+-- half of the connections to our site break.
+local TRIES = 3
 
 local function mode(path) return lfs.attributes(path, "mode") end
 
@@ -152,8 +155,11 @@ function Updater:open_signed(text, kind)
     return content
 end
 
--- One file from the network. Returns true, or nil and what went wrong.
-local function get(url, sink, block_seconds, total_seconds, max_bytes)
+-- One file from the network, or what follows its first `have` bytes. Returns
+-- true, or nil and what went wrong: a number is the answer of a server, words
+-- are a broken connection, which is worth another try.
+local function get(url, sink, block_seconds, total_seconds, max_bytes, have)
+    have = have or 0
     local received, give_up = 0, os.time() + total_seconds
     local function capped(chunk, err)
         received = received + #(chunk or "")
@@ -162,10 +168,12 @@ local function get(url, sink, block_seconds, total_seconds, max_bytes)
         return sink(chunk, err)
     end
     socketutil:set_timeout(block_seconds, total_seconds)
-    local ok, code = pcall(function() return socket.skip(1, http.request{ url = url, sink = capped }) end)
+    local ok, code = pcall(function() return socket.skip(1, http.request{
+        url = url, sink = capped, headers = have > 0 and { ["Range"] = "bytes=" .. have .. "-" } or nil,
+    }) end)
     socketutil:reset_timeout()
-    if ok and tonumber(code) == 200 then return true end
-    return nil, tostring(code)
+    if ok and code == (have > 0 and 206 or 200) then return true end
+    return nil, ok and tonumber(code) or tostring(code)
 end
 
 function Updater:mirrors()
@@ -190,8 +198,15 @@ function Updater:places(source)
 end
 
 function Updater:ask(place)
-    local chunks, started = {}, socket.gettime()
-    local ok = get(place.latest .. MANIFEST, ltn12.sink.table(chunks), 6, 12, MAX_MANIFEST_BYTES)
+    local chunks, started, ok, problem
+    -- Only our own site: of the others there are several, and GitHub is the last.
+    local tries, wait = 1, 6
+    if place.name == "site" then tries, wait = TRIES, 10 end
+    for _ = 1, tries do
+        chunks, started = {}, socket.gettime()
+        ok, problem = get(place.latest .. MANIFEST, ltn12.sink.table(chunks), wait, 2 * wait, MAX_MANIFEST_BYTES)
+        if ok or type(problem) == "number" then break end
+    end
     if not ok then return nil, "unreachable" end
     local release, err = self:open_signed(table.concat(chunks), "update")
     if not release then return nil, err end
@@ -260,16 +275,38 @@ function Updater:download_bytes(release)
         + (self:needs_engine(release) and tonumber(release.engine.size) or 0)
 end
 
+-- One file from one place into `path`. After a break it goes on where it
+-- stopped, as long as something comes. Returns true, or nil and an error code.
+local function download(url, path)
+    local give_up, failed = os.time() + 900, 0
+    os.remove(path)
+    while failed < TRIES and os.time() < give_up do
+        local have = lfs.attributes(path, "size") or 0
+        local handle = io.open(path, "ab")
+        if not handle then return nil, "no_space" end
+        local ok, problem = get(url, ltn12.sink.file(handle), 15, math.max(1, give_up - os.time()), MAX_BYTES - have, have)
+        pcall(handle.close, handle)
+        if ok then return true end
+        if type(problem) == "number" then
+            -- What was added is not the rest of the file.
+            os.remove(path)
+            if have == 0 then break end
+            failed = failed + 1
+        else
+            failed = (lfs.attributes(path, "size") or 0) > have and 0 or failed + 1
+        end
+    end
+    return nil, "unreachable"
+end
+
 function Updater:fetch(release, file)
     if type(file) ~= "table" or not tostring(file.name):match("^[%w][%w%.%-_]*%.zip$") then return nil, "not_ours" end
     local path = self.FOLDER .. "/" .. file.name
     local problem = "unreachable"
     for _, place in ipairs(release.places) do
-        local handle = io.open(path, "wb")
-        if not handle then return nil, "no_space" end
         local base = place.files:gsub("%%s", (release.version:gsub("[^%w%.]", "")))
-        local ok = get(base .. file.name, ltn12.sink.file(handle), 15, 900, MAX_BYTES)
-        pcall(handle.close, handle)
+        local ok, err = download(base .. file.name, path)
+        if err == "no_space" then return nil, err end
         if ok and file_hash(path) == file.sha256 then return path end
         if ok then problem = "damaged" end
         os.remove(path)

@@ -40,11 +40,13 @@ def zip_folder(target: Path, folder: Path, inside: str) -> None:
 class World(http.server.BaseHTTPRequestHandler):
     releases: dict[str, Path] = {}
     state: dict[str, str] = {}
+    asked: dict[str, int] = {}
 
     def do_GET(self) -> None:
         place, _, rest = self.path[1:].partition("/")
         if place == "world":
             type(self).state = dict(parse_qsl(rest))
+            self.asked.clear()
             return self.reply(b"")
         # A mirror gets the whole address of the file at GitHub.
         name = rest.rsplit("/", 1)[-1]
@@ -61,7 +63,23 @@ class World(http.server.BaseHTTPRequestHandler):
             data = data[:-30] + bytes(30)
         if state == "cut" and name.endswith(".zip"):
             data = data[: len(data) // 2]
+        if state in ("breaks", "deaf"):
+            return self.break_off(data, name, state == "breaks")
         self.reply(data)
+
+    def break_off(self, data: bytes, name: str, continues: bool) -> None:
+        """A bad line: the list comes at the third try, a zip in pieces, if the server can continue one."""
+        self.asked[name] = times = self.asked.get(name, 0) + 1
+        start = re.fullmatch(r"bytes=(\d+)-", self.headers.get("Range", ""))
+        self.close_connection = True
+        if name.endswith(".json"):
+            return self.reply(data) if times == 3 else None
+        if start and continues:
+            data = data[int(start[1]):]
+        self.send_response(206 if start and continues else 200)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data if times >= 3 else data[: len(data) // 2])
 
     def reply(self, data: bytes, status: int = 200) -> None:
         self.send_response(status)
