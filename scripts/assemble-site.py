@@ -100,7 +100,11 @@ def check(url: str, out: Path) -> None:
     opener = urllib.request.build_opener(Moved)
 
     def get(path: str) -> bytes:
-        request = urllib.request.Request(url.rstrip("/") + "/" + path, headers={"User-Agent": "kindle-anki"})
+        # As a browser asks: only then Cloudflare may add a script of its own to a page.
+        request = urllib.request.Request(
+            url.rstrip("/") + "/" + path,
+            headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/142.0.0.0", "Accept": "text/html,*/*"},
+        )
         with opener.open(request, timeout=30) as answer:
             return answer.read()
 

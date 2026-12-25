@@ -72,7 +72,10 @@ class SiteTests(unittest.TestCase):
         self.assertRegex(updater, r'Updater\.SITE = "https://[^"/]+/download/"')
         # Without it Pages answers a missing file with the front page.
         self.assertTrue((ROOT / "site" / "404.html").is_file())
-        self.assertIn("/download/update.json", (ROOT / "site" / "_headers").read_text("utf-8"))
+        headers = (ROOT / "site" / "_headers").read_text("utf-8")
+        self.assertIn("/download/update.json", headers)
+        # Else Cloudflare adds its statistics script to the pages and to the offline converter.
+        self.assertRegex(headers, r"(?m)^/\*\n  Cache-Control: .*\bno-transform$")
 
     def test_page_and_script_say_the_same_in_chinese(self) -> None:
         page = (ROOT / "site" / "index.html").read_text("utf-8")

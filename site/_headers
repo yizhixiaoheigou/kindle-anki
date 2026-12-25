@@ -1,2 +1,8 @@
+# no-transform: Cloudflare must not put its visitor statistics into our pages,
+# least of all into the offline converter.
+/*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
 /download/update.json
-  Cache-Control: no-cache
+  ! Cache-Control
+  Cache-Control: no-cache, no-transform

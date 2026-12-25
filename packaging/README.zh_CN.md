@@ -120,7 +120,8 @@ python3 scripts/assemble-site.py --check https://kindle-anki.craftworklab.com
 安装包放在 `download/`。页面给其中每个文件显示下载按钮、版本和大小；没有发布文件时只链接到 GitHub。装好的插件也到
 这里找新版（`updater.lua` 里的 `Updater.SITE`）：先取 `update.json`，再取它写明的 zip。所以文件名不能改，
 `update.json` 不能缓存（`site/_headers`），文件不存在时要返回 404（`site/404.html`；没有它，Pages 会返回首页）。
-`--check` 会逐项核对。Pages 单个文件上限 25 MiB，我们最大的是同步引擎的 zip，8 MB。没有官网时，更新从 GitHub 取。
+
+`site/_headers` 里的 `no-transform` 不让 Cloudflare 往网页和离线转换器里加它的访问统计代码。`--check` 会逐项核对。Pages 单个文件上限 25 MiB，我们最大的是同步引擎的 zip，8 MB。没有官网时，更新从 GitHub 取。
 
 Pages 项目叫 `kindle-anki`，在项目主人的账号下；`wrangler` 在 Mac 上已登录。子域名在 Cloudflare 上这个项目的
 「自定义域」里设置。

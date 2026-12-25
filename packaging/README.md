@@ -136,7 +136,8 @@ of them; without a release it links to GitHub only. Installed plugins look for u
 at the same place (`Updater.SITE` in `updater.lua`), first `update.json`, then the zips
 it names. So there: keep the names, never cache `update.json` (`site/_headers`), and
 answer 404 for a missing file (`site/404.html`; without it Pages sends the front page).
-`--check` tries all of this. Pages takes files up to 25 MiB; the engine's zip, our
+`no-transform` in `site/_headers` keeps Cloudflare from adding its statistics script to
+the pages and to the offline converter. `--check` tries all of this. Pages takes files up to 25 MiB; the engine's zip, our
 largest, has 8 MB. Without the website, updates come from GitHub.
 
 The Pages project is `kindle-anki`, on the owner's account; `wrangler` is logged in on
