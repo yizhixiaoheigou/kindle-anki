@@ -19,6 +19,8 @@ local WebServer = require("webserver")
 local TextViewer = require("ui/widget/textviewer")
 local Trapper = require("ui/trapper")
 local TypedAnswer = require("typedanswer")
+local UpdateScreen = require("updatescreen")
+local Updater = require("updater")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local I18N = require("i18n")
@@ -170,6 +172,7 @@ function KindleAnki:init()
     self.store = Store:new(self.settings)
     self.anki_sync = AnkiSync:new(self.settings, Store.validate_pack)
     self.anki_engine = AnkiEngine:new()
+    self.updater = Updater:new(self.settings)
     self.ui.menu:registerToMainMenu(self)
     -- KOReader builds a fresh plugin instance for the file browser and for
     -- every opened book, but the import page outlives them: hand a running
@@ -192,10 +195,21 @@ KindleAnki.onSaveSettings = KindleAnki.onFlushSettings
 KindleAnki.onSuspend = KindleAnki.onFlushSettings
 KindleAnki.onCloseWidget = KindleAnki.onFlushSettings
 
+-- Through KOReader's own menu path, which saves settings and progress first.
+function KindleAnki:restart_koreader()
+    if self.store then self.store:flush_progress() end
+    local menu = self.ui and self.ui.menu
+    if menu and menu.exitOrRestart then
+        menu:exitOrRestart(function() UIManager:restartKOReader() end)
+    else
+        UIManager:flushSettings()
+        UIManager:restartKOReader()
+    end
+end
+
 -- Developer devices only: when DEV_RESTART_MARKER exists, the deploy script
 -- (scripts/kindle-deploy.sh --restart) asks for a restart by creating
--- DEV_RESTART_REQUEST. KOReader then restarts through its own menu path,
--- which saves settings and progress first. Without the marker nothing runs.
+-- DEV_RESTART_REQUEST. Without the marker nothing runs.
 local DEV_RESTART_MARKER = "/mnt/us/kindle-anki/dev-remote-restart"
 local DEV_RESTART_REQUEST = "/tmp/kindle-anki-restart"
 local DEV_RESTART_POLL_SECONDS = 2
@@ -212,15 +226,7 @@ function KindleAnki:watch_dev_restart()
         if lfs.attributes(DEV_RESTART_REQUEST, "mode") then
             os.remove(DEV_RESTART_REQUEST)
             KindleAnki.dev_restart_watching = false
-            local owner = KindleAnki.dev_restart_owner
-            if owner and owner.store then owner.store:flush_progress() end
-            local menu = owner and owner.ui and owner.ui.menu
-            if menu and menu.exitOrRestart then
-                menu:exitOrRestart(function() UIManager:restartKOReader() end)
-            else
-                UIManager:flushSettings()
-                UIManager:restartKOReader()
-            end
+            KindleAnki.dev_restart_owner:restart_koreader()
             return
         end
         UIManager:scheduleIn(DEV_RESTART_POLL_SECONDS, check)
@@ -261,6 +267,10 @@ function KindleAnki:addToMainMenu(menu_items)
                     { text = _("Computer converter over Wi-Fi"), callback = function() self:open_ai_share_import() end },
                     { text = _("Clean AI storage"), callback = function() self:clean_ai_storage() end },
                 },
+            },
+            {
+                text = _("Update"),
+                sub_item_table_func = function() return UpdateScreen.menu(self) end,
             },
             {
                 -- Bilingual on purpose: a reader who cannot read the
@@ -669,6 +679,7 @@ function KindleAnki:attach_webserver(server)
         return config.endpoint ~= "" or config.api_key ~= ""
     end
     server.on_delete_pack = function(pack) return self:on_web_delete_pack(pack) end
+    server.on_update = function(path) return UpdateScreen.from_file(self, path, true) end
     server.on_anki = function(order) return AnkiPage.answer(self, order) end
     server.on_idle_stop = function()
         if WebServer.active == server then WebServer.active = nil end
@@ -1030,6 +1041,7 @@ function KindleAnki:import_pack()
 end
 
 function KindleAnki:import_file(file_path, options)
+    if UpdateScreen.is_update(file_path) then return UpdateScreen.from_file(self, file_path) end
     local busy = show_busy(_("Importing pack…"))
     local pack, err, existing, update = self.store:import_from_path(file_path, options)
     close_widget(busy)

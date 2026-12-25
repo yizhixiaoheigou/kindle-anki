@@ -36,8 +36,15 @@ plugin_stage="$stage/plugin"
 mkdir -p "$plugin_stage/kindleanki.koplugin"
 cp "$root/plugin/kindleanki.koplugin/"*.lua "$plugin_stage/kindleanki.koplugin/"
 cp "$root/plugin/kindleanki.koplugin/LICENSE" "$plugin_stage/kindleanki.koplugin/"
+# With the release key, what is made here can be installed as an update.
+sign() {
+  if [[ -n "${KINDLE_ANKI_RELEASE_KEY:-}" ]]; then
+    python3 "$root/packaging/sign_release.py" "$@"
+  fi
+}
 # The browser import page (:8767) is served from the plugin's own web/.
 cp -R "$root/plugin/kindleanki.koplugin/web" "$plugin_stage/kindleanki.koplugin/"
+sign folder plugin "$plugin_stage/kindleanki.koplugin" "$version"
 plugin_zip="$out/kindleanki.koplugin-v${version}.zip"
 rm -f "$plugin_zip"
 ( cd "$plugin_stage" && zip -r "$plugin_zip" kindleanki.koplugin )
@@ -57,10 +64,20 @@ if [ -f "$engine" ]; then
   mkdir -p "$stage/engine/kindle-anki/engine"
   cp "$engine" "$stage/engine/kindle-anki/engine/kindle-anki-engine"
   cp "$root/plugin/kindleanki.koplugin/LICENSE" "$root/kindle-engine/README.md" "$stage/engine/kindle-anki/engine/"
+  sign folder engine "$stage/engine/kindle-anki/engine" "$version"
   ( cd "$stage/engine" && zip -r "$engine_zip" kindle-anki )
   written+=("$engine_zip")
 else
   echo "no dist/kindle-anki-engine-kindle: the sync engine is left out" >&2
+fi
+
+# What the plugin asks for when it looks for a new version.
+rm -f "$out/update.json"
+if [[ -n "${KINDLE_ANKI_RELEASE_KEY:-}" ]]; then
+  sign manifest "$out" "$version"
+  written+=("$out/update.json")
+else
+  echo "Not signed: KINDLE_ANKI_RELEASE_KEY is not set, so Kindles cannot install this as an update (see packaging/README.md)." >&2
 fi
 
 # The computer converter is the same browser page as one offline HTML file;

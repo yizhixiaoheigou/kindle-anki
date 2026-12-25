@@ -48,7 +48,7 @@ class WebServerLuaSmokeTests(unittest.TestCase):
     def test_plugin_lua_sources_still_parse(self) -> None:
         plugin = ROOT / "plugin" / "kindleanki.koplugin"
         luac = shutil.which("luac")
-        for source in ("webserver.lua", "main.lua", "store.lua", "i18n.lua", "ankipage.lua"):
+        for source in ("webserver.lua", "updater.lua", "updatescreen.lua", "main.lua", "store.lua", "i18n.lua", "ankipage.lua"):
             if luac:
                 result = subprocess.run(
                     [luac, "-p", str(plugin / source)],

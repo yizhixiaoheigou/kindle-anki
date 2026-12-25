@@ -469,6 +469,38 @@ do
 end
 
 do
+    -- An update: handed on as a file, which is gone afterwards.
+    local received, answer
+    server.on_update = function(path)
+        local file = io.open(path, "rb")
+        received = file:read("*a")
+        file:close()
+        return answer, "not signed"
+    end
+    local function send(body, extra)
+        local client = connect()
+        client:settimeout(5)
+        assert(client:send("POST /api/update HTTP/1.1\r\nHost: kindle\r\n" .. (extra or "") ..
+            "Content-Type: application/zip\r\nContent-Length: " .. #body .. "\r\n\r\n" .. body))
+        client:settimeout(0)
+        local head, reply = drive(client)
+        client:close()
+        reap()
+        return head, reply
+    end
+    local head, reply = send("zip one")
+    check("a refused update says why", received == "zip one" and head:find(" 400 ", 1, true) ~= nil and reply:find("not signed", 1, true) ~= nil)
+    answer = { kind = "plugin", version = "0.3.0" }
+    head, reply = send("zip two")
+    check("an accepted one says which", received == "zip two" and head:find("200 OK", 1, true) ~= nil and reply:find("0.3.0", 1, true) ~= nil)
+    check("the sent file is removed", io.open(server.upload_path, "rb") == nil)
+    received = nil
+    head = send("zip three", "Origin: http://evil.example\r\n")
+    check("no other website can send one", received == nil and head:find(" 403 ", 1, true) ~= nil)
+    server.on_update = nil
+end
+
+do
     -- AI settings: wrong pairing code is refused.
     local client = connect()
     local body = '{"endpoint":"https://api.example/v1","api_key":"sk-test-1234"}'

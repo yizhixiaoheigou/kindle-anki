@@ -40,6 +40,8 @@
 2. 用 USB 线连上 Kindle，把 `kindleanki.koplugin` 文件夹拷到 Kindle 的 `koreader/plugins/` 里。
 3. 弹出 Kindle，**完全退出 KOReader 再打开**。插件在 **工具 → Kindle Anki**。
 
+以后不用再接电脑：在 Kindle 上点 **工具 → Kindle Anki → 更新**。
+
 不想自己动手，就把[这一页](docs/SETUP_WITH_AI.zh_CN.md)发给任意 AI 助手，让它带你装。
 从旧的 `foloanki.koplugin` 升级，先看[迁移说明](docs/MIGRATION.zh_CN.md)。
 
@@ -97,6 +99,7 @@ AnkiUniversal。你的账号可能被停用或注销，这个功能也可能随�
 - 声音、图片遮挡和靠脚本运行的卡不能显示，请在 Anki 里刷。公式换成普通字符显示，表格只显示文字。
 - 本项目没有服务器，卡片只在你家的网络里传（Anki 自己和 AnkiWeb 之间的同步除外）。网页和同步的连接没有加密，
   请只在家里的 Wi-Fi 用，不要在公共网络打开。[哪些端口会打开、密钥存在哪](SECURITY.zh_CN.md)
+- 「检查更新」只在你点的时候联网，只下载文件，不发送任何内容。
 - AI 是可选的。点「AI 解析」时，这张卡的文字和图片会发给你自己填的接口（默认填好 DeepSeek，需要你自己的密钥）。
 
 ## 全部文档

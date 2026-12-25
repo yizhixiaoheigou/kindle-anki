@@ -56,6 +56,10 @@
             "Cannot read “{0}”. It may be incomplete, or not an export from Anki. Export it again with “Support older Anki versions” ticked.\nDetails: {1}",
         "浏览器读不了所选文件。": "The browser cannot read this file.",
 
+        // Import: a new version of the plugin
+        "更新包已送到。请在 Kindle 屏幕上点「安装」。": "The update has arrived. Tap Install on the Kindle's screen.",
+        "Kindle 没收下这个更新包：{0}": "The Kindle did not accept this update: {0}",
+
         // Import: the fields
         "卡包名称": "Pack name",
         "留空就用文件名": "Empty: the file's name",

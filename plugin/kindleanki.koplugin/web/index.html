@@ -226,11 +226,12 @@
 
     <section id="view-import" role="tabpanel" aria-labelledby="tab-import">
       <label class="drop" id="drop">
-        <input type="file" class="unseen" id="file" accept=".apkg" aria-describedby="file-name">
+        <input type="file" class="unseen" id="file" accept=".apkg,.zip" aria-describedby="file-name">
         <strong id="drop-title">选择 .apkg 文件</strong>
         <span id="file-name">在 Anki 里用「文件 → 导出」得到</span>
       </label>
       <p class="hint" id="step1-hint">选好后，给每种笔记指定正面和背面，就能发到 Kindle。文件只在这个浏览器里转换，不会发到别的服务器。</p>
+      <div class="note" id="update-result" role="status"></div>
 
       <div id="step2" hidden>
         <div class="list">

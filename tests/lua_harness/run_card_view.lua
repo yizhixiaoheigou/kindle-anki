@@ -234,6 +234,8 @@ package.preload["util"] = function()
 end
 package.preload["ai"] = function() return {} end
 package.preload["ankisync"] = function() return {} end
+package.preload["updater"] = function() return { new = function() return {} end } end
+package.preload["updatescreen"] = function() return { is_update = function() return false end } end
 package.preload["store"] = function() return {} end
 package.preload["webserver"] = function() return {} end
 package.preload["logger"] = function() return { warn = function() end } end

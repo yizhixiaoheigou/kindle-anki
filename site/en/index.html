@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kindle Anki: study Anki cards on a Kindle</title>
+<meta name="description" content="A KOReader plugin to study your Anki cards on a Kindle, offline, with the reviews back in Anki. Free and open source.">
+<link rel="alternate" hreflang="zh-CN" href="/">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="wide top">
+  <strong>Kindle Anki</strong>
+  <a class="far" href="#sync">Sync</a>
+  <a class="far" href="#install">Install</a>
+  <a href="#download">Download</a>
+  <a href="https://github.com/yizhixiaoheigou/kindle-anki">GitHub</a>
+  <a href="/" lang="zh-CN">简体中文</a>
+</header>
+
+<main>
+<div class="sheet">
+  <div class="wide hero">
+    <div>
+      <h1>Study your Anki cards on a Kindle</h1>
+      <p class="lead">Tap an option, see if it was right, read why. Stay offline as long as you like: the reviews go back into Anki, and your phone and computer carry on from there.</p>
+      <div class="actions">
+        <a class="btn first" href="{{plugin.href}}">Download {{version}}</a>
+        <a class="btn" href="#install">How to install</a>
+      </div>
+      <p class="need">Free and open source. You need a Kindle that is already jailbroken and runs <a href="https://github.com/koreader/koreader">KOReader</a>.</p>
+    </div>
+    <div class="kindle"><div class="screen" id="screen"></div></div>
+  </div>
+</div>
+
+<section>
+  <div class="wide">
+    <h2>Made for people with an exam ahead</h2>
+    <div class="points">
+      <div>
+        <img src="/images/en-choice-answer.png" width="754" height="1017" loading="lazy" alt="After a wrong choice the right option and yours are marked, with the explanation and four ratings below">
+        <h3>Questions work like an exam</h3>
+        <p>Cards with options become multiple choice. Question-and-answer, cloze, images and formulas work too.</p>
+      </div>
+      <div>
+        <img src="/images/en-library.png" width="754" height="1017" loading="lazy" alt="The list of decks, with 84 cards left today at the top">
+        <h3>The same progress as your Anki</h3>
+        <p>Whole decks come to the Kindle, scheduled as your Anki does it. Every review is entered there.</p>
+      </div>
+      <div>
+        <img src="/images/en-page-import.png" loading="lazy" alt="The page on a phone: front and back are chosen, with a preview below">
+        <h3>Your phone does the typing</h3>
+        <p>Scan a code to import cards and choose decks on your phone, not on the Kindle keyboard.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="lined" id="sync">
+  <div class="wide split">
+    <div>
+      <h2>Sync with your Anki</h2>
+      <p>Pick the one that fits where your cards are. An .apkg file alone is enough to study without sync.</p>
+    </div>
+    <dl class="table">
+      <div><dt>Anki on a computer</dt><dd>Install an Anki add-on, on Mac, Windows or Linux.</dd></div>
+      <div><dt>AnkiDroid on Android</dt><dd>Install an app on the phone. No computer needed.</dd></div>
+      <div><dt>A NAS that is always on</dt><dd>Run Anki there in a container.</dd></div>
+      <div><dt>Just an .apkg file</dt><dd>Send it from any browser. The progress stays on the Kindle.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="lined" id="install">
+  <div class="wide split">
+    <div>
+      <h2>Install</h2>
+      <p>By hand only this once. After that, use Check for updates on the Kindle.</p>
+    </div>
+    <ol class="steps">
+      <li><div><a href="{{plugin.href}}">Download the plugin</a> and unzip it. You get a folder <code>kindleanki.koplugin</code>.</div></li>
+      <li><div>Connect the Kindle over USB and copy the folder into <code>koreader/plugins/</code>.</div></li>
+      <li><div>Eject the Kindle, then exit KOReader completely and open it again. The plugin is under Tools → Kindle Anki.</div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="lined" id="update">
+  <div class="wide split">
+    <div>
+      <h2>Update</h2>
+      <p>Tools → Kindle Anki → Update. Cards, progress and settings stay, and you can switch back to the previous version.</p>
+    </div>
+    <dl class="table">
+      <div><dt>Automatic</dt><dd>From this website first, then from GitHub through a mirror, then from GitHub itself.</dd></div>
+      <div><dt>A file of your own</dt><dd>Download the plugin on a phone or computer and choose it in the import page, which sends it to the Kindle.</dd></div>
+      <div><dt>Only with our signature</dt><dd>Wherever it comes from, a file somebody changed does not install.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="lined" id="download">
+  <div class="wide split">
+    <div>
+      <h2>Download {{version}}</h2>
+      <p>Most people need only the first.<br><a href="https://github.com/yizhixiaoheigou/kindle-anki/releases">Also on GitHub</a>.</p>
+    </div>
+    <ul class="files">
+      <!--if plugin--><li><a href="{{plugin.href}}">Kindle plugin</a><span>{{plugin.size}}</span></li><!--end-->
+      <!--if addon--><li><a href="{{addon.href}}">Anki add-on</a><span>{{addon.size}}</span><p>To sync with Anki on a computer. Double-click it, then restart Anki.</p></li><!--end-->
+      <!--if apk--><li><a href="{{apk.href}}">Android app</a><span>{{apk.size}}</span><p>To sync with AnkiDroid on the phone.</p></li><!--end-->
+      <!--if converter--><li><a href="{{converter.href}}" download>Offline converter</a><span>{{converter.size}}</span><p>Without Wi-Fi: converts an .apkg on a computer, to copy over USB.</p></li><!--end-->
+      <!--if engine--><li><a href="{{engine.href}}">Sync engine for the Kindle itself</a><span>{{engine.size}}</span><p>Unofficial. Logging in to AnkiWeb this way is against its terms, and your account may be suspended. Read the <a href="https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.md">user guide</a> first.</p></li><!--end-->
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer><div class="wide">
+  <p>This is not official Anki, and not a product of Amazon or KOReader. This site has no analytics and does not see your cards.</p>
+  <p><a href="https://github.com/yizhixiaoheigou/kindle-anki">Source code</a>　<a href="https://github.com/yizhixiaoheigou/kindle-anki/blob/main/docs/USER_GUIDE.md">User guide</a>　<a href="https://github.com/yizhixiaoheigou/kindle-anki/issues">Report a problem</a></p>
+</div></footer>
+
+<script type="application/json" id="cards">
+{
+  "words": {
+    "deck": "Try it", "right": "Correct", "wrong": "Not quite", "should": "It is", "isRight": "Right", "yours": "Your choice",
+    "ratings": ["Again", "Hard", "Good", "Easy"], "after": ["10 min", "1 day", "3 days", "8 days"]
+  },
+  "cards": [
+    { "ask": "What does the 30 in concrete grade C30 stand for?", "right": 0,
+      "options": ["Characteristic cube strength", "Design axial strength", "Tensile strength", "Mean cube strength"],
+      "why": "In MPa, measured on 150 mm cubes after 28 days." },
+    { "ask": "Which planet has the shortest year?", "right": 1, "options": ["Venus", "Mercury", "Mars", "Earth"],
+      "why": "Mercury goes round the Sun in 88 days." },
+    { "ask": "What is the capital of Australia?", "right": 3, "options": ["Sydney", "Melbourne", "Perth", "Canberra"],
+      "why": "Canberra, chosen in 1908 as a compromise between Sydney and Melbourne." }
+  ]
+}
+</script>
+<script src="/card.js"></script>
+</body>
+</html>

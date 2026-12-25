@@ -30,6 +30,7 @@ python3 tools/kindle_anki_importer.py --help   # CLI converter
 python3 packaging/build_standalone_html.py dist/release/Kindle-Anki-converter.html
 ./packaging/make_release_zips.sh 0.2.0          # plugin zip, that HTML, and the Anki add-on into dist/release/
 python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon   # the add-on alone
+python3 packaging/build_site.py dist/release dist/site   # the website (site/) with the signed release's files
 
 # The Android app (JDK 17+, ANDROID_HOME with platform 36)
 cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug
@@ -68,6 +69,7 @@ There are six parts. The first three share one contract, the **pack format** (`d
    - `schedule.lua` is our own FSRS-6 with Anki's default weights, in whole days. Again repeats at the end of the round, and is due after 10 min in a later one. The formulas are in `fsrs.lua`, shared with synced decks. `run_schedule.lua` compares it with answers recorded from Anki.
    - `ai.lua` makes a direct POST to `/v1/chat/completions` with bounded history, and sends card images as base64.
    - `webserver.lua` is the unauthenticated `:8767` server. It serves `web/` plus `/api/info`, `/api/packs` (GET/POST/DELETE), `/api/ai-settings`, and `/api/anki`; the last two need the pairing code.
+   - `updater.lua` finds, checks and installs new versions (`updatescreen.lua` is its menu). Sources: our website, GitHub through mirrors, GitHub, or a zip from the reader (also `POST /api/update`). Nothing is installed without the signature of the release key: `signature.lua` checks it, `updatekey.lua` holds the public half, `packaging/sign_release.py` signs. Never weaken this: mirrors are strangers and KOReader does not verify HTTPS.
    - `ankipage.lua` answers the page's Anki tab. It runs the same functions of `main.lua` as a tap does, with a `page` object that hears how it goes: a change to a sync screen has to keep both ways working.
    - `i18n.lua` is the bundled zh_CN catalog.
 

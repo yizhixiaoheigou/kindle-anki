@@ -25,6 +25,31 @@ official plugin.
 Packs already under `/mnt/us/folo-anki/` still list. New imports go to
 `/mnt/us/kindle-anki/packs/`. See [MIGRATION.md](MIGRATION.md).
 
+### Update
+
+**Tools → Kindle Anki → Update → Check for updates**. It goes online only when you
+tap it. If there is a new version you see what changed, and it is downloaded and
+installed after your yes; then KOReader restarts. Cards, progress and settings
+stay. The sync engine for the Kindle itself is updated along with it, if you have it.
+
+- **Update from**: automatic by default. First our website
+  `kindle-anki.craftworklab.com`, then GitHub through the fastest mirror that
+  answers, then GitHub itself. You can also settle on one of them.
+- **If the Kindle cannot get there**: download `kindleanki.koplugin-v<version>.zip`
+  on a phone or computer, leave it zipped, choose it in the
+  [import page](#easiest-convert-in-a-phonecomputer-browser-no-converter-needed),
+  and tap **Install** on the Kindle. Or copy it to the Kindle over USB and use
+  **A plugin file already on this Kindle** under Update. Safari on a Mac may unzip
+  it by itself; use another browser there.
+- **Switch back to the previous version** is the last item. Should a new version not
+  even show its menu, connect the Kindle over USB, delete `kindleanki.koplugin` in
+  `koreader/plugins/`, and rename the hidden folder
+  `.kindleanki.koplugin.previous` to `kindleanki.koplugin`.
+
+Every release is signed. A file somebody has changed does not install, wherever it
+comes from. Version 0.2.0 and older cannot do this: install a new one by hand once,
+as above.
+
 ## 2. Convert on a computer without Wi-Fi
 
 With the Kindle on the same Wi-Fi, skip this section: open the Kindle's

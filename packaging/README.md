@@ -94,6 +94,44 @@ Writes into `dist/release/`:
 The script ends with a list of the files this run wrote. An engine or app of
 the same version from an earlier run is removed, not listed again.
 
+## Signing: updates on the Kindle
+
+Installed plugins take only what the release key has signed. Make it once, outside
+the repository:
+
+```bash
+python3 packaging/sign_release.py new-key <file outside the repository>
+```
+
+It writes the private key to that file and the public half into
+`plugin/kindleanki.koplugin/updatekey.lua`, which is committed. **Keep the private
+key in two safe places.** If it is lost, no installed plugin can be updated again
+and everyone has to install by hand; whoever steals it can install anything.
+
+For each release:
+
+1. Set the version in `_meta.lua` and write what is new, in both languages, in
+   `packaging/update-notes.json`. The script stops if they do not agree. Check that
+   the mirrors in `sign_release.py` still work.
+2. `KINDLE_ANKI_RELEASE_KEY=<file> ./packaging/make_release_zips.sh <version>` signs the
+   zips (`release.json` inside) and writes `update.json`.
+3. Upload everything in `dist/release/`, `update.json` too, to a GitHub release with
+   the tag `v<version>`, marked as the latest.
+4. Publish the website, below.
+
+## Website
+
+`site/` is the website, `https://kindle-anki.craftworklab.com`, on Cloudflare Pages:
+two plain pages, Chinese and English, without a build tool. Installed plugins look
+for updates in its `/download/`.
+
+```bash
+python3 packaging/build_site.py dist/release dist/site
+npx --yes wrangler@4 pages deploy dist/site --project-name=kindle-anki --branch=main
+```
+
+Publishing needs the owner's approval each time. Pages takes files up to 25 MB.
+
 ## Container image for a NAS
 
 `anki-server/compose.yaml` names `ghcr.io/yizhixiaoheigou/kindle-anki-server`.

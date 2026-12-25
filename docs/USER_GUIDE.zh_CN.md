@@ -21,6 +21,21 @@
 已经在 `/mnt/us/folo-anki/` 里的卡包仍会列出。新导入写到
 `/mnt/us/kindle-anki/packs/`。见 [MIGRATION.zh_CN.md](MIGRATION.zh_CN.md)。
 
+### 更新
+
+**工具 → Kindle Anki → 更新 → 检查更新**。只有点了才联网；有新版会先列出改了什么，你同意后才下载安装，
+再重启 KOReader。卡片、进度和设置都不变。装了「Kindle 自己同步用的程序」的，会一起更新。
+
+- **从哪里更新**：默认自动选择，先从官网 `kindle-anki.craftworklab.com` 取，取不到就换能用的 GitHub 加速节点里
+  最快的，最后直连 GitHub。也可以固定用其中一种。
+- **Kindle 连不上时**：用手机或电脑下载 `kindleanki.koplugin-v<版本>.zip`，不要解压，在
+  [导入网页](#最省事手机电脑浏览器里转换不需要装任何东西)里选它，再到 Kindle 上点「安装」。也可以用 USB 拷进 Kindle，
+  在「更新」里选「用这台 Kindle 里下载好的文件」。Mac 的 Safari 可能会自动解压，请换个浏览器下载。
+- **换回上一版**：「更新」里的最后一项。如果新版连菜单都打不开，用 USB 连上电脑，在 `koreader/plugins/` 里删掉
+  `kindleanki.koplugin`，再把隐藏文件夹 `.kindleanki.koplugin.previous` 改名成 `kindleanki.koplugin`。
+
+每个正式版都有签名，被人改过的文件装不上，不管它从哪里来。0.2.0 和更早的版本没有这个功能，要按上面的步骤手动装一次新版。
+
 ## 2. 没有 Wi-Fi 时在电脑上转换
 
 Kindle 和电脑连同一个 Wi-Fi 时可以跳过这一节：直接用电脑浏览器打开 Kindle 上的导入网页（见第 3 节）。

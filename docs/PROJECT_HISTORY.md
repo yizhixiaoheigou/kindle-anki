@@ -293,3 +293,7 @@ and [CHANGELOG.md](../CHANGELOG.md). Single-language by design (see AGENTS.md).
   backs repeat the question. The answer page now leaves that out (`4aa0b9d`): 110 of
   the 1,536 synced cards. Synced cards get no choice of front and back on the Kindle,
   since the template in Anki already decides that.
+- The owner asked whether the plugin can update itself, and chose the ways: a website
+  on their own domain, GitHub through a mirror, GitHub, or a file downloaded by hand.
+  Three of eleven known mirrors answered that day, so each release names the ones
+  to use. As mirrors are strangers, releases are signed.

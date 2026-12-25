@@ -52,6 +52,8 @@ Language / 语言**. The page in the browser follows.
 3. Eject the Kindle, then **exit KOReader completely and open it again**. The plugin is under
    **Tools → Kindle Anki**.
 
+From then on no computer is needed: **Tools → Kindle Anki → Update** on the Kindle.
+
 Rather not do it yourself? Give [this page](docs/SETUP_WITH_AI.md) to any AI assistant and let
 it take you through. Coming from the old `foloanki.koplugin`, read the
 [migration notes](docs/MIGRATION.md) first.
@@ -120,6 +122,7 @@ same, sync instead.
 - This project has no servers: cards travel only inside your home network (apart from Anki's own
   sync with AnkiWeb). The page and the sync are not encrypted, so use them on your home Wi-Fi and
   never on a public network. [Which ports open, and where keys are kept](SECURITY.md)
+- Checking for updates goes online only when you ask for it, fetches files and sends nothing.
 - AI is optional. Tapping **AI explain** sends that card's text and images to the endpoint you
   entered (DeepSeek is filled in; you need your own key).
 

@@ -829,6 +829,21 @@ function WebServer:handle_upload(client, name, allow_removal)
     return self:send_json(client, 200, result)
 end
 
+-- A new version of the plugin. Anyone on the home network can send one, so it
+-- counts only with our signature, and the reader is asked on the Kindle.
+function WebServer:handle_update(client, request)
+    if type(self.on_update) ~= "function" then
+        return self:send_json(client, 500, { ok = false, error = "updates are not configured" })
+    end
+    if not self:receive_body(client, request) then return end
+    local ok, part, err = pcall(self.on_update, self.upload_path)
+    self:remove_upload()
+    if not ok or not part then
+        return self:send_json(client, 400, { ok = false, error = tostring(ok and err or "update failed") })
+    end
+    return self:send_json(client, 200, { ok = true, kind = part.kind, version = part.version })
+end
+
 function WebServer:request_refusal(request)
     -- Returns status and message for a request that must not be served.
     local host = request.headers["host"]
@@ -892,6 +907,8 @@ function WebServer:dispatch(client, request)
         end
         if not self:receive_body(client, request) then return end
         return self:handle_upload(client, name, self:query_param(request, "replace") == "1")
+    elseif method == "POST" and request.path == "/api/update" then
+        return self:handle_update(client, request)
     elseif method == "POST" and request.path == "/api/ai-settings" then
         return self:handle_ai_settings(client, request)
     elseif method == "POST" and request.path == "/api/anki" then

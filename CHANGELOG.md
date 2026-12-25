@@ -84,6 +84,10 @@ Notable changes to Kindle Anki. Format follows Keep a Changelog.
 
 ### Screens and speed
 
+- Updates install on the Kindle itself: **Tools → Kindle Anki → Update**. They come
+  from our website, else from GitHub through the fastest mirror, else from GitHub.
+  Or download the plugin yourself and send it with the import page. Only files with
+  our signature are installed, and you can switch back to the previous version.
 - The study screens on the Kindle are new, and use the whole screen:
   - Tap the option itself. The answer says **Correct** or **Not quite** in large
     type, marks the right option and yours, and makes the likely rating black.

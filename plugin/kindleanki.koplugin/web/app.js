@@ -184,6 +184,7 @@
     function initStandalone() {
         setStatus("ok", T("只在本机转换，不上传"));
         $("tabs").hidden = true;
+        $("file").accept = ".apkg";
         $("send").hidden = true;
         $("download").className = "btn primary";
         $("download").textContent = DOWNLOAD_LABEL;
@@ -338,6 +339,31 @@
     }
 
     // ------------------------------------------------------------------
+    // A new version of the plugin, downloaded by hand. The Kindle checks its
+    // signature and asks there before it installs anything.
+    // ------------------------------------------------------------------
+
+    var UPDATE_NAME = /^(kindleanki\.koplugin|kindle-anki-engine).*\.zip$/i;
+
+    function sendUpdate(file) {
+        setError("");
+        setBusy(T("正在发送到 Kindle…"));
+        setNote("update-result", "info", T("正在发送到 Kindle…"));
+        callKindle("/api/update", {
+            method: "POST",
+            headers: { "Content-Type": "application/zip" },
+            body: file,
+        }).then(function (response) { return response.json(); }).then(function (result) {
+            setBusy("");
+            if (result.ok) setNote("update-result", "ok", T("更新包已送到。请在 Kindle 屏幕上点「安装」。"));
+            else setNote("update-result", "err", T("Kindle 没收下这个更新包：{0}", result.error || T("没有说明原因")));
+        }).catch(function (err) {
+            setBusy("");
+            setNote("update-result", "err", errorText(err));
+        });
+    }
+
+    // ------------------------------------------------------------------
     // Step 1: the .apkg file
     // ------------------------------------------------------------------
 
@@ -356,6 +382,11 @@
     function onFile(file) {
         if (state.busy) {
             setError(T("正在转换，等它完成再换文件。"));
+            return;
+        }
+        setNote("update-result", "", "");
+        if (!STANDALONE && UPDATE_NAME.test(file.name)) {
+            sendUpdate(file);
             return;
         }
         if (typeof K === "undefined" || typeof C === "undefined") {
