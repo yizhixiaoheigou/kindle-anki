@@ -2,17 +2,23 @@
   <strong>简体中文</strong> · <a href="SETUP_WITH_AI.md">English</a>
 </p>
 
-# 让 AI 帮你装——把这一页发给任意 AI 助手
+# 让 AI 帮你装——截屏或发链接给任意 AI 助手
 
-**用法**：把本页链接发给 AI 助手(ZCode、Claude、ChatGPT、WorkBuddy、豆包办公 等)，附一句话：
-「请严格按照这个文档，帮我把 Kindle Anki 装到我的 Kindle 上」。
-你要做的只有一件事:**用 USB 线把 Kindle 连上电脑**。如果 AI 说找不到设备,照它给的提示操作即可。
+**用法**（任选一种）：
+- **直接发截图**：把视频结尾的「AI 安装指引卡」截屏发给电脑上的 AI（**豆包、WorkBuddy、Codex、DeepSeek、ChatGPT、Claude** 等），说一句「照这张图帮我装好」即可；
+- **或发链接 / 加载 Skill**：把本页链接（或仓库根目录的 [`SKILL.zh_CN.md`](../SKILL.zh_CN.md)）发给 AI 助手，附一句：「请严格按照这个文档，帮我把 Kindle Anki 装到我的 Kindle 上」。
+
+你要做的只有一件事：**先在 Kindle 上退出 KOReader 回到原系统界面，再用 USB 线把 Kindle 连上电脑**。如果 AI 说找不到设备，照它给的提示操作即可。
 
 ---
 
 ## 以下是指令，写给执行的 AI
 
-你的任务：帮用户把 KOReader 插件 **Kindle Anki** 装进(或升级)他的 Kindle,并按需转换和导入 Anki 卡包。用户已把 Kindle 用 USB 连到电脑。**全程只操作 Kindle 的用户分区(U 盘部分)，永远不碰系统分区、不删用户数据。**
+你的任务：帮用户把 KOReader 插件 **Kindle Anki** 装进（或升级）他的 Kindle，并按需导入 `.apkg` 卡包或配对电脑端 Anki 同步插件。**全程只操作 Kindle 的用户分区（U 盘部分），永远不碰系统分区、不删用户数据。**
+
+**先确认你的运行环境：**
+- **本机 Agent 模式**（WorkBuddy、Codex、Claude Code、Cursor 等可直接执行命令和读写文件）：直接探测系统和 Kindle U 盘挂载点，替用户完成下载、拷入、校验与转换，每步用大白话汇报结果。
+- **纯聊天窗口模式**（豆包、DeepSeek、ChatGPT 等网页或客户端，无法直接读写用户本地磁盘）：**不要回复“我无法操作你的电脑”就结束**。先问清两件事（「你用的是 Mac 还是 Windows？Kindle 已经越狱并装好 KOReader 了吗？」），然后按下面步骤**每次只给一步最简单的人话操作（或一条可复制粘贴的终端 / PowerShell 命令）**，等用户确认后再给下一步，全程带用户装完。
 
 ### 第 0 步：环境确认
 
@@ -90,12 +96,17 @@
 
 ### 第 1 步:下载
 
-从 https://github.com/yizhixiaoheigou/kindle-anki/releases/latest 下载:
+首选从 https://github.com/yizhixiaoheigou/kindle-anki/releases/latest 下载：
 
-- `kindleanki.koplugin-v*.zip` —— 必需(插件本体)
-- **Source code (zip)** —— 仅当需要转换 `.apkg` 卡包:转换器在里面的 `tools/`(纯 Python 标准库,免安装)
+- `kindleanki.koplugin-v*.zip` —— 必需（插件本体）
+- `kindle-anki-sync-v*.ankiaddon` —— 仅当用户想与电脑上的桌面版 Anki 双向同步时下载（见第 6 步）
+- **Source code (zip)** —— 仅当需要通过电脑 USB 批量转换 `.apkg` 卡包：转换器在里面的 `tools/`（纯 Python 标准库，免安装）
 
-release 里的 `Kindle-Anki-converter-v*.html` 是同一个转换器,给人用的:双击打开、选好字段,就得到 zip。
+> **连不上 GitHub 时**（国内常见）：插件、电脑同步插件和转换器在项目自己的官网 https://kindle-anki.craftworklab.com/ 也能下载：首页源码的 `release-files` 里有当前文件名，地址是 `https://kindle-anki.craftworklab.com/download/<文件名>`。不要用第三方加速站：插线拷进去的文件不会再核对我们的签名。
+>
+> **已经装了 0.3 或更新的版本？** 不用插线，在 Kindle 上点 **工具 → Kindle Anki → 更新**。
+
+Release 里的 `Kindle-Anki-converter-v*.html` 是离线网页版转换器，给人用的：双击在浏览器打开、选好字段，就得到 zip。
 
 ### 第 2 步:安装/升级插件
 
@@ -104,18 +115,19 @@ release 里的 `Kindle-Anki-converter-v*.html` 是同一个转换器,给人用�
 3. 校验:`<挂载点>/koreader/plugins/kindleanki.koplugin/_meta.lua` 存在且含 `version`。
    (macOS 往 FAT 卷写文件会留下一堆 `._*` AppleDouble 文件,属噪声,校验时忽略。)
 
-### 第 3 步:转换卡包(用户提供 `.apkg` 时)
+### 第 3 步:转换卡包(用户提供 `.apkg` 且希望插线拷入时)
 
-在解压出的源码目录里运行(纯标准库,任何 Python 3 ≥ 3.11 都行):
+> 若用户不急着插线拷卡包，可跳过第 3–4 步：装好插件重启 KOReader 后，在同一 Wi-Fi 下用手机扫 Kindle 上的二维码（**工具 → Kindle Anki → 导入卡包 → 用手机或电脑浏览器（推荐）**）即可直接选 `.apkg` 发送到 Kindle。
+
+需要电脑本地转换时，在解压出的源码目录里运行（纯标准库，任何 Python 3 ≥ 3.11 都行，原生支持 Anki 默认新版导出格式，**无需**勾选「支持旧版本 Anki」）：
 
 ```bash
 python3 tools/kindle_anki_importer.py "/path/to/卡包.apkg" -o "/path/to/out/名字.kindle-anki.json"
 ```
 
-Windows 用 `py -3` 代替 `python3`。产物:`名字.kindle-anki.json` + `名字.kindle-anki.media/` + `名字.kindle-anki.zip`。
-若牌组里没有图片/音频,则**不会**生成 `.media/` 目录,属正常,不要去设备上找它。
-若提示文件是新版 Anki 导出格式,请用户勾选「支持旧版本 Anki」重新导出。
-若报告大量 `Skipped`,可能需要字段映射:请用户打开 release 里的 `.html` 转换器,自己选字段。
+Windows 用 `py -3` 代替 `python3`。产物：`名字.kindle-anki.json` + `名字.kindle-anki.media/` + `名字.kindle-anki.zip`。
+若牌组里没有图片，则**不会**生成 `.media/` 目录，属正常，不要去设备上找它。
+若报告大量 `Skipped`，可能需要手动指定正背面字段：请用户用手机扫 Kindle 浏览器导入页，或打开 Release 里的 `.html` 离线转换器自行选字段。
 
 ### 第 4 步:把卡包放进设备
 
@@ -137,20 +149,30 @@ Windows 用 `py -3` 代替 `python3`。产物:`名字.kindle-anki.json` + `名�
      **KUAL → KOReader → Start KOReader** 启动。
 3. 菜单:**工具 → Kindle Anki**。
 4. 第一次打开卡包会问每天新卡数(1–999,默认 20)。
-5. 可选 AI 功能:Kindle 上选 **工具 → Kindle Anki → AI 设置 → 用手机或电脑浏览器(推荐)**,
-   用手机扫二维码,在网页「AI」页选服务商,填 API 密钥和 Kindle 上显示的 4 位配对码,点「获取模型」选一个。
-   前提:两边在同一 Wi-Fi。(也可以在电脑转换器「AI 设置」里粘贴,再在 Kindle 上选「从电脑转换器」。)
+5. 可选 AI 功能：Kindle 上选 **工具 → Kindle Anki → AI 设置 → 用手机或电脑浏览器（推荐）**，
+   用手机扫二维码（前提：同一 Wi-Fi），在网页「AI」页选服务商（内置 DeepSeek、通义千问、豆包、智谱、OpenAI、Claude 等 12 家地址），填 API 密钥和 Kindle 上显示的 4 位配对码，点「获取模型」选一个保存即可。
+
+### 第 6 步：与电脑上的 Anki 双向同步（可选）
+
+当用户平时在电脑桌面版 Anki（需 **Anki 25.07.5 或更新版本**）里管理牌组、希望把复习记录同步回 Anki 时：
+
+1. **先提醒用户备份一次 Anki**：在电脑 Anki 主界面点 **文件 → 导出**，格式选 `.colpkg`，勾选包含媒体。
+2. **安装电脑端同步插件**：
+   - 若下载了 `kindle-anki-sync-v*.ankiaddon`，双击在 Anki 中安装（若有源码目录，也可运行 `python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon` 生成后安装。不要直接把源码文件夹拷进 Anki，没经过生成是不完整的）。
+   - 重启电脑 Anki（Windows 弹出网络权限询问时，提醒用户勾选允许专用网络）。
+3. **局域网配对（同一 Wi-Fi）**：
+   - 在电脑 Anki 点 **工具 → Kindle 同步… → 配对新设备**，窗口会显示局域网地址与 6 位配对码（10 分钟内有效）；
+   - 在 Kindle 点 **工具 → Kindle Anki → 与 Anki 同步 → 电脑、NAS 或手机上的 Anki（推荐）**，填入该地址与配对码，勾选要同步到 Kindle 的牌组即可。想用手机或电脑打字，就用扫码网页的「Anki 同步」栏，网页还会要 Kindle 上显示的 4 位码。
 
 ### 故障排查
 
 | 症状 | 处置 |
 |---|---|
-| 找不到 Kindle 挂载点 | 先按第 0 步分清:USB 到底有没有枚举到设备?**枚举到却没有盘符 = USBNetwork 模式**,让用户关掉 usbnet 后**拔插一次**;确认没枚举到,才换线/换口、解锁屏幕后拔插 |
-| 没有 `koreader/` 目录 | 未装 KOReader,回第 0 步 |
-| 电脑没有 Python | 装 https://www.python.org/downloads/ (勾 Tcl/Tk);或让用户打开 release 里的 `.html` 转换器 |
-| macOS app 打不开 | 未签名:右键 → 打开 |
-| Windows SmartScreen 拦截 | 更多信息 → 仍要运行 |
-| 菜单里没有 Kindle Anki | 没有完全退出 KOReader;或插件目录层级拷错 |
+| 找不到 Kindle 挂载点 | 先按第 0 步分清：USB 到底有没有枚举到设备？**枚举到却没有盘符 = USBNetwork 模式**，让用户关掉 usbnet 后**拔插一次**；确认没枚举到，才换线/换口、解锁屏幕后拔插 |
+| 没有 `koreader/` 目录 | 未装 KOReader，回第 0 步 |
+| 电脑没有 Python | 无需装 Python 也能转卡包：装好插件后在 Kindle 上点「导入卡包 → 用手机或电脑浏览器（推荐）」，用手机扫码选文件，或双击打开 Release 里的 `.html` 离线转换器 |
+| 菜单里没有 Kindle Anki | 没有完全退出并重开 KOReader；或插件目录多套了一层（正确应为 `koreader/plugins/kindleanki.koplugin/_meta.lua`） |
+| Kindle 连不上电脑 Anki | 确认两边连同一家庭 Wi-Fi、电脑 Anki 保持打开，Windows 防火墙已放行 Anki 专用网络访问 |
 
 ### 红线(任何情况下不得违反)
 

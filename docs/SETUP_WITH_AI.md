@@ -2,22 +2,23 @@
   <a href="SETUP_WITH_AI.zh_CN.md">简体中文</a> · <strong>English</strong>
 </p>
 
-# Setup with an AI — give this page to any AI assistant
+# Setup with an AI — send a screenshot or this page to any AI assistant
 
-**How to use**: send this page's link to an AI assistant (ZCode, Claude,
-ChatGPT, WorkBuddy, Doubao, …) with the message "Follow this document exactly
-and install Kindle Anki on my Kindle." The only thing you do: **connect the
-Kindle to the computer with a USB cable.** If the AI says it cannot find the
-device, just follow the steps it gives you.
+**How to use** (either way works):
+- **Send a screenshot**: take a screenshot of the "Install with AI" card at the end of the demo video and drop it into any desktop AI (**Doubao, WorkBuddy, Codex, DeepSeek, ChatGPT, Claude**, …) with "Install this for me";
+- **Or send the link / load the Skill**: give this page's link (or [`SKILL.md`](../SKILL.md) at the repository root) to your AI assistant with "Follow this document exactly and install Kindle Anki on my Kindle."
+
+The only thing you do: **first exit KOReader on the Kindle back to the stock screen, then connect the Kindle to the computer with a USB cable.** If the AI says it cannot find the device, just follow the steps it gives you.
 
 ---
 
 ## Instructions for the executing AI
 
-Your task: install (or upgrade) the KOReader plugin **Kindle Anki** on the
-user's Kindle, and convert/import Anki decks when asked. The user has already
-connected the Kindle over USB. **Only touch the user partition (the mass-storage
-part). Never touch the system partition; never delete user data.**
+Your task: install (or upgrade) the KOReader plugin **Kindle Anki** on the user's Kindle, and import `.apkg` decks or pair the desktop Anki sync add-on when asked. **Only touch the user partition (the mass-storage part). Never touch the system partition; never delete user data.**
+
+**First check your execution environment:**
+- **Local Agent Mode** (WorkBuddy, Codex, Claude Code, Cursor, etc. with shell and file access): detect the OS and Kindle USB mount directly, perform the download, copy, verification, and deck/add-on setup yourself, and report each step in plain language.
+- **Chat-Only Mode** (Doubao, DeepSeek, ChatGPT web/app without local disk access): **do not stop with "I cannot access your computer."** Ask one short question first ("Are you on Mac or Windows, and is KOReader already installed on your jailbroken Kindle?"), then walk the user through **one clear plain-language step (or one copy-paste command) at a time** until installation is complete.
 
 ### Step 0: environment
 
@@ -114,14 +115,17 @@ part). Never touch the system partition; never delete user data.**
 
 ### Step 1: download
 
-From https://github.com/yizhixiaoheigou/kindle-anki/releases/latest:
+Preferred download from https://github.com/yizhixiaoheigou/kindle-anki/releases/latest:
 
 - `kindleanki.koplugin-v*.zip` — required (the plugin)
-- **Source code (zip)** — only when converting `.apkg` decks: it contains the
-  converter in `tools/` (Python standard library only, nothing to install)
+- `kindle-anki-sync-v*.ankiaddon` — only when the user wants two-way sync with desktop Anki (see Step 6)
+- **Source code (zip)** — only when batch-converting `.apkg` decks over USB: it contains the converter in `tools/` (Python standard library only, nothing to install)
 
-The release's `Kindle-Anki-converter-v*.html` is the same converter for people:
-they double-click it, choose the fields, and get the zip.
+> **If GitHub cannot be reached** (e.g. on networks in mainland China): the plugin, the add-on and the converter are also on the project's own website, https://kindle-anki.craftworklab.com/: the front page lists the current names in `release-files`, the files are at `https://kindle-anki.craftworklab.com/download/<name>`. Do not use third-party mirrors: a file copied over USB is not checked for our signature.
+>
+> **Version 0.3 or newer already installed?** No cable needed: **Tools → Kindle Anki → Update** on the Kindle.
+
+The release's `Kindle-Anki-converter-v*.html` is the standalone browser converter for people: double-click it, choose the fields, and get the zip.
 
 ### Step 2: install/upgrade the plugin
 
@@ -132,21 +136,22 @@ they double-click it, choose the fields, and get the zip.
    contains `version`. (macOS leaves a crowd of `._*` AppleDouble files on FAT
    volumes — that is noise, ignore it when checking.)
 
-### Step 3: convert a deck (when the user provides an `.apkg`)
+### Step 3: convert a deck (when the user provides an `.apkg` for USB copy)
 
-Inside the unzipped source folder run (stdlib only, any Python 3 ≥ 3.11):
+> If the user does not need USB batch import, skip Steps 3–4: once the plugin is loaded in KOReader, **Tools → Kindle Anki → Import packs → Phone or computer browser (recommended)** lets them scan a QR code on the same Wi-Fi and send any `.apkg` straight from their phone or computer browser.
+
+For local conversion, inside the unzipped source folder run (stdlib only, any Python 3 ≥ 3.11; modern default Anki zstd `.apkg` exports work directly — **no** need to tick "Support older Anki versions"):
 
 ```bash
 python3 tools/kindle_anki_importer.py "/path/to/deck.apkg" -o "/path/to/out/name.kindle-anki.json"
 ```
 
 Use `py -3` on Windows. Output: `name.kindle-anki.json` +
-`name.kindle-anki.media/` + `name.kindle-anki.zip`. If the deck has no images or
-audio, **no** `.media/` directory is produced — that is normal, do not go looking
-for it on the device. If it says the file uses the newer Anki export format, have
-the user export again with **Support older Anki versions** ticked. If the report
-shows many `Skipped` cards the deck may need field mapping: have the user open the
-`.html` converter from the release and choose the fields there.
+`name.kindle-anki.media/` + `name.kindle-anki.zip`. If the deck has no images,
+**no** `.media/` directory is produced — that is normal, do not go looking for
+it on the device. If the report shows many `Skipped` cards, the deck may need
+manual field mapping: have the user scan the Kindle's browser import page or
+open the `.html` converter from the release and choose the fields there.
 
 ### Step 4: put the pack on the device
 
@@ -170,11 +175,21 @@ the device and let the user pick it via **Import packs → A file already on thi
 3. Menu: **Tools → Kindle Anki**.
 4. The first open of a pack asks for the daily new-card count (1–999, default 20).
 5. Optional AI: on the Kindle choose **Tools → Kindle Anki → AI settings →
-   Phone or computer browser (recommended)**. Scan the QR code with the phone,
-   choose the service on the page's **AI** tab, enter its API key and the
-   4-digit pairing code shown on the Kindle, tap **Get models** and choose one. Both devices must be on the
-   same Wi-Fi. (The computer converter's **AI settings** plus **Computer
-   converter over Wi-Fi** on the Kindle also works.)
+   Phone or computer browser (recommended)**. On the same Wi-Fi, scan the QR code,
+   choose the provider on the page's **AI** tab (12 built-in providers including DeepSeek, Qwen, Doubao, GLM, OpenAI, Claude), enter its API key and the
+   4-digit pairing code shown on the Kindle, tap **Get models** and save.
+
+### Step 6: two-way sync with desktop Anki (optional)
+
+When the user manages decks in desktop Anki (**Anki 25.07.5 or newer**) and wants review logs synced back:
+
+1. **Back up Anki first**: in desktop Anki choose **File → Export** and export an `Anki Collection Package (.colpkg)`.
+2. **Install the Anki add-on**:
+   - Double-click `kindle-anki-sync-v*.ankiaddon` from Releases or the website (or build it from source via `python3 packaging/build_anki_addon.py kindle-anki-sync.ankiaddon`. Do not copy the source folder into Anki: it is not complete without the build).
+   - Restart Anki (on Windows, allow Anki on private networks when the firewall asks).
+3. **Pair over home Wi-Fi**:
+   - In desktop Anki open **Tools → Kindle Anki Sync… → Pair a new device**; the window shows the LAN address and a 6-digit pairing code, valid for 10 minutes;
+   - On the Kindle open **Tools → Kindle Anki → Sync with Anki → Anki on a computer, NAS or phone (recommended)**, enter the address and pairing code, and select the decks to sync. To type on a phone or computer instead, use the **Anki sync** tab of the browser page; the page also asks for the 4-digit code shown on the Kindle.
 
 ### Troubleshooting
 
@@ -182,8 +197,9 @@ the device and let the user pick it via **Import packs → A file already on thi
 |---|---|
 | Kindle mount point not found | work through Step 0 first: is the device enumerated over USB at all? **Enumerated but no drive = USBNetwork mode** — have the user turn usbnet off, then **replug once**; only after ruling that out try another cable/port, or replug with the screen unlocked |
 | no `koreader/` directory | KOReader not installed — back to Step 0 |
-| computer has no Python | install from https://www.python.org/downloads/ (with Tcl/Tk), or have the user open the `.html` converter from the release |
-| Kindle Anki missing from the menu | KOReader was not fully restarted, or the plugin folder nesting is wrong |
+| computer has no Python | Python is not required to convert decks: use **Import packs → Phone or computer browser (recommended)** over Wi-Fi after installing the plugin, or open the standalone `.html` converter from the release |
+| Kindle Anki missing from the menu | KOReader was not fully restarted, or the plugin folder has an extra wrapper folder (must be `koreader/plugins/kindleanki.koplugin/_meta.lua`) |
+| Kindle cannot reach desktop Anki | verify both devices are on the same home Wi-Fi, desktop Anki is open, and Windows Firewall allows Anki on private networks |
 
 ### Red lines (never violate)
 
